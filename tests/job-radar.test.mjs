@@ -13,6 +13,7 @@ import {
   parseCompensationPhp,
   estimatePhTakeHome,
   analyzeJobFlags,
+  auditResume,
   dedupeJobs,
   isAtsNoiseLine,
   resumeProfile,
@@ -331,6 +332,23 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   assert.equal(rankStats.rank.name, 'Tracker');
   assert.equal(rankStats.nextRank.name, 'Pathfinder');
   assert.equal(buildOutreachTemplates('Ana', 'Acme', 'QA').length, 3);
+
+  const audit = auditResume('Juan Dela Cruz\njuan@example.com\nSummary\nExperience\nSkills\n• Executed 98% QA accuracy across 500+ tasks.\n• Audited and resolved 120+ tickets.');
+  assert.ok(audit && audit.score >= 70);
+
+  const phFormal = buildApplication('Juan Dela Cruz\n• Executed audio QA.', { title: 'Audio QA', company: 'Acme' }, { tone: 'ph-formal' });
+  assert.match(phFormal.cover, /Respectfully yours,/);
+  const casual = buildApplication('Juan Dela Cruz\n• Executed audio QA.', { title: 'Audio QA', company: 'Acme' }, { tone: 'casual' });
+  assert.match(casual.cover, /Acme team/);
+
+  const smartSorted = selectJobs(
+    [
+      { id: 'old-hi', title: 'Data Annotation QA', company: 'A', location: 'Remote - Philippines', description: 'annotation qa', date: now - 40 * 86400000 },
+      { id: 'new-hi', title: 'Data Annotation QA', company: 'B', location: 'Remote - Philippines', description: 'annotation qa', date: now - 3600000 },
+    ],
+    { keyword: 'Data Annotation', location: 'Philippines', sort: 'smart', now }
+  );
+  assert.equal(smartSorted[0].job.id, 'new-hi');
 });
 
 test('auth-core primitives hash OTPs, cookies, origins, and merge state securely', async () => {

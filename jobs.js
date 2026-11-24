@@ -913,6 +913,36 @@ export function matchesContractType(job, contractType) {
   return true;
 }
 
+export function auditResume(resumeText) {
+  const raw = String(resumeText || '').trim();
+  if (!raw) return null;
+  const wordsCount = raw.split(/\s+/).filter(Boolean).length;
+  const hasContact = /@|\+?\d[\d\s()-]{7,}/.test(raw);
+  const hasSections = /\b(?:summary|profile|experience|skills|education)\b/i.test(raw);
+  const metricsCount = (raw.match(/\b\d+(?:\.\d+)?%|\b\d{2,}[+,]?\b|[₱$]\s*\d+/g) || []).length;
+  const actionVerbs = (raw.match(/\b(?:led|built|managed|executed|audited|analyzed|improved|resolved|delivered|created|designed|developed|coordinated|streamlined|validated)\b/gi) || []).length;
+
+  const checks = [
+    { label: 'Ideal length (180+ words)', ok: wordsCount >= 180, tip: 'Add more detail on your key roles and tools.' },
+    { label: 'Contact info', ok: hasContact, tip: 'Include your email or phone number at the top.' },
+    { label: 'Core ATS sections', ok: hasSections, tip: 'Use standard headings: Summary, Experience, Skills, Education.' },
+    { label: 'Quantified metrics', ok: metricsCount >= 2, tip: 'Add numbers, % accuracy, or volume (e.g. 98% QA, 50+ tickets/day).' },
+    { label: 'Action verbs', ok: actionVerbs >= 3, tip: 'Start bullets with strong verbs (Executed, Audited, Resolved, Built).' },
+  ];
+
+  let score = 20;
+  if (wordsCount >= 180) score += 20;
+  else if (wordsCount >= 80) score += 10;
+  if (hasContact) score += 15;
+  if (hasSections) score += 15;
+  score += Math.min(15, metricsCount * 5);
+  score += Math.min(15, actionVerbs * 3);
+  score = Math.min(100, score);
+
+  const grade = score >= 85 ? 'A · ATS Ready' : score >= 70 ? 'B · Strong' : score >= 50 ? 'C · Needs Polish' : 'D · Incomplete';
+  return { score, grade, wordsCount, checks };
+}
+
 export function selectJobs(
   jobs,
   {
@@ -969,6 +999,21 @@ export function selectJobs(
       const byDate = (b.job.date || 0) - (a.job.date || 0);
       const byMatch = b.resumeMatch + b.keywordMatch - (a.resumeMatch + a.keywordMatch);
       if (sort === 'company') return a.job.company.localeCompare(b.job.company) || byMatch || byDate;
+      if (sort === 'smart') {
+        const recencyPts = d => {
+          if (!d) return 0;
+          const ageDays = Math.max(0, (now - d) / 86400000);
+          if (ageDays <= 1) return 40;
+          if (ageDays <= 3) return 32;
+          if (ageDays <= 7) return 24;
+          if (ageDays <= 14) return 16;
+          if (ageDays <= 30) return 8;
+          return 0;
+        };
+        const aSmart = a.resumeMatch + a.keywordMatch + recencyPts(a.job.date);
+        const bSmart = b.resumeMatch + b.keywordMatch + recencyPts(b.job.date);
+        return bSmart - aSmart || byDate || byMatch;
+      }
       return sort === 'recent' ? byDate || byMatch : byMatch || byDate;
     });
 }

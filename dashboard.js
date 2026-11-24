@@ -7,6 +7,7 @@ import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from
 import {
   analyzeJobFit,
   analyzeJobFlags,
+  auditResume,
   dedupeJobs,
   estimatePhTakeHome,
   extractCompensation,
@@ -186,11 +187,24 @@ function updateResumeMeta() {
       );
       detectedEl.hidden = false;
     }
+    const auditEl = byId('resume-audit');
+    const audit = auditResume(resumeField.value);
+    if (auditEl && audit) {
+      const missingTips = audit.checks.filter(c => !c.ok).map(c => c.tip).slice(0, 2);
+      auditEl.replaceChildren(
+        element('span', `ATS Audit: ${audit.score}/100 (${audit.grade})`, 'job-tag match'),
+        ...audit.checks.map(c => element('span', `${c.ok ? '✓' : '○'} ${c.label}`, c.ok ? 'job-tag' : 'job-tag warn')),
+        ...(missingTips.length ? [element('small', `Tip: ${missingTips.join(' · ')}`, 'fit-tips')] : [])
+      );
+      auditEl.hidden = false;
+    }
   } else {
     byId('resume-badge').textContent = 'Add résumé';
     if (statResume) statResume.textContent = 'Off';
     if (statResumeSub) statResumeSub.textContent = 'Click to upload PDF / paste';
     if (detectedEl) detectedEl.hidden = true;
+    const auditEl = byId('resume-audit');
+    if (auditEl) auditEl.hidden = true;
   }
 }
 
@@ -810,6 +824,24 @@ function showJob(job) {
   const children = [backBar, header, tags, actions, returnBanner, message];
 
   const flags = analyzeJobFlags(job);
+  const coName = (job.company || '').trim().toLowerCase();
+  const cutoff30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const dupCo = coName
+    ? tracker.list().find(
+        e =>
+          e.job.id !== job.id &&
+          (e.job.company || '').trim().toLowerCase() === coName &&
+          e.status !== 'Saved' &&
+          (!e.appliedAt || e.appliedAt >= cutoff30)
+      )
+    : null;
+  if (dupCo) {
+    flags.unshift({
+      level: 'warn',
+      label: 'Duplicate-company check',
+      detail: `You already have "${dupCo.job.title}" at ${job.company} (${dupCo.status}${dupCo.appliedAt ? ` on ${dupCo.appliedAt}` : ''}).`,
+    });
+  }
   if (flags.length) {
     const flagBox = element('div', '', 'flag-box');
     flagBox.append(

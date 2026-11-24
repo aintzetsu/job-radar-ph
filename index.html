@@ -105,6 +105,7 @@
         </label>
         <textarea id="resume-text" rows="6" maxlength="25000" placeholder="Paste your summary, work experience, tools, and skills…"></textarea>
         <div class="resume-detected" id="resume-detected" hidden></div>
+        <div class="resume-audit" id="resume-audit" hidden></div>
         <div class="resume-footer-bar">
           <div class="actions">
             <button type="button" class="primary" id="use-resume">Match jobs</button>
@@ -229,6 +230,7 @@
               <span>Sort</span>
               <select id="sort-jobs">
                 <option value="recent" selected>Newest first</option>
+                <option value="smart">Best match + Newest</option>
                 <option value="match">Best match</option>
                 <option value="company">Company A–Z</option>
               </select>

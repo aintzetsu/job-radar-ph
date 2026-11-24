@@ -1,4 +1,4 @@
-import { analyzeJobFlags, isRemoteJob, parseCompensationPhp } from './jobs.js';
+import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
 import { buildOutreachTemplates, computeRankProgress, computeWeeklyGoalAndStreak, RANKS } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
@@ -77,9 +77,11 @@ export function initTracker({ container, onChange, onOpen }) {
   const compareBtn = element('button', 'tracker-pill', 'Compare (0)');
   compareBtn.type = 'button';
   compareBtn.disabled = true;
+  const offerCalcBtn = element('button', 'tracker-pill', 'Offer Calc');
+  offerCalcBtn.type = 'button';
   const exportBtn = element('button', 'tracker-pill', 'Export CSV');
   exportBtn.type = 'button';
-  viewToggle.append(listBtn, boardBtn, outreachBtn, compareBtn, exportBtn);
+  viewToggle.append(listBtn, boardBtn, outreachBtn, compareBtn, offerCalcBtn, exportBtn);
 
   const bar = element('div', 'tracker-heading');
   const barLeft = element('div', 'tracker-heading-left');
@@ -182,6 +184,72 @@ export function initTracker({ container, onChange, onOpen }) {
     compareDialog.showModal();
   });
 
+  const offerDialog = document.createElement('dialog');
+  offerDialog.className = 'tracker-draft-dialog tracker-offer-dialog';
+  offerDialog.innerHTML = `
+    <div class="tracker-draft-shell">
+      <div class="tracker-heading">
+        <strong>PH Offer &amp; Benefits Comparator</strong>
+        <button type="button" class="tracker-button tracker-offer-close">Close</button>
+      </div>
+      <div class="tracker-offer-grid">
+        <div class="tracker-offer-col" data-offer="a">
+          <h4>Offer A</h4>
+          <label>Company / Role <input data-f="label" value="Offer A"></label>
+          <label>Monthly Base (₱) <input type="number" data-f="base" value="65000" min="0"></label>
+          <label>Monthly Allowances (₱) <input type="number" data-f="allowance" value="3000" min="0"></label>
+          <label>HMO Value / mo (₱) <input type="number" data-f="hmo" value="2500" min="0"></label>
+          <label>13th-Month Pay <select data-f="m13"><option value="1">Yes (PH standard)</option><option value="0">No</option></select></label>
+          <label>Tax Setup <select data-f="tax"><option value="regular">Regular PH</option><option value="freelance">Freelance (8%)</option></select></label>
+          <p class="tracker-offer-result" data-out="a"></p>
+        </div>
+        <div class="tracker-offer-col" data-offer="b">
+          <h4>Offer B</h4>
+          <label>Company / Role <input data-f="label" value="Offer B"></label>
+          <label>Monthly Base (₱) <input type="number" data-f="base" value="80000" min="0"></label>
+          <label>Monthly Allowances (₱) <input type="number" data-f="allowance" value="0" min="0"></label>
+          <label>HMO Value / mo (₱) <input type="number" data-f="hmo" value="0" min="0"></label>
+          <label>13th-Month Pay <select data-f="m13"><option value="0">No</option><option value="1">Yes (PH standard)</option></select></label>
+          <label>Tax Setup <select data-f="tax"><option value="freelance">Freelance (8%)</option><option value="regular">Regular PH</option></select></label>
+          <p class="tracker-offer-result" data-out="b"></p>
+        </div>
+      </div>
+      <p class="tracker-offer-verdict"></p>
+    </div>`;
+  document.body.append(offerDialog);
+  offerDialog.querySelector('.tracker-offer-close').addEventListener('click', () => offerDialog.close());
+  offerDialog.addEventListener('click', e => {
+    if (e.target === offerDialog) offerDialog.close();
+  });
+  function calcOffer(side) {
+    const col = offerDialog.querySelector(`[data-offer="${side}"]`);
+    const val = f => col.querySelector(`[data-f="${f}"]`).value;
+    const base = Math.max(0, Number(val('base')) || 0);
+    const allowance = Math.max(0, Number(val('allowance')) || 0);
+    const hmo = Math.max(0, Number(val('hmo')) || 0);
+    const m13 = val('m13') === '1' ? base / 12 : 0;
+    const taxMode = val('tax');
+    const takeHome = estimatePhTakeHome(base);
+    const netBase = takeHome ? (taxMode === 'freelance' ? takeHome.freelanceNet : takeHome.regularNet) : 0;
+    const totalMonthly = Math.round(netBase + allowance + hmo + m13);
+    const totalAnnual = totalMonthly * 12;
+    offerDialog.querySelector(`[data-out="${side}"]`).textContent =
+      `Est. Net + Benefits: ₱${totalMonthly.toLocaleString()}/mo (₱${totalAnnual.toLocaleString()}/yr)`;
+    return { label: val('label') || `Offer ${side.toUpperCase()}`, totalMonthly };
+  }
+  function updateOffers() {
+    const a = calcOffer('a');
+    const b = calcOffer('b');
+    const diff = Math.abs(a.totalMonthly - b.totalMonthly);
+    const winner = a.totalMonthly === b.totalMonthly ? 'Both offers are equal' : `${a.totalMonthly > b.totalMonthly ? a.label : b.label} is ahead by ₱${diff.toLocaleString()}/mo`;
+    offerDialog.querySelector('.tracker-offer-verdict').textContent = winner;
+  }
+  offerDialog.addEventListener('input', updateOffers);
+  offerCalcBtn.addEventListener('click', () => {
+    updateOffers();
+    offerDialog.showModal();
+  });
+
   const draftDialog = document.createElement('dialog');
   draftDialog.className = 'tracker-draft-dialog';
   draftDialog.innerHTML = `
@@ -213,6 +281,7 @@ export function initTracker({ container, onChange, onOpen }) {
         {
           job,
           status: STATUSES.includes(record.status) ? record.status : 'Saved',
+          savedAt: /^\d{4}-\d{2}-\d{2}$/.test(record.savedAt) ? record.savedAt : today(),
           appliedAt: /^\d{4}-\d{2}-\d{2}$/.test(record.appliedAt) ? record.appliedAt : '',
           followUp: /^\d{4}-\d{2}-\d{2}$/.test(record.followUp) ? record.followUp : '',
           notes: typeof record.notes === 'string' ? record.notes.slice(0, 400) : '',
@@ -228,11 +297,42 @@ export function initTracker({ container, onChange, onOpen }) {
     });
   }
 
+  let autoArchivedIds = [];
+  function autoArchiveStaleSaved() {
+    const cutoff = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
+    const stale = entries.filter(e => e.status === 'Saved' && e.savedAt && e.savedAt < cutoff);
+    if (!stale.length) return;
+    autoArchivedIds = stale.map(e => e.job.id);
+    for (const e of stale) e.status = 'Closed';
+    if (canPersist) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      } catch {}
+    }
+    const undoBtn = element('button', 'tracker-button', 'Undo');
+    undoBtn.type = 'button';
+    undoBtn.addEventListener('click', () => {
+      for (const e of entries) {
+        if (autoArchivedIds.includes(e.job.id)) e.status = 'Saved';
+      }
+      autoArchivedIds = [];
+      render();
+      recordChange('Restored auto-archived saved jobs.');
+    });
+    feedback.replaceChildren(
+      document.createTextNode(`Auto-archived ${stale.length} stale Saved job${stale.length === 1 ? '' : 's'} (45+ days old) to Closed. `),
+      undoBtn
+    );
+  }
+
   function reload() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) entries = normalizeList(parsed);
+      if (Array.isArray(parsed)) {
+        entries = normalizeList(parsed);
+        autoArchiveStaleSaved();
+      }
       const rawOut = localStorage.getItem(OUTREACH_KEY);
       const parsedOut = rawOut ? JSON.parse(rawOut) : [];
       if (Array.isArray(parsedOut)) outreach = parsedOut;
@@ -841,7 +941,7 @@ export function initTracker({ container, onChange, onOpen }) {
     save(input) {
       const job = normalizeJob(input);
       if (!job || entries.some(entry => entry.job.id === job.id)) return false;
-      entries.unshift({ job, status: 'Saved', appliedAt: '', followUp: '', notes: '' });
+      entries.unshift({ job, status: 'Saved', savedAt: today(), appliedAt: '', followUp: '', notes: '' });
       render();
       recordChange(`${job.title} saved to your pipeline.`);
       return true;
@@ -858,7 +958,7 @@ export function initTracker({ container, onChange, onOpen }) {
         recordChange(`${job.title} marked as Applied.`);
         return true;
       }
-      entries.unshift({ job, status: 'Applied', appliedAt: today(), followUp: '', notes: '' });
+      entries.unshift({ job, status: 'Applied', savedAt: today(), appliedAt: today(), followUp: '', notes: '' });
       render();
       recordChange(`${job.title} marked as Applied.`);
       return true;

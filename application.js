@@ -88,7 +88,7 @@ function classifyLine(line, index, totalLines, kind) {
   if (kind === 'resume' && !bullet.test(plain) && /\s\|\s/.test(plain) && plain.length <= 120) {
     return { role: 'subheading', plain };
   }
-  if (kind === 'cover' && (/^(Dear\b|Sincerely,|Best regards,)/i.test(plain) || index === totalLines - 1)) {
+  if (kind === 'cover' && (/^(Dear\b|Sincerely,|Best regards,|Respectfully yours,|Best,)/i.test(plain) || index === totalLines - 1)) {
     return { role: 'subheading', plain };
   }
   if (bullet.test(plain)) return { role: 'bullet', plain };
@@ -217,6 +217,34 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
       'I would welcome a conversation to walk through my relevant experience and availability.',
       '',
       'Sincerely,',
+      applicant || '[Your Name]'
+    );
+  } else if (tone === 'ph-formal') {
+    cover.push(
+      `Good day! I am respectfully submitting my application for the ${title} position${company ? ` at ${company}` : ''}.${focus ? ` I bring solid hands-on background in ${focus} and a strong track record of reliable delivery in remote and Philippine-based operations.` : ''}`
+    );
+    if (evidence.length) {
+      cover.push('', 'Key highlights from my experience include:', '', ...evidence.map(formatBulletLine));
+    }
+    cover.push(
+      '',
+      'I am available for an interview at your earliest convenience and look forward to the opportunity to contribute to your team.',
+      '',
+      'Respectfully yours,',
+      applicant || '[Your Name]'
+    );
+  } else if (tone === 'casual') {
+    cover.push(
+      `Hi ${company ? company + ' team' : 'there'} — I’m reaching out to apply for ${title}.${focus ? ` I’ve spent significant time working on ${focus} and love fast-moving, async teams where ownership matters.` : ''}`
+    );
+    if (evidence.length) {
+      cover.push('', 'A few quick highlights:', '', ...evidence.slice(0, 3).map(formatBulletLine));
+    }
+    cover.push(
+      '',
+      'Happy to jump on a quick intro call or share work samples anytime.',
+      '',
+      'Best,',
       applicant || '[Your Name]'
     );
   } else {
@@ -600,6 +628,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
           <button type="button" data-tone="balanced" aria-pressed="true">Balanced</button>
           <button type="button" data-tone="concise" aria-pressed="false">Concise</button>
           <button type="button" data-tone="technical" aria-pressed="false">Technical</button>
+          <button type="button" data-tone="ph-formal" aria-pressed="false">PH Formal</button>
+          <button type="button" data-tone="casual" aria-pressed="false">Startup Casual</button>
         </div>
         <select class="application-template" aria-label="Document template">
           <option value="classic">Classic ATS</option>

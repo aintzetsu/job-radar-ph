@@ -404,6 +404,52 @@
   background: var(--panel, #151e22);
 }
 
+.tracker-offer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .tracker-offer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tracker-offer-col {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--line-subtle, #2a393f);
+  background: var(--surface-1, #10171a);
+}
+
+.tracker-offer-col h4 {
+  margin: 0 0 0.2rem;
+}
+
+.tracker-offer-col label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--muted, #9fb2ad);
+}
+
+.tracker-offer-result {
+  margin: 0.35rem 0 0;
+  font-weight: 700;
+  color: var(--mint, #a8f57e);
+  font-size: 0.85rem;
+}
+
+.tracker-offer-verdict {
+  margin: 0.85rem 0 0;
+  font-weight: 800;
+  color: var(--mint, #a8f57e);
+}
+
 .tracker-pill,
 .tracker-stage-pill {
   border-radius: 999px;
