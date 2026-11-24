@@ -23,6 +23,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
+import { buildOutreachTemplates, computeRankProgress, computeWeeklyGoalAndStreak } from '../gamify.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -302,6 +303,34 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
 
   const bullets = enhanceResumeBullets('• Helped with audio labeling.', { title: 'Audio QA', description: 'QA accuracy' });
   assert.equal(bullets.length, 1);
+
+  const now = Date.UTC(2026, 10, 25);
+  const goalStats = computeWeeklyGoalAndStreak({
+    entries: [
+      { status: 'Applied', appliedAt: '2026-11-25' },
+      { status: 'Interviewing', appliedAt: '2026-11-24' },
+    ],
+    outreach: [{ date: '2026-11-23' }],
+    weeklyGoal: 10,
+    now,
+  });
+  assert.equal(goalStats.thisWeekCount, 3);
+  assert.equal(goalStats.streakDays, 3);
+  assert.equal(goalStats.goalPct, 30);
+
+  const rankStats = computeRankProgress({
+    entries: [
+      { status: 'Applied', appliedAt: '2026-11-25' },
+      { status: 'Interviewing', appliedAt: '2026-11-24' },
+    ],
+    outreach: [{ date: '2026-11-23' }],
+    streakDays: goalStats.streakDays,
+  });
+  // 2*10 + 1*15 + 1*30 + 3*5 = 80 XP -> Pathfinder (min 50)
+  assert.equal(rankStats.xp, 80);
+  assert.equal(rankStats.rank.name, 'Pathfinder');
+  assert.equal(rankStats.nextRank.name, 'Hunter');
+  assert.equal(buildOutreachTemplates('Ana', 'Acme', 'QA').length, 3);
 });
 
 test('auth-core primitives hash OTPs, cookies, origins, and merge state securely', async () => {

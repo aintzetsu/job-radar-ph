@@ -242,6 +242,8 @@ function getLocalStateSnapshot() {
       resumeProfiles,
       savedSearches,
       hiddenIds: [...hiddenIds],
+      outreach: tracker.getOutreach?.() || [],
+      weeklyGoal: tracker.getWeeklyGoal?.() || 15,
     },
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
   };
@@ -289,6 +291,9 @@ function applyCloudWorkspaceState(cloud) {
         hiddenIds = new Set(cloud.filters.hiddenIds);
         writeLocal(hiddenJobsKey, [...hiddenIds]);
       }
+      if (Array.isArray(cloud.filters.outreach) || typeof cloud.filters.weeklyGoal === 'number') {
+        tracker.setOutreachAndGoal?.(cloud.filters.outreach, cloud.filters.weeklyGoal);
+      }
       renderSavedSearches();
     }
 
@@ -322,6 +327,11 @@ window.addEventListener('job-radar-theme-change', () => {
 
 function updatePipelineStats() {
   const counts = tracker.getCounts();
+  const g = tracker.getGamification?.();
+  const rankPill = byId('nav-rank-pill');
+  if (rankPill && g) {
+    rankPill.textContent = `${g.rank.badge} ${g.rank.name} · ${g.xp} XP`;
+  }
   const total = counts.All || 0;
   const applied = counts.Applied || 0;
   const active = applied + (counts.Interviewing || 0) + (counts.Offer || 0);

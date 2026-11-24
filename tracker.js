@@ -1,7 +1,11 @@
 import { analyzeJobFlags, isRemoteJob, parseCompensationPhp } from './jobs.js';
+import { buildOutreachTemplates, computeRankProgress, computeWeeklyGoalAndStreak } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
+const OUTREACH_KEY = 'job-radar-ph-outreach';
+const GOAL_KEY = 'job-radar-ph-weekly-goal';
 const STATUSES = ['Saved', 'Applied', 'Interviewing', 'Offer', 'Closed'];
+const OUTREACH_STATUSES = ['Sent', 'Replied', 'Call Booked', 'Referred'];
 
 function safeLink(rawUrl) {
   try {
@@ -50,6 +54,8 @@ function csvCell(value) {
 
 export function initTracker({ container, onChange, onOpen }) {
   let entries = [];
+  let outreach = [];
+  let weeklyGoal = 15;
   let canPersist = true;
   let stageFilter = 'All';
   let searchQuery = '';
@@ -66,12 +72,14 @@ export function initTracker({ container, onChange, onOpen }) {
   listBtn.type = 'button';
   const boardBtn = element('button', 'tracker-pill', 'Board');
   boardBtn.type = 'button';
+  const outreachBtn = element('button', 'tracker-pill', 'Outreach CRM (0)');
+  outreachBtn.type = 'button';
   const compareBtn = element('button', 'tracker-pill', 'Compare (0)');
   compareBtn.type = 'button';
   compareBtn.disabled = true;
   const exportBtn = element('button', 'tracker-pill', 'Export CSV');
   exportBtn.type = 'button';
-  viewToggle.append(listBtn, boardBtn, compareBtn, exportBtn);
+  viewToggle.append(listBtn, boardBtn, outreachBtn, compareBtn, exportBtn);
 
   const bar = element('div', 'tracker-heading');
   const barLeft = element('div', 'tracker-heading-left');
@@ -79,6 +87,7 @@ export function initTracker({ container, onChange, onOpen }) {
   bar.append(barLeft, viewToggle);
 
   const note = element('p', 'tracker-note');
+  const rankCard = element('div', 'tracker-rank-card');
   const analyticsBar = element('div', 'tracker-analytics');
   analyticsBar.hidden = true;
 
@@ -98,6 +107,8 @@ export function initTracker({ container, onChange, onOpen }) {
   list.setAttribute('aria-label', 'Tracked applications');
   const board = element('div', 'tracker-board');
   board.hidden = true;
+  const outreachPane = element('div', 'tracker-outreach');
+  outreachPane.hidden = true;
 
   const empty = element('p', 'tracker-empty', 'Save any job above to track its status, follow-up date, and interview notes here.');
   const feedback = element('p', 'tracker-feedback');
@@ -177,7 +188,7 @@ export function initTracker({ container, onChange, onOpen }) {
 
   container.classList.add('application-tracker');
   container.setAttribute('aria-labelledby', heading.id);
-  container.replaceChildren(bar, note, analyticsBar, searchWrap, stageBar, list, board, empty, feedback);
+  container.replaceChildren(bar, note, rankCard, analyticsBar, searchWrap, stageBar, list, board, outreachPane, empty, feedback);
 
   function normalizeList(parsed) {
     if (!Array.isArray(parsed)) return [];
@@ -209,8 +220,22 @@ export function initTracker({ container, onChange, onOpen }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(parsed)) return;
-      entries = normalizeList(parsed);
+      if (Array.isArray(parsed)) entries = normalizeList(parsed);
+      const rawOut = localStorage.getItem(OUTREACH_KEY);
+      const parsedOut = rawOut ? JSON.parse(rawOut) : [];
+      if (Array.isArray(parsedOut)) outreach = parsedOut;
+      const rawGoal = Number(localStorage.getItem(GOAL_KEY));
+      if (Number.isFinite(rawGoal) && rawGoal >= 1) weeklyGoal = Math.round(rawGoal);
+    } catch {
+      canPersist = false;
+    }
+  }
+
+  function saveOutreach() {
+    if (!canPersist) return;
+    try {
+      localStorage.setItem(OUTREACH_KEY, JSON.stringify(outreach));
+      localStorage.setItem(GOAL_KEY, String(weeklyGoal));
     } catch {
       canPersist = false;
     }
@@ -272,6 +297,176 @@ export function initTracker({ container, onChange, onOpen }) {
     onChange?.(snapshot());
   }
 
+  function renderRankAndGoal() {
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+    const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+
+    const left = element('div', 'tracker-rank-col');
+    const rankHead = element('div', 'tracker-rank-head');
+    rankHead.append(
+      element('span', 'tracker-rank-badge', `${rankStats.rank.badge} ${rankStats.rank.name}`),
+      element('strong', '', `${rankStats.xp} XP`),
+      element('small', 'tracker-note', rankStats.nextRank ? `${rankStats.remainingXp} XP to ${rankStats.nextRank.name}` : 'Max rank reached!')
+    );
+    const rankBar = element('div', 'tracker-xp-bar');
+    const rankFill = element('div', 'tracker-xp-fill');
+    rankFill.style.width = `${rankStats.pct}%`;
+    rankBar.append(rankFill);
+    left.append(
+      rankHead,
+      rankBar,
+      element('small', 'tracker-note', `${rankStats.rank.perk} · +10 Applied · +15 Outreach · +30 Interview · +50 Offer · +5/day Streak`)
+    );
+
+    const right = element('div', 'tracker-goal-col');
+    const goalHead = element('div', 'tracker-rank-head');
+    const goalInput = document.createElement('input');
+    goalInput.type = 'number';
+    goalInput.min = '1';
+    goalInput.max = '200';
+    goalInput.value = String(weeklyGoal);
+    goalInput.className = 'tracker-goal-input';
+    goalInput.setAttribute('aria-label', 'Weekly application and outreach goal');
+    goalInput.addEventListener('change', () => {
+      weeklyGoal = Math.max(1, Math.min(200, Number(goalInput.value) || 15));
+      saveOutreach();
+      renderRankAndGoal();
+      onChange?.(snapshot());
+    });
+    const goalLabel = element('label', 'tracker-goal-label', 'Weekly goal ');
+    goalLabel.append(goalInput);
+    goalHead.append(
+      goalLabel,
+      element('span', 'tracker-streak-pill', `🔥 ${goalStats.streakDays}-day streak`)
+    );
+    const goalBar = element('div', 'tracker-xp-bar');
+    const goalFill = element('div', 'tracker-xp-fill is-goal');
+    goalFill.style.width = `${goalStats.goalPct}%`;
+    goalBar.append(goalFill);
+    right.append(
+      goalHead,
+      goalBar,
+      element('small', 'tracker-note', `${goalStats.thisWeekCount} / ${goalStats.weeklyGoal} this week (${goalStats.goalPct}%)`)
+    );
+
+    rankCard.replaceChildren(left, right);
+  }
+
+  function renderOutreach() {
+    const form = document.createElement('form');
+    form.className = 'tracker-outreach-form';
+    form.innerHTML = `
+      <input name="contact" maxlength="80" placeholder="Recruiter / Contact name" required>
+      <input name="company" maxlength="80" placeholder="Company" required>
+      <input name="role" maxlength="120" placeholder="Target role (optional)">
+      <select name="channel">
+        <option value="LinkedIn DM">LinkedIn DM</option>
+        <option value="Referral">Referral</option>
+        <option value="Email">Email</option>
+      </select>
+      <button type="submit" class="tracker-pill" aria-pressed="true">+ Log outreach (+15 XP)</button>
+    `;
+
+    const tplBox = element('div', 'tracker-outreach-templates');
+    const tplBtns = element('div', 'tracker-view-switch');
+    const tplPreview = element('pre', 'tracker-draft-body');
+    const copyTplBtn = element('button', 'tracker-button', 'Copy message');
+    copyTplBtn.type = 'button';
+
+    const templates = buildOutreachTemplates(
+      form.elements.contact.value.trim(),
+      form.elements.company.value.trim(),
+      form.elements.role.value.trim()
+    );
+    let activeTplIdx = 0;
+    const refreshTpl = () => {
+      const listTpls = buildOutreachTemplates(
+        form.elements.contact.value.trim(),
+        form.elements.company.value.trim(),
+        form.elements.role.value.trim()
+      );
+      tplPreview.textContent = listTpls[activeTplIdx]?.text || '';
+    };
+    templates.forEach((t, idx) => {
+      const b = element('button', 'tracker-pill', t.label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(idx === 0));
+      b.addEventListener('click', () => {
+        activeTplIdx = idx;
+        [...tplBtns.children].forEach((c, i) => c.setAttribute('aria-pressed', String(i === idx)));
+        refreshTpl();
+      });
+      tplBtns.append(b);
+    });
+    form.addEventListener('input', refreshTpl);
+    copyTplBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(tplPreview.textContent).catch(() => {});
+      copyTplBtn.textContent = 'Copied ✓';
+      setTimeout(() => { copyTplBtn.textContent = 'Copy message'; }, 1500);
+    });
+    refreshTpl();
+    tplBox.append(element('strong', '', 'Cold DM & Referral Templates'), tplBtns, tplPreview, copyTplBtn);
+
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      outreach.unshift({
+        id: crypto.randomUUID(),
+        contact: String(fd.get('contact') || '').trim(),
+        company: String(fd.get('company') || '').trim(),
+        role: String(fd.get('role') || '').trim(),
+        channel: String(fd.get('channel') || 'LinkedIn DM'),
+        status: 'Sent',
+        date: today(),
+      });
+      saveOutreach();
+      form.reset();
+      render();
+      recordChange('Outreach logged (+15 XP)!');
+    });
+
+    const crmList = element('ul', 'tracker-list');
+    if (!outreach.length) {
+      crmList.append(element('li', 'tracker-empty', 'No recruiter DMs or referrals logged yet. Log one above to earn +15 XP!'));
+    } else {
+      for (const item of outreach) {
+        const li = element('li', 'tracker-row');
+        const info = element('div', 'tracker-identity');
+        info.append(
+          element('h3', '', `${item.contact} · ${item.company}`),
+          element('p', 'tracker-note', [item.role, item.channel, item.date].filter(Boolean).join(' · '))
+        );
+        const sel = document.createElement('select');
+        for (const st of OUTREACH_STATUSES) {
+          const opt = element('option', '', st);
+          opt.value = st;
+          sel.append(opt);
+        }
+        sel.value = item.status;
+        sel.addEventListener('change', () => {
+          item.status = sel.value;
+          saveOutreach();
+          render();
+          onChange?.(snapshot());
+        });
+        const del = element('button', 'tracker-button tracker-remove', 'Remove');
+        del.type = 'button';
+        del.addEventListener('click', () => {
+          outreach = outreach.filter(o => o.id !== item.id);
+          saveOutreach();
+          render();
+          onChange?.(snapshot());
+        });
+        const ctrls = element('div', 'tracker-actions');
+        ctrls.append(sel, del);
+        li.append(info, ctrls);
+        crmList.append(li);
+      }
+    }
+
+    outreachPane.replaceChildren(form, tplBox, crmList);
+  }
+
   function updateSummary() {
     const counts = countsByStage();
     const active = counts.Applied + counts.Interviewing + counts.Offer;
@@ -280,6 +475,8 @@ export function initTracker({ container, onChange, onOpen }) {
       ? 'Saved locally in your browser with stage filters, follow-up reminders, notes, and CSV backup.'
       : 'Browser storage is unavailable. Changes apply only to this tab session.';
     exportBtn.disabled = entries.length === 0;
+    outreachBtn.textContent = `Outreach CRM (${outreach.length})`;
+    renderRankAndGoal();
     renderAnalytics();
   }
 
@@ -502,8 +699,24 @@ export function initTracker({ container, onChange, onOpen }) {
     renderStageBar();
     listBtn.setAttribute('aria-pressed', String(viewMode === 'list'));
     boardBtn.setAttribute('aria-pressed', String(viewMode === 'board'));
+    outreachBtn.setAttribute('aria-pressed', String(viewMode === 'outreach'));
 
     const filtered = entries.filter(e => (stageFilter === 'All' || e.status === stageFilter) && matchesSearch(e));
+
+    if (viewMode === 'outreach') {
+      list.hidden = true;
+      board.hidden = true;
+      empty.hidden = true;
+      outreachPane.hidden = false;
+      searchWrap.hidden = true;
+      stageBar.hidden = true;
+      renderOutreach();
+      return;
+    }
+
+    outreachPane.hidden = true;
+    searchWrap.hidden = false;
+    stageBar.hidden = false;
     empty.hidden = entries.length > 0;
 
     if (viewMode === 'board') {
@@ -537,6 +750,10 @@ export function initTracker({ container, onChange, onOpen }) {
   });
   boardBtn.addEventListener('click', () => {
     viewMode = 'board';
+    render();
+  });
+  outreachBtn.addEventListener('click', () => {
+    viewMode = 'outreach';
     render();
   });
   exportBtn.addEventListener('click', () => {
@@ -634,5 +851,17 @@ export function initTracker({ container, onChange, onOpen }) {
     },
     list: snapshot,
     getCounts: countsByStage,
+    getGamification() {
+      const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+      return { ...computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays }), ...goalStats };
+    },
+    getOutreach: () => outreach.map(o => ({ ...o })),
+    getWeeklyGoal: () => weeklyGoal,
+    setOutreachAndGoal(nextOutreach, nextGoal) {
+      if (Array.isArray(nextOutreach)) outreach = nextOutreach;
+      if (typeof nextGoal === 'number' && nextGoal >= 1) weeklyGoal = Math.round(nextGoal);
+      saveOutreach();
+      render();
+    },
   };
 }

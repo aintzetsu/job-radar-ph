@@ -132,6 +132,121 @@
   color: var(--mint, #a8f57e);
 }
 
+.tracker-rank-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-top: 0.75rem;
+  padding: 0.95rem 1.1rem;
+  border-radius: 1rem;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--panel, #151e22);
+}
+
+.tracker-rank-col,
+.tracker-goal-col {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.tracker-rank-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tracker-rank-badge {
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: var(--mint, #a8f57e);
+  color: #10210e;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.tracker-streak-pill {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid #f59e0b;
+  color: #fbbf24;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.tracker-xp-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg, #0b1012);
+  overflow: hidden;
+}
+
+.tracker-xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--mint, #a8f57e);
+  transition: width 0.25s ease;
+}
+
+.tracker-xp-fill.is-goal {
+  background: #38bdf8;
+}
+
+.tracker-goal-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.tracker-goal-input {
+  width: 64px;
+  padding: 0.25rem 0.45rem;
+  border-radius: 8px;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--bg, #0b1012);
+  color: var(--ink, #f2f7f4);
+  font: inherit;
+}
+
+.tracker-outreach {
+  margin-top: 0.9rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.tracker-outreach-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.55rem;
+  padding: 0.9rem;
+  border-radius: 1rem;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--panel, #151e22);
+}
+
+.tracker-outreach-form input,
+.tracker-outreach-form select {
+  padding: 0.48rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--bg, #0b1012);
+  color: var(--ink, #f2f7f4);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.tracker-outreach-templates {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.9rem;
+  border-radius: 1rem;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--panel, #151e22);
+}
+
 .tracker-pill,
 .tracker-stage-pill {
   border-radius: 999px;
