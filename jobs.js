@@ -82,9 +82,9 @@ export const feeds = [
   { name: 'Calendly', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/calendly/jobs?content=true' },
   { name: 'Substack', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/substack' },
   { name: 'Descript', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/descript/jobs?content=true' },
-  { name: 'SpaceX', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/spacex/jobs?content=true' },
+  { name: 'Deliveroo', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/deliveroo' },
   { name: 'Veeva', provider: 'lever', url: 'https://api.lever.co/v0/postings/veeva?mode=json' },
-  { name: 'Gopuff', provider: 'lever', url: 'https://api.lever.co/v0/postings/gopuff?mode=json' },
+  { name: 'Neon', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/neon' },
   { name: 'Rocket Lab', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/rocketlab/jobs?content=true' },
   { name: 'Airwallex', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/airwallex' },
   { name: 'Weloglobal', provider: 'lever', url: 'https://api.lever.co/v0/postings/weloglobal?mode=json' },
@@ -941,6 +941,42 @@ export function auditResume(resumeText) {
 
   const grade = score >= 85 ? 'A · ATS Ready' : score >= 70 ? 'B · Strong' : score >= 50 ? 'C · Needs Polish' : 'D · Incomplete';
   return { score, grade, wordsCount, checks };
+}
+
+export function computeMarketMedianPhp(jobs) {
+  const pays = [];
+  for (const job of jobs) {
+    const p = parseCompensationPhp(job.description);
+    if (p && p.phpMonthly >= 10000 && p.phpMonthly <= 1500000) pays.push(p.phpMonthly);
+  }
+  if (pays.length < 3) return 0;
+  pays.sort((a, b) => a - b);
+  return pays[Math.floor(pays.length / 2)];
+}
+
+export function extractTopSkills(jobs, limit = 10) {
+  const trackedSkills = [
+    ['Audio QA', /\baudio\b/i],
+    ['Annotation', /\bannotation\b/i],
+    ['Transcription', /\btranscription\b/i],
+    ['Python', /\bpython\b/i],
+    ['SQL', /\bsql\b/i],
+    ['React', /\breact\b/i],
+    ['TypeScript', /\btypescript\b/i],
+    ['Customer Support', /\bcustomer support\b/i],
+    ['QA Testing', /\b(?:qa|quality assurance)\b/i],
+    ['Data Analysis', /\bdata analy/i],
+    ['Moderation', /\bmoderation\b/i],
+    ['Tagalog / Filipino', /\b(?:tagalog|filipino)\b/i],
+  ];
+  const counts = trackedSkills.map(([label, re]) => {
+    let count = 0;
+    for (const j of jobs) {
+      if (re.test(`${j.title || ''} ${(j.description || '').slice(0, 600)}`)) count++;
+    }
+    return { label, count };
+  });
+  return counts.filter(c => c.count > 0).sort((a, b) => b.count - a.count).slice(0, limit);
 }
 
 export function selectJobs(

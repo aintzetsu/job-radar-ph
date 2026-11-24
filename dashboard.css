@@ -974,6 +974,54 @@ textarea {
   font: 0.82rem/1.45 system-ui, sans-serif;
 }
 
+.hl-match {
+  background: var(--mint-soft);
+  color: var(--mint);
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.hl-warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.recent-jobs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-subtle);
+  font-size: 0.76rem;
+}
+
+.recent-jobs-bar button {
+  padding: 3px 8px;
+  font-size: 0.74rem;
+  border-radius: 999px;
+}
+
+.readiness-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-subtle);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
 /* Workbench Split View */
 .results {
   margin: 24px 0 34px;

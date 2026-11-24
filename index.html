@@ -222,6 +222,7 @@
           <button type="button" id="save-search-btn" class="mini-pill">☆ Save search</button>
           <button type="button" id="notify-toggle-btn" class="mini-pill" aria-pressed="false">🔔 Alerts off</button>
           <button type="button" id="unhide-jobs-btn" class="mini-pill" hidden>Show hidden (0)</button>
+          <button type="button" id="unmute-companies-btn" class="mini-pill" hidden>Unmute companies (0)</button>
         </div>
         <div class="work-mode-group" id="work-mode-group" role="group" aria-label="Workplace arrangement">
           <button type="button" data-work-mode="all" aria-pressed="true">All setups</button>
@@ -230,6 +231,7 @@
         </div>
       </div>
       <div class="saved-searches-chips" id="saved-searches-chips" hidden></div>
+      <div class="saved-searches-chips" id="skill-cloud-bar" hidden></div>
     </form>
 
     <section class="results" id="live-jobs" aria-labelledby="live-title">
@@ -257,6 +259,7 @@
               </select>
             </label>
           </div>
+          <div id="recent-jobs-bar" class="recent-jobs-bar" hidden></div>
           <div id="job-results" class="job-results"></div>
           <button type="button" class="more-button" id="more-jobs" hidden>Show more jobs</button>
         </div>
@@ -294,6 +297,17 @@
         </div>
       </div>
       <div id="official-platforms" class="grid grid-4"></div>
+    </section>
+
+    <section class="results" aria-labelledby="health-title">
+      <div class="section-top">
+        <div>
+          <h2 id="health-title">Feed health inspector (504 sources)</h2>
+          <p class="section-sub">Live status of direct ATS &amp; remote board syncs. Feeds that fail 3x auto-cool down for 15 minutes.</p>
+        </div>
+        <button type="button" id="reset-feed-health">↻ Reset feed health</button>
+      </div>
+      <div id="feed-health-summary" class="tracker-analytics"></div>
     </section>
     </div>
 

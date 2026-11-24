@@ -14,7 +14,9 @@ import {
   estimatePhTakeHome,
   analyzeJobFlags,
   auditResume,
+  computeMarketMedianPhp,
   dedupeJobs,
+  extractTopSkills,
   isAtsNoiseLine,
   resumeProfile,
   analyzeJobFit,
@@ -349,6 +351,15 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
     { keyword: 'Data Annotation', location: 'Philippines', sort: 'smart', now }
   );
   assert.equal(smartSorted[0].job.id, 'new-hi');
+
+  const median = computeMarketMedianPhp([
+    { description: 'Pay: ₱40,000 / month' },
+    { description: 'Pay: ₱60,000 / month' },
+    { description: 'Pay: ₱80,000 / month' },
+  ]);
+  assert.equal(median, 60000);
+  const top = extractTopSkills([{ title: 'Audio QA Specialist', description: 'Python and SQL' }]);
+  assert.ok(top.some(s => s.label === 'Audio QA'));
 });
 
 test('auth-core primitives hash OTPs, cookies, origins, and merge state securely', async () => {

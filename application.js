@@ -651,6 +651,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       <div class="application-footer">
         <span class="application-stats" aria-live="polite"></span>
         <div class="application-footer-actions">
+          <button type="button" class="application-diff">Show changes</button>
           <button type="button" class="application-copy">Copy text</button>
           <button type="button" class="application-edit">Edit text</button>
           <button type="button" class="application-print">Print</button>
@@ -665,6 +666,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
   const paper = dialog.querySelector('.application-paper');
   const editArea = dialog.querySelector('.application-edit-area');
   const editButton = dialog.querySelector('.application-edit');
+  const diffButton = dialog.querySelector('.application-diff');
   const copyButton = dialog.querySelector('.application-copy');
   const editText = dialog.querySelector('textarea');
   const statsEl = dialog.querySelector('.application-stats');
@@ -683,6 +685,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
   let tone = 'balanced';
   let template = 'classic';
   let editing = false;
+  let showDiff = false;
 
   function activeCoverText() {
     let text = draft.cover || '';
@@ -700,6 +703,9 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
   function drawPaper() {
     const currentText = currentDocText();
     paper.dataset.template = template;
+    const origSet = showDiff && kind === 'resume'
+      ? new Set(sourceResume.split(/\r?\n/).map(l => l.trim().toLowerCase()).filter(Boolean))
+      : null;
     const lines = currentText.split('\n');
     const elements = lines.map((line, index) => {
       const { role } = classifyLine(line, index, lines.length, kind);
@@ -712,7 +718,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
         bullet: 'application-bullet',
       };
       const item = document.createElement('div');
-      item.className = classMap[role] || '';
+      const isAdded = origSet && line.trim() && !origSet.has(line.trim().toLowerCase());
+      item.className = [classMap[role] || '', isAdded ? 'application-diff-added' : ''].filter(Boolean).join(' ');
       if (role === 'blank') {
         item.textContent = '\u00a0';
         return item;
@@ -798,6 +805,12 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
     editing = !editing;
     update();
     if (editing) editText.focus();
+  });
+  diffButton?.addEventListener('click', () => {
+    showDiff = !showDiff;
+    diffButton.setAttribute('aria-pressed', String(showDiff));
+    diffButton.textContent = showDiff ? 'Hide changes' : 'Show changes';
+    drawPaper();
   });
   copyButton.addEventListener('click', async () => {
     try {
