@@ -178,16 +178,43 @@
 
 .tracker-rank-crest {
   flex: none;
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
   display: grid;
   place-items: center;
-  font-size: 1.45rem;
-  font-weight: 800;
-  color: #0b1b0e;
+  color: #ffffff;
   background: linear-gradient(135deg, var(--mint, #a8f57e) 0%, var(--mint-2, #5eead4) 100%);
-  box-shadow: 0 8px 20px -6px rgba(168, 245, 126, 0.5);
+  box-shadow: 0 10px 24px -6px rgba(16, 185, 129, 0.45);
+}
+
+.tracker-rank-crest svg {
+  width: 28px;
+  height: 28px;
+}
+
+.tracker-ladder-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--line-subtle, #2a393f);
+  color: var(--muted, #9fb2ad);
+  opacity: 0.65;
+}
+
+.ladder-ico {
+  display: inline-flex;
+  width: 13px;
+  height: 13px;
+}
+
+.ladder-ico svg {
+  width: 13px;
+  height: 13px;
 }
 
 .tracker-rank-info,

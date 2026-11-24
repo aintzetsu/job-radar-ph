@@ -330,7 +330,8 @@ function updatePipelineStats() {
   const g = tracker.getGamification?.();
   const rankPill = byId('nav-rank-pill');
   if (rankPill && g) {
-    rankPill.textContent = `${g.rank.badge} ${g.rank.name} · ${g.xp} XP`;
+    rankPill.style.setProperty('--rank-color', g.rank.color);
+    rankPill.innerHTML = `<span class="rank-pill-ico" aria-hidden="true">${g.rank.icon}</span><span class="rank-pill-name">${g.rank.name}</span><span class="rank-pill-xp">${g.xp} XP</span>`;
   }
   const total = counts.All || 0;
   const applied = counts.Applied || 0;

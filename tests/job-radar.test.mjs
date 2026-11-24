@@ -326,10 +326,10 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
     outreach: [{ date: '2026-11-23' }],
     streakDays: goalStats.streakDays,
   });
-  // 2*10 + 1*15 + 1*30 + 3*5 = 80 XP -> Pathfinder (min 50)
+  // 2*10 + 1*15 + 1*30 + 3*5 = 80 XP -> Tracker (min 75)
   assert.equal(rankStats.xp, 80);
-  assert.equal(rankStats.rank.name, 'Pathfinder');
-  assert.equal(rankStats.nextRank.name, 'Hunter');
+  assert.equal(rankStats.rank.name, 'Tracker');
+  assert.equal(rankStats.nextRank.name, 'Pathfinder');
   assert.equal(buildOutreachTemplates('Ana', 'Acme', 'QA').length, 3);
 });
 

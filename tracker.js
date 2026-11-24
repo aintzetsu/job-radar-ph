@@ -314,25 +314,36 @@ export function initTracker({ container, onChange, onOpen }) {
     const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
 
     const left = element('div', 'tracker-rank-col');
-    const crest = element('div', 'tracker-rank-crest', rankStats.rank.badge);
+    const crest = element('div', 'tracker-rank-crest');
+    crest.innerHTML = rankStats.rank.icon;
+    crest.style.background = `linear-gradient(135deg, ${rankStats.rank.color}, var(--mint, #a8f57e))`;
     const rankInfo = element('div', 'tracker-rank-info');
     const rankHead = element('div', 'tracker-rank-head');
+    const rankBadgeEl = element('span', 'tracker-rank-badge', rankStats.rank.name);
+    rankBadgeEl.style.background = rankStats.rank.color;
+    rankBadgeEl.style.color = '#ffffff';
     rankHead.append(
-      element('span', 'tracker-rank-badge', rankStats.rank.name),
+      rankBadgeEl,
       element('strong', 'tracker-xp-num', `${rankStats.xp} XP`),
       element('span', 'tracker-xp-next', rankStats.nextRank ? `${rankStats.remainingXp} XP to ${rankStats.nextRank.name}` : 'Max rank!')
     );
     const rankBar = element('div', 'tracker-xp-bar');
     const rankFill = element('div', 'tracker-xp-fill');
     rankFill.style.width = `${Math.max(4, rankStats.pct)}%`;
+    rankFill.style.background = rankStats.rank.color;
     rankBar.append(rankFill);
 
     const ladder = element('div', 'tracker-rank-ladder');
     for (const r of RANKS) {
       const unlocked = rankStats.xp >= r.minXp;
       const isCurrent = r.name === rankStats.rank.name;
-      const step = element('span', `tracker-ladder-step${unlocked ? ' is-unlocked' : ''}${isCurrent ? ' is-current' : ''}`, `${r.badge} ${r.name}`);
-      step.title = `${r.name} (${r.minXp} XP)`;
+      const step = element('span', `tracker-ladder-step${unlocked ? ' is-unlocked' : ''}${isCurrent ? ' is-current' : ''}`);
+      step.innerHTML = `<span class="ladder-ico" aria-hidden="true">${r.icon}</span><span>${r.name}</span>`;
+      if (isCurrent) {
+        step.style.borderColor = r.color;
+        step.style.color = r.color;
+      }
+      step.title = `${r.name} (${r.minXp} XP) — ${r.perk}`;
       ladder.append(step);
     }
 

@@ -632,6 +632,48 @@ textarea {
   padding: 5px 11px;
   border-radius: 999px;
   font-size: 0.8rem;
+  text-decoration: none;
+}
+
+#nav-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--rank-color, var(--line));
+  background: var(--surface-1);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+#nav-rank-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px -4px var(--rank-color, var(--mint));
+}
+
+.rank-pill-ico {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+  color: var(--rank-color, var(--mint));
+}
+
+.rank-pill-ico svg {
+  width: 15px;
+  height: 15px;
+}
+
+.rank-pill-xp {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--mint-soft);
+  color: var(--mint);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
 }
 
 .filter-grid-advanced {
