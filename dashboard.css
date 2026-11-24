@@ -8,7 +8,7 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 84px;
+  scroll-padding-top: 96px;
 }
 
 body {
@@ -783,9 +783,18 @@ textarea {
   background: var(--surface-1);
   color: var(--ink);
   text-decoration: none;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.topbar .brand,
+.topbar nav a,
+.topbar-tools button {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 #nav-rank-pill:hover {

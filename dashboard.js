@@ -247,7 +247,6 @@ const tracker = initTracker({
   },
   onBrowseJobs: () => {
     setActivePage('jobs');
-    byId('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
 });
 
