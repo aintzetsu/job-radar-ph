@@ -654,6 +654,87 @@ textarea {
   font-size: 0.85rem;
 }
 
+.job-tag.warn {
+  border-color: #f59e0b;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.flag-box,
+.tax-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--bg, #0b1012);
+}
+
+.flag-box {
+  border-color: #d97706;
+}
+
+.flag-box h4,
+.tax-box h4 {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+}
+
+.flag-warn {
+  margin: 4px 0 0;
+  color: #fbbf24;
+  font-size: 0.84rem;
+}
+
+.flag-info,
+.tax-breakdown {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.vetting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.prep-section {
+  margin-bottom: 18px;
+}
+
+.prep-section h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: var(--mint, #a8f57e);
+}
+
+.prep-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--panel, #151e22);
+}
+
+.prep-card p,
+.prep-card small {
+  margin: 0;
+  color: var(--muted);
+}
+
+.prep-pre {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg, #0b1012);
+  white-space: pre-wrap;
+  font: 0.82rem/1.45 system-ui, sans-serif;
+}
+
 /* Workbench Split View */
 .results {
   margin: 24px 0 34px;

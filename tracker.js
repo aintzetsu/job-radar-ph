@@ -1,3 +1,5 @@
+import { analyzeJobFlags, isRemoteJob, parseCompensationPhp } from './jobs.js';
+
 const STORAGE_KEY = 'job-radar-ph-applications';
 const STATUSES = ['Saved', 'Applied', 'Interviewing', 'Offer', 'Closed'];
 
@@ -52,6 +54,7 @@ export function initTracker({ container, onChange, onOpen }) {
   let stageFilter = 'All';
   let searchQuery = '';
   let viewMode = 'list';
+  const compareIds = new Set();
 
   const heading = element('h2', '', 'Application pipeline');
   heading.id = 'tracker-title';
@@ -63,9 +66,12 @@ export function initTracker({ container, onChange, onOpen }) {
   listBtn.type = 'button';
   const boardBtn = element('button', 'tracker-pill', 'Board');
   boardBtn.type = 'button';
+  const compareBtn = element('button', 'tracker-pill', 'Compare (0)');
+  compareBtn.type = 'button';
+  compareBtn.disabled = true;
   const exportBtn = element('button', 'tracker-pill', 'Export CSV');
   exportBtn.type = 'button';
-  viewToggle.append(listBtn, boardBtn, exportBtn);
+  viewToggle.append(listBtn, boardBtn, compareBtn, exportBtn);
 
   const bar = element('div', 'tracker-heading');
   const barLeft = element('div', 'tracker-heading-left');
@@ -96,6 +102,62 @@ export function initTracker({ container, onChange, onOpen }) {
   const empty = element('p', 'tracker-empty', 'Save any job above to track its status, follow-up date, and interview notes here.');
   const feedback = element('p', 'tracker-feedback');
   feedback.setAttribute('role', 'status');
+
+  const compareDialog = document.createElement('dialog');
+  compareDialog.className = 'tracker-draft-dialog tracker-compare-dialog';
+  compareDialog.innerHTML = `
+    <div class="tracker-draft-shell">
+      <div class="tracker-heading">
+        <strong>Side-by-side job comparison</strong>
+        <button type="button" class="tracker-button tracker-compare-close">Close</button>
+      </div>
+      <div class="tracker-compare-table-wrap"></div>
+    </div>`;
+  document.body.append(compareDialog);
+  compareDialog.querySelector('.tracker-compare-close').addEventListener('click', () => compareDialog.close());
+  compareDialog.addEventListener('click', e => {
+    if (e.target === compareDialog) compareDialog.close();
+  });
+
+  function updateCompareBtn() {
+    compareBtn.textContent = `Compare (${compareIds.size})`;
+    compareBtn.disabled = compareIds.size < 2;
+  }
+
+  compareBtn.addEventListener('click', () => {
+    const picked = entries.filter(e => compareIds.has(e.job.id)).slice(0, 3);
+    if (picked.length < 2) return;
+    const wrap = compareDialog.querySelector('.tracker-compare-table-wrap');
+    const table = document.createElement('table');
+    table.className = 'tracker-compare-table';
+    const thead = document.createElement('thead');
+    const hr = document.createElement('tr');
+    hr.append(element('th', '', 'Field'), ...picked.map(e => element('th', '', e.job.title)));
+    thead.append(hr);
+    const tbody = document.createElement('tbody');
+    const rowsData = [
+      ['Company', ...picked.map(e => e.job.company || '—')],
+      ['Setup & Location', ...picked.map(e => `${isRemoteJob(e.job) ? 'Remote' : 'Onsite/Hybrid'} · ${e.job.location || '—'}`)],
+      ['Est. Pay', ...picked.map(e => {
+        const p = parseCompensationPhp(e.job.description);
+        return p ? `${p.raw} (~₱${p.phpMonthly.toLocaleString()}/mo)` : 'Not listed';
+      })],
+      ['Stage', ...picked.map(e => e.status)],
+      ['Applied Date', ...picked.map(e => e.appliedAt || '—')],
+      ['Safety Flags', ...picked.map(e => {
+        const f = analyzeJobFlags(e.job);
+        return f.length ? f.map(x => x.label).join(', ') : 'Clean ✓';
+      })],
+    ];
+    for (const cells of rowsData) {
+      const tr = document.createElement('tr');
+      cells.forEach((val, idx) => tr.append(element(idx === 0 ? 'th' : 'td', '', val)));
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    wrap.replaceChildren(table);
+    compareDialog.showModal();
+  });
 
   const draftDialog = document.createElement('dialog');
   draftDialog.className = 'tracker-draft-dialog';
@@ -313,6 +375,25 @@ export function initTracker({ container, onChange, onOpen }) {
     controls.append(statusLabel, dateControl);
 
     const actions = element('div', 'tracker-actions');
+    const cmpLabel = element('label', 'tracker-compare-check');
+    const cmpBox = document.createElement('input');
+    cmpBox.type = 'checkbox';
+    cmpBox.checked = compareIds.has(job.id);
+    cmpBox.addEventListener('change', () => {
+      if (cmpBox.checked) {
+        if (compareIds.size >= 3) {
+          cmpBox.checked = false;
+          feedback.textContent = 'Select up to 3 jobs to compare side-by-side.';
+          return;
+        }
+        compareIds.add(job.id);
+      } else {
+        compareIds.delete(job.id);
+      }
+      updateCompareBtn();
+    });
+    cmpLabel.append(cmpBox, document.createTextNode(' Compare'));
+    actions.append(cmpLabel);
     if (onOpen) {
       const details = element('button', 'tracker-button', 'Details');
       details.type = 'button';

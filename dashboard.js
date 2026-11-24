@@ -3,9 +3,12 @@ import { initTracker } from './tracker.js';
 import { initResumeImport } from './resume-import.js';
 import { initApplication } from './application.js';
 import { initAccount } from './account.js';
+import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
 import {
   analyzeJobFit,
+  analyzeJobFlags,
   dedupeJobs,
+  estimatePhTakeHome,
   extractCompensation,
   externalUrl,
   feeds,
@@ -227,10 +230,18 @@ function getLocalStateSnapshot() {
     applications: tracker.list(),
     filters: {
       role: role.value.trim(),
+      exclude: excludeInput?.value.trim() || '',
       location: locationInput.value,
       source: sourceInput.value,
       liveAge: age.value,
       workMode,
+      timezone: timezoneInput?.value || 'all',
+      level: levelInput?.value || 'all',
+      contractType: typeInput?.value || 'all',
+      minPayPhp: Number(minPayInput?.value || 0),
+      resumeProfiles,
+      savedSearches,
+      hiddenIds: [...hiddenIds],
     },
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
   };
@@ -248,6 +259,7 @@ function applyCloudWorkspaceState(cloud) {
 
     if (cloud.filters && typeof cloud.filters === 'object') {
       if (typeof cloud.filters.role === 'string') role.value = cloud.filters.role.slice(0, 120);
+      if (excludeInput && typeof cloud.filters.exclude === 'string') excludeInput.value = cloud.filters.exclude.slice(0, 120);
       if ([...locationInput.options].some(o => o.value === cloud.filters.location)) {
         locationInput.value = cloud.filters.location;
       }
@@ -260,6 +272,24 @@ function applyCloudWorkspaceState(cloud) {
       if (['all', 'remote', 'onsite'].includes(cloud.filters.workMode)) {
         workMode = cloud.filters.workMode;
       }
+      if (timezoneInput && [...timezoneInput.options].some(o => o.value === cloud.filters.timezone)) timezoneInput.value = cloud.filters.timezone;
+      if (levelInput && [...levelInput.options].some(o => o.value === cloud.filters.level)) levelInput.value = cloud.filters.level;
+      if (typeInput && [...typeInput.options].some(o => o.value === cloud.filters.contractType)) typeInput.value = cloud.filters.contractType;
+      if (minPayInput && [...minPayInput.options].some(o => o.value === String(cloud.filters.minPayPhp))) minPayInput.value = String(cloud.filters.minPayPhp);
+      if (cloud.filters.resumeProfiles?.slots?.length) {
+        resumeProfiles = cloud.filters.resumeProfiles;
+        writeLocal(resumeProfilesKey, resumeProfiles);
+        renderResumeProfiles();
+      }
+      if (Array.isArray(cloud.filters.savedSearches)) {
+        savedSearches = cloud.filters.savedSearches;
+        writeLocal(savedSearchesKey, savedSearches);
+      }
+      if (Array.isArray(cloud.filters.hiddenIds)) {
+        hiddenIds = new Set(cloud.filters.hiddenIds);
+        writeLocal(hiddenJobsKey, [...hiddenIds]);
+      }
+      renderSavedSearches();
     }
 
     if (Array.isArray(cloud.applications)) {
@@ -607,6 +637,12 @@ function makeRow({ job, resumeMatch }) {
     const phpText = payInfo.raw.includes('₱') ? payInfo.raw : `${payInfo.raw} (~₱${payInfo.phpMonthly.toLocaleString()}/mo)`;
     badges.append(element('span', phpText, 'job-tag pay'));
   }
+  const flags = analyzeJobFlags(job);
+  if (flags.some(f => f.level === 'warn')) {
+    badges.append(element('span', '⚠ Check flags', 'job-tag warn'));
+  } else if (flags.length) {
+    badges.append(element('span', flags[0].label, 'job-tag'));
+  }
   badges.append(element('span', dateText(job), 'job-tag'));
   if (profile && resumeMatch >= 10) {
     const pct = Math.min(98, Math.max(18, Math.round(resumeMatch * 2.1)));
@@ -762,6 +798,43 @@ function showJob(job) {
 
   const children = [backBar, header, tags, actions, returnBanner, message];
 
+  const flags = analyzeJobFlags(job);
+  if (flags.length) {
+    const flagBox = element('div', '', 'flag-box');
+    flagBox.append(
+      element('h4', flags.some(f => f.level === 'warn') ? '⚠ Safety & Ghost-Job Checks' : 'Listing Freshness Notice'),
+      ...flags.map(f => element('p', `${f.label}: ${f.detail}`, f.level === 'warn' ? 'flag-warn' : 'flag-info'))
+    );
+    children.push(flagBox);
+  }
+
+  const payInfo = parseCompensationPhp(job.description);
+  const taxInfo = payInfo ? estimatePhTakeHome(payInfo.phpMonthly) : null;
+  if (taxInfo) {
+    const taxBox = element('div', '', 'tax-box');
+    taxBox.append(
+      element('h4', `PH Take-Home Pay Estimator (Est. Gross ₱${taxInfo.grossPhp.toLocaleString()}/mo)`),
+      element(
+        'p',
+        `Freelance / Contractor (8% tax): ~₱${taxInfo.freelanceNet.toLocaleString()}/mo net (-₱${taxInfo.freelanceTax.toLocaleString()} tax) · Regular PH Employment (SSS/PhilHealth/Pag-IBIG + tax): ~₱${taxInfo.regularNet.toLocaleString()}/mo net`,
+        'tax-breakdown'
+      )
+    );
+    children.push(taxBox);
+  }
+
+  if (job.company) {
+    const vetRow = element('div', '', 'vetting-row');
+    const qCo = encodeURIComponent(job.company);
+    vetRow.append(
+      element('span', 'Vet company:', 'fit-row-label'),
+      actionLink('Glassdoor ↗', `https://www.glassdoor.com/Search/results.htm?keyword=${qCo}`),
+      actionLink('LinkedIn ↗', `https://www.linkedin.com/search/results/companies/?keywords=${qCo}`),
+      actionLink('Reddit PH ↗', `https://www.google.com/search?q=${encodeURIComponent(`site:reddit.com/r/buhaydigital OR site:reddit.com/r/PHJobs "${job.company}"`)}`)
+    );
+    children.push(vetRow);
+  }
+
   const fit = analyzeJobFit(job, profile);
   if (fit) {
     const fitBox = element('div', '', 'fit-box');
@@ -791,8 +864,13 @@ function showJob(job) {
 
   const applicationBox = element('div', '', 'apply-box');
   const boxCopy = element('div');
-  boxCopy.append(element('h4', 'Tailor your application'), element('p', 'Generate a role-aligned résumé and cover letter draft with tone options.'));
-  applicationBox.append(boxCopy, button('Generate application', () => application.open(job), 'primary'));
+  boxCopy.append(element('h4', 'Tailor your application'), element('p', 'Generate an ATS-ready résumé, cover letter, interview prep, and follow-up emails.'));
+  const boxBtns = element('div', '', 'actions');
+  boxBtns.append(
+    button('Generate application', () => application.open(job), 'primary'),
+    button('Prep & Follow-up', () => openPrepDialog(job))
+  );
+  applicationBox.append(boxCopy, boxBtns);
   children.push(applicationBox);
 
   const description = job.description || '';
@@ -1095,6 +1173,89 @@ byId('more-jobs').addEventListener('click', () => {
   visibleCount += pageSize;
   renderResults();
 });
+
+let prepDialog = null;
+function openPrepDialog(job) {
+  if (!prepDialog) {
+    prepDialog = document.createElement('dialog');
+    prepDialog.className = 'application-dialog';
+    prepDialog.innerHTML = `
+      <div class="application-shell">
+        <div class="application-header">
+          <div><h2>Interview Prep, Follow-Up &amp; Bullet Enhancer</h2><p class="application-job prep-job"></p></div>
+          <button type="button" class="application-close prep-close">Close</button>
+        </div>
+        <div class="application-body prep-body"></div>
+      </div>`;
+    document.body.append(prepDialog);
+    prepDialog.querySelector('.prep-close').addEventListener('click', () => prepDialog.close());
+    prepDialog.addEventListener('click', e => {
+      if (e.target === prepDialog) prepDialog.close();
+    });
+  }
+
+  prepDialog.querySelector('.prep-job').textContent = [job.title, job.company].filter(Boolean).join(' · ');
+  const body = prepDialog.querySelector('.prep-body');
+  const questions = buildInterviewPrep(job, resumeText);
+  const applicantName = (resumeText.trim().split(/\r?\n/)[0] || '').trim();
+  const templates = buildFollowUpTemplates(job, applicantName);
+  const enhancements = enhanceResumeBullets(resumeText, job);
+
+  const prepSec = element('section', '', 'prep-section');
+  prepSec.append(element('h3', '1. Tailored Interview Questions & Talking Points'));
+  for (const q of questions) {
+    const card = element('div', '', 'prep-card');
+    card.append(element('span', q.type, 'job-tag match'), element('strong', q.question), element('p', q.tip));
+    prepSec.append(card);
+  }
+
+  const emailSec = element('section', '', 'prep-section');
+  emailSec.append(element('h3', '2. Follow-Up & Thank-You Email Templates'));
+  for (const tpl of templates) {
+    const card = element('div', '', 'prep-card');
+    const fullText = `Subject: ${tpl.subject}\n\n${tpl.body}`;
+    const copyBtn = button(`Copy ${tpl.label}`, async () => {
+      await navigator.clipboard.writeText(fullText).catch(() => {});
+      copyBtn.textContent = 'Copied ✓';
+      setTimeout(() => { copyBtn.textContent = `Copy ${tpl.label}`; }, 1600);
+    });
+    card.append(element('strong', `${tpl.label} — ${tpl.subject}`), element('pre', tpl.body, 'prep-pre'), copyBtn);
+    emailSec.append(card);
+  }
+
+  const bulletSec = element('section', '', 'prep-section');
+  bulletSec.append(element('h3', '3. ATS Résumé Bullet Enhancer'));
+  if (!resumeText.trim()) {
+    bulletSec.append(element('p', 'Paste or upload your résumé first to get bullet rewrite suggestions.'));
+  } else if (!enhancements.length) {
+    bulletSec.append(element('p', 'Your résumé bullets already use strong action verbs and measurable details!'));
+  } else {
+    for (const item of enhancements) {
+      const card = element('div', '', 'prep-card');
+      const applyBtn = button('Apply to my résumé', () => {
+        resumeText = resumeText.replace(item.original, item.enhanced);
+        resumeField.value = resumeText;
+        profile = resumeProfile(resumeText);
+        resumeProfiles.slots[resumeProfiles.active] = { ...resumeProfiles.slots[resumeProfiles.active], text: resumeText };
+        writeLocal(resumeProfilesKey, resumeProfiles);
+        writeLocal(resumeKey, resumeText);
+        renderResumeProfiles();
+        resetResults({ sync: true });
+        applyBtn.textContent = 'Applied ✓';
+        applyBtn.disabled = true;
+      }, 'primary');
+      card.append(
+        element('small', `Before: ${item.original}`),
+        element('strong', `After: ${item.enhanced}`),
+        applyBtn
+      );
+      bulletSec.append(card);
+    }
+  }
+
+  body.replaceChildren(prepSec, emailSec, bulletSec);
+  prepDialog.showModal();
+}
 
 window.addEventListener('focus', () => {
   if (!pendingApplyJob || !selectedJob || pendingApplyJob.id !== selectedJob.id) return;

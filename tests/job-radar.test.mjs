@@ -11,6 +11,8 @@ import {
   formatCompactLocation,
   extractCompensation,
   parseCompensationPhp,
+  estimatePhTakeHome,
+  analyzeJobFlags,
   dedupeJobs,
   isAtsNoiseLine,
   resumeProfile,
@@ -20,6 +22,7 @@ import {
 } from '../jobs.js';
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
+import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -277,6 +280,24 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   ]);
   assert.equal(deduped.length, 1);
   assert.equal(deduped[0].id, 'b');
+
+  const flags = analyzeJobFlags({
+    title: 'Data Annotator',
+    description: 'Contact us via Telegram only. Pay for training fee required.',
+    date: Date.now() - 75 * 86400000,
+  });
+  assert.ok(flags.some(f => f.level === 'warn'));
+  assert.ok(flags.some(f => f.label.includes('Stale 60d+')));
+
+  const takeHome = estimatePhTakeHome(80000);
+  assert.ok(takeHome && takeHome.freelanceNet > takeHome.regularNet && takeHome.freelanceNet < 80000);
+
+  const prep = buildInterviewPrep({ title: 'Audio QA', company: 'Acme', description: 'Audio annotation and QA.' }, '• Executed audio QA.');
+  assert.ok(prep.length >= 3);
+  const emails = buildFollowUpTemplates({ title: 'Audio QA', company: 'Acme' }, 'Maria');
+  assert.equal(emails.length, 3);
+  const bullets = enhanceResumeBullets('• Helped with audio labeling.', { title: 'Audio QA', description: 'QA accuracy' });
+  assert.equal(bullets.length, 1);
 });
 
 test('auth-core primitives hash OTPs, cookies, origins, and merge state securely', async () => {

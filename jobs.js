@@ -822,6 +822,51 @@ export function parseCompensationPhp(description) {
   return Number.isFinite(phpMonthly) && phpMonthly > 0 ? { raw, phpMonthly } : null;
 }
 
+export function estimatePhTakeHome(grossPhp) {
+  const gross = Math.max(0, Math.round(Number(grossPhp) || 0));
+  if (!gross) return null;
+  const freelanceTax = Math.max(0, Math.round((gross - 20833) * 0.08));
+  const freelanceNet = Math.max(0, gross - freelanceTax);
+
+  const sss = Math.min(1350, Math.round(gross * 0.045));
+  const philhealth = Math.min(2500, Math.round(gross * 0.025));
+  const pagibig = 200;
+  const contrib = sss + philhealth + pagibig;
+  const taxable = Math.max(0, gross - contrib);
+  let wTax = 0;
+  if (taxable > 166667) wTax = 33541 + (taxable - 166667) * 0.3;
+  else if (taxable > 66667) wTax = 8541 + (taxable - 66667) * 0.25;
+  else if (taxable > 33333) wTax = 1875 + (taxable - 33333) * 0.2;
+  else if (taxable > 20833) wTax = (taxable - 20833) * 0.15;
+  wTax = Math.round(wTax);
+
+  return {
+    grossPhp: gross,
+    freelanceTax,
+    freelanceNet,
+    regularDeductions: contrib + wTax,
+    regularNet: Math.max(0, gross - contrib - wTax),
+  };
+}
+
+export function analyzeJobFlags(job, now = Date.now()) {
+  const flags = [];
+  const text = `${job?.title || ''} ${job?.description || ''}`;
+  if (/(?:t\.me\/|telegram\s*(?:only|id|@)|whatsapp\s*(?:only|number)|dm\s+on\s+telegram)/i.test(text)) {
+    flags.push({ level: 'warn', label: 'Messaging-only hiring', detail: 'Mentions Telegram/WhatsApp contact — verify company domain before sharing IDs.' });
+  }
+  if (/(?:registration fee|training fee|pay for training|equipment deposit|security deposit|processing fee)/i.test(text)) {
+    flags.push({ level: 'warn', label: 'Fee / Deposit red flag', detail: 'Mentions an upfront fee or deposit — legitimate employers never charge applicants.' });
+  }
+  if (/(?:unpaid test|unpaid trial|unpaid assessment|free sample work)/i.test(text)) {
+    flags.push({ level: 'warn', label: 'Unpaid test work', detail: 'Mentions an unpaid trial or sample task.' });
+  }
+  if (job?.date > 0 && now - job.date > 60 * 86400000) {
+    flags.push({ level: 'info', label: 'Stale 60d+ (Ghost risk)', detail: 'Listed over 60 days ago — check if still actively hiring.' });
+  }
+  return flags;
+}
+
 export function dedupeJobs(jobs) {
   const map = new Map();
   for (const job of jobs) {
