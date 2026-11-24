@@ -116,12 +116,15 @@
   margin-top: 0.2rem;
 }
 .application-section {
-  font-size: 1.02rem;
+  font-size: 0.96rem;
   font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
   color: #0e1913;
-  margin-top: 0.85rem;
-  padding-bottom: 0.2rem;
-  border-bottom: 1px solid #c9d5ca;
+  margin-top: 0.95rem;
+  margin-bottom: 0.25rem;
+  padding-bottom: 0.22rem;
+  border-bottom: 1.5px solid #9db0a1;
 }
 .application-subheading {
   font-weight: 700;
@@ -129,9 +132,9 @@
   margin-top: 0.45rem;
 }
 .application-bullet {
-  padding-left: 0.9rem;
-  text-indent: -0.65rem;
-  margin-block: 0.14rem;
+  padding-left: 1.25rem;
+  text-indent: -0.85rem;
+  margin-block: 0.16rem;
 }
 .application-edit-area {
   display: grid;

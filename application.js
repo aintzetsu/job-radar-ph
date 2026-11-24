@@ -83,8 +83,8 @@ function classifyLine(line, index, totalLines, kind) {
   if (!plain) return { role: 'blank', plain: '' };
   if (kind === 'resume' && index === 0) return { role: 'name', plain };
   if (kind === 'resume' && index === 1 && /[@|•]/.test(plain)) return { role: 'meta', plain };
-  if (/^Applying for\s+/i.test(plain)) return { role: 'target', plain };
-  if (kind === 'resume' && isHeading(plain)) return { role: 'section', plain };
+  if (/^(?:Applying for|Target Role:|Re:)\s+/i.test(plain)) return { role: 'target', plain };
+  if (kind === 'resume' && isHeading(plain)) return { role: 'section', plain: plain.replace(/[:\s]+$/, '').toUpperCase() };
   if (kind === 'resume' && !bullet.test(plain) && /\s\|\s/.test(plain) && plain.length <= 120) {
     return { role: 'subheading', plain };
   }
@@ -161,6 +161,12 @@ function sharedTopics(evidence, keywords, description) {
     .map(([, word]) => word);
 }
 
+function formatBulletLine(line) {
+  const cleaned = String(line || '').replace(bullet, '').trim();
+  if (!cleaned) return '';
+  return '• ' + cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
   const lines = resume
     .replace(/\r\n?/g, '\n')
@@ -173,38 +179,45 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
   const applicant = findName(lines[0]);
   const evidence = relevantEvidence(lines.slice(applicant ? 1 : 0), keywords);
   const topics = sharedTopics(evidence, keywords, job.description || '');
-  const prioritized = prioritizeBullets(lines, keywords);
+  const prioritized = prioritizeBullets(lines, keywords).map(line => (bullet.test(line) ? formatBulletLine(line) : line));
   const opening = prioritized.findIndex(isHeading);
   const insertAt = opening > 0 ? opening : applicant ? 1 : 0;
-  const target = ['', 'Applying for ' + title + (company ? ' at ' + company : ''), ''];
-  if (evidence.length) target.push('Relevant Experience Highlights', ...evidence.slice(0, 2).map(line => '• ' + line), '');
+  const target = ['', 'Target Role: ' + title + (company ? ' — ' + company : ''), ''];
+  if (evidence.length) target.push('Relevant Experience Highlights', ...evidence.slice(0, 2).map(formatBulletLine), '');
   prioritized.splice(insertAt, 0, ...target);
 
-  const greeting = 'Dear ' + (company ? company + ' hiring team' : 'Hiring Team') + ',';
+  const todayLabel = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
+  const greeting = 'Dear ' + (company ? company + ' Hiring Team' : 'Hiring Team') + ',';
   const focus = topics.length ? new Intl.ListFormat('en', { type: 'conjunction' }).format(topics.slice(0, 3)) : '';
-  const cover = [greeting, ''];
+  const cover = [
+    todayLabel,
+    `Re: Application for ${title}${company ? ` — ${company}` : ''}`,
+    '',
+    greeting,
+    '',
+  ];
 
   if (tone === 'concise') {
     cover.push(
       `I am writing to apply for ${title}${company ? ` at ${company}` : ''}.${focus ? ` My background directly covers ${focus}.` : ''}`
     );
     if (evidence.length) {
-      cover.push('', ...evidence.slice(0, 2).map(line => '• ' + line));
+      cover.push('', ...evidence.slice(0, 2).map(formatBulletLine));
     }
-    cover.push('', 'Thank you for your consideration.', '', 'Best regards,', applicant || '[Your name]');
+    cover.push('', 'Thank you for your consideration.', '', 'Sincerely,', applicant || '[Your Name]');
   } else if (tone === 'technical') {
     cover.push(
       `I am excited to submit my application for ${title}${company ? ` at ${company}` : ''}. Across hands-on delivery${focus ? ` in ${focus}` : ''}, I bring verified attention to guidelines, structured tooling, and measurable execution:`
     );
     if (evidence.length) {
-      cover.push('', ...evidence.map(line => '• ' + line));
+      cover.push('', ...evidence.map(formatBulletLine));
     }
     cover.push(
       '',
       'I would welcome a conversation to walk through my relevant experience and availability.',
       '',
       'Sincerely,',
-      applicant || '[Your name]'
+      applicant || '[Your Name]'
     );
   } else {
     cover.push('I’m applying for the ' + title + ' position' + (company ? ' at ' + company : '') + '.');
@@ -215,7 +228,7 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
           ? 'Your posting’s focus on ' + focus + ' stood out to me. Below are examples from my experience that relate to the role.'
           : 'Below are examples from my experience that relate to the role.',
         '',
-        ...evidence.map(line => '• ' + line)
+        ...evidence.map(formatBulletLine)
       );
     }
     cover.push(
@@ -223,7 +236,7 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
       'Thank you for reviewing my application. I’d welcome the opportunity to discuss how I could contribute to your team.',
       '',
       'Sincerely,',
-      applicant || '[Your name]'
+      applicant || '[Your Name]'
     );
   }
 
@@ -333,29 +346,30 @@ export function buildPdfBlob(value, kind = 'resume') {
     }
 
     const styles = {
-      name: { size: 16, leading: 21, bold: true, indent: 0, spaceBefore: 0, spaceAfter: 3, color: '0.07 0.13 0.09 rg' },
-      meta: { size: 9.5, leading: 13.5, bold: false, indent: 0, spaceBefore: 0, spaceAfter: 6, color: '0.28 0.35 0.31 rg' },
-      target: { size: 10.5, leading: 15, bold: true, indent: 0, spaceBefore: 4, spaceAfter: 4, color: '0.11 0.31 0.19 rg' },
-      section: { size: 11.5, leading: 16, bold: true, indent: 0, spaceBefore: 10, spaceAfter: 5, color: '0.07 0.13 0.09 rg', rule: true },
-      subheading: { size: 10.2, leading: 14.5, bold: true, indent: 0, spaceBefore: 5, spaceAfter: 2, color: '0.09 0.15 0.11 rg' },
-      bullet: { size: 10, leading: 14.2, bold: false, indent: 12, spaceBefore: 1, spaceAfter: 2, color: '0.12 0.16 0.14 rg' },
-      body: { size: 10, leading: 14.5, bold: false, indent: 0, spaceBefore: 1, spaceAfter: 3, color: '0.12 0.16 0.14 rg' },
+      name: { size: 16, leading: 21, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 0, spaceAfter: 4, color: '0.07 0.13 0.09 rg' },
+      meta: { size: 9.5, leading: 13.5, bold: false, firstIndent: 0, wrapIndent: 0, spaceBefore: 0, spaceAfter: 6, color: '0.28 0.35 0.31 rg' },
+      target: { size: 10.5, leading: 15, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 4, spaceAfter: 5, color: '0.11 0.31 0.19 rg' },
+      section: { size: 11, leading: 15, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 11, spaceAfter: 6, color: '0.07 0.13 0.09 rg', rule: true },
+      subheading: { size: 10.2, leading: 14.5, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 5, spaceAfter: 2, color: '0.09 0.15 0.11 rg' },
+      bullet: { size: 10, leading: 14.2, bold: false, firstIndent: 8, wrapIndent: 19, spaceBefore: 1, spaceAfter: 2, color: '0.12 0.16 0.14 rg' },
+      body: { size: 10, leading: 14.5, bold: false, firstIndent: 0, wrapIndent: 0, spaceBefore: 1, spaceAfter: 3, color: '0.12 0.16 0.14 rg' },
     };
     const style = styles[role] || styles.body;
     y -= style.spaceBefore;
 
-    let runs = parseInlineBold(rawLine);
+    let runs = role === 'section' ? [{ text: stripInlineMarkdown(rawLine).replace(/[:\s]+$/, '').toUpperCase(), bold: true }] : parseInlineBold(rawLine);
     if (role === 'bullet') {
       const firstText = runs[0]?.text || '';
       const stripped = firstText.replace(bullet, '');
-      runs = [{ text: '•  ', bold: true }, { text: stripped, bold: runs[0]?.bold || false }, ...runs.slice(1)];
+      const capStripped = stripped ? stripped.charAt(0).toUpperCase() + stripped.slice(1) : '';
+      runs = [{ text: '•  ', bold: true }, { text: capStripped, bold: runs[0]?.bold || false }, ...runs.slice(1)];
     }
 
-    const wrapped = wrapRuns(runs, maxWidth - style.indent, style.size, style.bold);
+    const wrapped = wrapRuns(runs, maxWidth - style.wrapIndent, style.size, style.bold);
     for (let i = 0; i < wrapped.length; i++) {
       ensureSpace(style.leading);
       const lineTokens = wrapped[i];
-      const lineX = marginX + (role === 'bullet' && i > 0 ? style.indent : 0);
+      const lineX = marginX + (i === 0 ? style.firstIndent : style.wrapIndent);
       const ops = [style.color, 'BT', `${lineX.toFixed(2)} ${y.toFixed(2)} Td`];
       let activeBold = null;
       for (const tok of lineTokens) {
@@ -371,8 +385,8 @@ export function buildPdfBlob(value, kind = 'resume') {
     }
 
     if (style.rule) {
-      const ruleY = y + style.leading - style.size - 2;
-      pages[pages.length - 1].push(`0.76 0.82 0.78 RG 0.6 w ${marginX} ${ruleY.toFixed(2)} m ${pageWidth - marginX} ${ruleY.toFixed(2)} l S`);
+      const ruleY = y + style.leading - 4;
+      pages[pages.length - 1].push(`0.62 0.69 0.64 RG 0.75 w ${marginX} ${ruleY.toFixed(2)} m ${pageWidth - marginX} ${ruleY.toFixed(2)} l S`);
     }
     y -= style.spaceAfter;
   });
@@ -509,6 +523,10 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       item.className = classMap[role] || '';
       if (role === 'blank') {
         item.textContent = '\u00a0';
+        return item;
+      }
+      if (role === 'section') {
+        item.textContent = stripInlineMarkdown(line).replace(/[:\s]+$/, '').toUpperCase();
         return item;
       }
       for (const run of parseInlineBold(line)) {
