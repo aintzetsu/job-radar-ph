@@ -170,49 +170,52 @@
           </select>
         </label>
       </div>
-      <div class="filter-grid filter-grid-advanced">
-        <label class="filter-field">
-          <span>Exclude keywords</span>
-          <input id="exclude-role" maxlength="120" placeholder="e.g. senior, director, chinese">
-        </label>
-        <label class="filter-field">
-          <span>Timezone / shift</span>
-          <select id="timezone-filter">
-            <option value="all">All timezones</option>
-            <option value="apac">PH / APAC friendly</option>
-            <option value="us-eu">US / EU overlap</option>
-            <option value="async">Async / Anywhere</option>
-          </select>
-        </label>
-        <label class="filter-field">
-          <span>Experience level</span>
-          <select id="level-filter">
-            <option value="all">All levels</option>
-            <option value="entry">Entry / Junior</option>
-            <option value="mid">Mid-level</option>
-            <option value="senior">Senior / Lead</option>
-          </select>
-        </label>
-        <label class="filter-field">
-          <span>Contract type</span>
-          <select id="type-filter">
-            <option value="all">All types</option>
-            <option value="full-time">Full-time</option>
-            <option value="part-time">Part-time / Freelance</option>
-            <option value="contract">Contract / Task-based</option>
-          </select>
-        </label>
-        <label class="filter-field">
-          <span>Min pay (est. PHP/mo)</span>
-          <select id="min-pay-filter">
-            <option value="0">Any pay</option>
-            <option value="25000">₱25,000+ / mo</option>
-            <option value="40000">₱40,000+ / mo</option>
-            <option value="60000">₱60,000+ / mo</option>
-            <option value="100000">₱100,000+ / mo</option>
-          </select>
-        </label>
-      </div>
+      <details class="more-filters-toggle">
+        <summary>⚙ More filters (exclude, timezone, level, contract, min pay)</summary>
+        <div class="filter-grid filter-grid-advanced">
+          <label class="filter-field">
+            <span>Exclude keywords</span>
+            <input id="exclude-role" maxlength="120" placeholder="e.g. senior, director, chinese">
+          </label>
+          <label class="filter-field">
+            <span>Timezone / shift</span>
+            <select id="timezone-filter">
+              <option value="all">All timezones</option>
+              <option value="apac">PH / APAC friendly</option>
+              <option value="us-eu">US / EU overlap</option>
+              <option value="async">Async / Anywhere</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Experience level</span>
+            <select id="level-filter">
+              <option value="all">All levels</option>
+              <option value="entry">Entry / Junior</option>
+              <option value="mid">Mid-level</option>
+              <option value="senior">Senior / Lead</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Contract type</span>
+            <select id="type-filter">
+              <option value="all">All types</option>
+              <option value="full-time">Full-time</option>
+              <option value="part-time">Part-time / Freelance</option>
+              <option value="contract">Contract / Task-based</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Min pay (est. PHP/mo)</span>
+            <select id="min-pay-filter">
+              <option value="0">Any pay</option>
+              <option value="25000">₱25,000+ / mo</option>
+              <option value="40000">₱40,000+ / mo</option>
+              <option value="60000">₱60,000+ / mo</option>
+              <option value="100000">₱100,000+ / mo</option>
+            </select>
+          </label>
+        </div>
+      </details>
       <div class="filter-subrow">
         <div class="presets" aria-label="Suggested roles"></div>
         <div class="saved-search-tools" id="saved-searches-bar">

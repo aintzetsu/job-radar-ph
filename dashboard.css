@@ -1,3 +1,7 @@
+[hidden] {
+  display: none !important;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -298,23 +302,46 @@ kbd {
 
 /* Compact Hero + 4-Tile Telemetry Strip */
 .hero {
-  margin-top: 16px;
-  padding: 26px 28px 22px;
-  border-radius: 22px;
+  margin-top: 10px;
+  padding: 16px 20px 14px;
+  border-radius: 18px;
   border: 1px solid var(--line);
   background:
     radial-gradient(circle at 90% 10%, var(--mint-soft), transparent 45%),
     linear-gradient(135deg, var(--panel) 0%, var(--surface-1) 100%);
   box-shadow: var(--shadow-card);
   display: grid;
-  gap: 20px;
+  gap: 12px;
 }
 
 .hero-quick-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.more-filters-toggle {
+  margin-top: 8px;
+}
+
+.more-filters-toggle > summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.more-filters-toggle > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-filters-toggle > summary:hover {
+  color: var(--mint);
 }
 
 .hero-ghost-btn {
@@ -441,10 +468,10 @@ kbd {
 }
 
 .hero h1 {
-  font-size: clamp(2.15rem, 4.5vw, 3.3rem);
-  line-height: 1.03;
-  letter-spacing: -0.045em;
-  margin-bottom: 10px;
+  font-size: clamp(1.7rem, 3.2vw, 2.35rem);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  margin-bottom: 5px;
 }
 
 .hero-accent {
@@ -456,19 +483,19 @@ kbd {
 
 .hero-copy > p:last-child {
   max-width: 68ch;
-  font-size: 0.96rem;
+  font-size: 0.88rem;
 }
 
 .telemetry-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
 }
 
 .telemetry-card {
-  padding: 15px 17px;
+  padding: 10px 13px;
   border: 1px solid var(--line-subtle);
-  border-radius: 16px;
+  border-radius: 13px;
   background: var(--panel);
   backdrop-filter: blur(12px);
   box-shadow: var(--shadow-card);

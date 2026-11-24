@@ -52,7 +52,7 @@ function csvCell(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-export function initTracker({ container, onChange, onOpen }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
   let entries = [];
   let outreach = [];
   let weeklyGoal = 15;
@@ -122,7 +122,8 @@ export function initTracker({ container, onChange, onOpen }) {
   emptyCta.type = 'button';
   emptyCta.setAttribute('aria-pressed', 'true');
   emptyCta.addEventListener('click', () => {
-    document.getElementById('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (onBrowseJobs) onBrowseJobs();
+    else document.querySelector('[data-nav-page="jobs"]')?.click();
   });
   empty.append(emptyTitle, emptySub, emptyCta);
   const feedback = element('p', 'tracker-feedback');

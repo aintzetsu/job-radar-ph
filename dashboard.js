@@ -240,9 +240,14 @@ const tracker = initTracker({
     if (!applyingCloudState) account?.scheduleSync();
   },
   onOpen: job => {
+    setActivePage('jobs');
     showJob(job);
     detail.focus({ preventScroll: true });
     detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+  onBrowseJobs: () => {
+    setActivePage('jobs');
+    byId('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
 });
 
@@ -605,12 +610,23 @@ byId('save-search-btn')?.addEventListener('click', () => {
 });
 
 byId('notify-toggle-btn')?.addEventListener('click', async () => {
-  if (!notifyEnabled && 'Notification' in window && Notification.permission !== 'granted') {
-    const perm = await Notification.requestPermission().catch(() => 'denied');
-    if (perm !== 'granted') return;
+  if (notifyEnabled) {
+    notifyEnabled = false;
+    writeLocal(notifyKey, false);
+    renderSavedSearches();
+    return;
   }
-  notifyEnabled = !notifyEnabled;
-  writeLocal(notifyKey, notifyEnabled);
+  if ('Notification' in window && Notification.permission !== 'granted') {
+    const perm = await Notification.requestPermission().catch(() => 'denied');
+    if (perm !== 'granted') {
+      notifyEnabled = false;
+      writeLocal(notifyKey, false);
+      renderSavedSearches();
+      return;
+    }
+  }
+  notifyEnabled = true;
+  writeLocal(notifyKey, true);
   renderSavedSearches();
 });
 
@@ -1225,7 +1241,7 @@ async function refreshJobs() {
   failedFeeds = availableTotal - loaded;
 
   const deduped = dedupeJobs([...cachedFeeds.values()].flat());
-  if (notifyEnabled && seenJobIds.size > 0 && 'Notification' in window && Notification.permission === 'granted') {
+  if (notifyEnabled === true && seenJobIds.size > 0 && 'Notification' in window && Notification.permission === 'granted') {
     const freshMatches = selectJobs(deduped, {
       keyword: role.value.trim(),
       exclude: excludeInput?.value.trim() || '',
