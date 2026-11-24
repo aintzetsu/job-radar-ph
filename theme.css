@@ -1,17 +1,20 @@
 :root {
   color-scheme: dark;
-  --bg: #0b1012;
-  --surface-1: #10171a;
-  --panel: #151e22;
-  --panel-elevated: #192429;
-  --line: rgba(168, 245, 126, 0.16);
-  --line-subtle: #243137;
-  --ink: #f1f6f3;
-  --muted: #98aba6;
+  --bg: #070b0d;
+  --surface-1: #0d1417;
+  --panel: rgba(18, 27, 31, 0.86);
+  --panel-elevated: #172328;
+  --line: rgba(168, 245, 126, 0.18);
+  --line-subtle: rgba(148, 178, 170, 0.14);
+  --ink: #f3f8f5;
+  --muted: #93aba4;
   --mint: #a8f57e;
+  --mint-2: #5eead4;
   --mint-soft: rgba(168, 245, 126, 0.13);
   --amber: #f6c46a;
   --amber-soft: rgba(246, 196, 106, 0.14);
+  --shadow-card: 0 14px 36px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-glow: 0 8px 24px -6px rgba(168, 245, 126, 0.42);
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -117,6 +120,29 @@
 [data-theme="light"] .account-pill.is-signed-in .account-dot {
   background: #1d6b3b;
   box-shadow: 0 0 6px rgba(29, 107, 59, 0.45);
+}
+
+[data-theme="light"] :is(.tax-box, .prep-card, .tracker-rank-card, .tracker-stat, .tracker-outreach-form, .tracker-outreach-templates) {
+  background: #ffffff;
+  border-color: var(--line-subtle);
+}
+
+[data-theme="light"] .flag-box {
+  background: #fffbeb;
+  border-color: #d97706;
+}
+
+[data-theme="light"] .flag-warn {
+  color: #92400e;
+}
+
+[data-theme="light"] .tracker-xp-bar {
+  background: #e2ece4;
+}
+
+[data-theme="light"] .tracker-rank-badge {
+  background: var(--light-primary);
+  color: #123118;
 }
 
 [data-theme="light"] .account-status-msg.is-error {
