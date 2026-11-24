@@ -17,18 +17,23 @@ export const REMOTE_BOARD_NAMES = [
 
 function stripHtml(value) {
   if (typeof value !== 'string') return '';
-  return value
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  const decodeEntities = str =>
+    str
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&#x27;/gi, "'");
+
+  let text = decodeEntities(value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'));
+  if (/&lt;\/?[a-z]/i.test(text)) text = decodeEntities(text);
+
+  return text
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<li\b[^>]*>/gi, '• ')
     .replace(/<\/(?:div|p|li|ul|ol|h[1-6]|tr)>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
     .replace(/[^\S\n]+/g, ' ')
     .replace(/\n[ \t]+/g, '\n')
     .replace(/\n{3,}/g, '\n\n')

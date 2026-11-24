@@ -296,6 +296,10 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   assert.ok(prep.length >= 3);
   const emails = buildFollowUpTemplates({ title: 'Audio QA', company: 'Acme' }, 'Maria');
   assert.equal(emails.length, 3);
+  const rss = parseRssItems('<rss><channel><item><title>Collibra: Engineer</title><link>https://example.com/1</link><description>&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;</description></item></channel></rss>');
+  assert.equal(rss.length, 1);
+  assert.equal(rss[0].description, 'Headquarters: Remote');
+
   const bullets = enhanceResumeBullets('• Helped with audio labeling.', { title: 'Audio QA', description: 'QA accuracy' });
   assert.equal(bullets.length, 1);
 });

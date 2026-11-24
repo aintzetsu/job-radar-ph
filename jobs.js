@@ -525,7 +525,7 @@ function htmlText(value) {
   let input = plain(value);
   if (!input) return '';
   const template = document.createElement('template');
-  if (/^\s*&lt;|&lt;\/?(?:div|p|ul|li|strong|h[1-6])\b/i.test(input) && !/<[a-z]/i.test(input)) {
+  if (/&lt;\/?[a-z]/i.test(input)) {
     template.innerHTML = input;
     input = template.content.textContent;
   }
