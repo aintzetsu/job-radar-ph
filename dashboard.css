@@ -298,9 +298,120 @@ kbd {
 
 /* Compact Hero + 4-Tile Telemetry Strip */
 .hero {
-  padding: 26px 0 18px;
+  margin-top: 16px;
+  padding: 26px 28px 22px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 90% 10%, var(--mint-soft), transparent 45%),
+    linear-gradient(135deg, var(--panel) 0%, var(--surface-1) 100%);
+  box-shadow: var(--shadow-card);
   display: grid;
-  gap: 18px;
+  gap: 20px;
+}
+
+.hero-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.hero-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-1);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 0.86rem;
+  font-weight: 600;
+  transition: border-color 0.16s, transform 0.15s;
+}
+
+.hero-ghost-btn:hover {
+  border-color: var(--mint);
+  transform: translateY(-1px);
+}
+
+.topbar nav a[aria-current="page"] {
+  background: var(--mint-soft);
+  color: var(--mint);
+  border-color: var(--line);
+}
+
+.accent-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-1);
+}
+
+.accent-picker button {
+  width: 14px;
+  height: 14px;
+  min-height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.accent-picker button[data-accent="emerald"] { background: #a8f57e; }
+.accent-picker button[data-accent="cyan"] { background: #38bdf8; }
+.accent-picker button[data-accent="violet"] { background: #c084fc; }
+.accent-picker button[data-accent="amber"] { background: #fbbf24; }
+
+.accent-picker button[aria-pressed="true"] {
+  border-color: var(--ink);
+  transform: scale(1.15);
+}
+
+.resume-vault-bar {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-1);
+}
+
+.resume-vault-save {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.resume-vault-save input {
+  flex: 1 1 220px;
+  min-height: 36px;
+}
+
+.resume-vault-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vault-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-subtle);
+  background: var(--panel);
+  font-size: 0.8rem;
+}
+
+.vault-card.is-active {
+  border-color: var(--mint);
+  background: var(--mint-soft);
 }
 
 .hero-eyebrow {

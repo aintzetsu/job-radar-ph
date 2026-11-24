@@ -45,6 +45,8 @@ const defaultPresets = ['Data Annotation', 'Audio Annotation', 'Data Quality Ana
 const filtersKey = 'job-radar-ph-filters';
 const resumeKey = 'job-radar-ph-resume';
 const resumeProfilesKey = 'job-radar-ph-resume-profiles';
+const resumeVaultKey = 'job-radar-ph-resume-vault';
+const accentKey = 'job-radar-ph-accent';
 const savedSearchesKey = 'job-radar-ph-saved-searches';
 const hiddenJobsKey = 'job-radar-ph-hidden';
 const feedHealthKey = 'job-radar-ph-feed-health';
@@ -110,6 +112,12 @@ let resumeProfiles = readLocal(resumeProfilesKey, {
 if (!Array.isArray(resumeProfiles?.slots) || !resumeProfiles.slots.length) {
   resumeProfiles = { active: 0, slots: [{ name: 'Primary Résumé', text: resumeText }, { name: 'Profile 2', text: '' }, { name: 'Profile 3', text: '' }] };
 }
+let resumeVault = readLocal(resumeVaultKey, []);
+if (!Array.isArray(resumeVault)) resumeVault = [];
+let currentAccent = readLocal(accentKey, 'emerald');
+if (!['emerald', 'cyan', 'violet', 'amber'].includes(currentAccent)) currentAccent = 'emerald';
+document.documentElement.dataset.accent = currentAccent;
+
 let savedSearches = readLocal(savedSearchesKey, []);
 if (!Array.isArray(savedSearches)) savedSearches = [];
 let hiddenIds = new Set(Array.isArray(readLocal(hiddenJobsKey, [])) ? readLocal(hiddenJobsKey, []) : []);
@@ -254,6 +262,8 @@ function getLocalStateSnapshot() {
       contractType: typeInput?.value || 'all',
       minPayPhp: Number(minPayInput?.value || 0),
       resumeProfiles,
+      resumeVault,
+      accent: currentAccent,
       savedSearches,
       hiddenIds: [...hiddenIds],
       outreach: tracker.getOutreach?.() || [],
@@ -296,6 +306,14 @@ function applyCloudWorkspaceState(cloud) {
         resumeProfiles = cloud.filters.resumeProfiles;
         writeLocal(resumeProfilesKey, resumeProfiles);
         renderResumeProfiles();
+      }
+      if (Array.isArray(cloud.filters.resumeVault)) {
+        resumeVault = cloud.filters.resumeVault;
+        writeLocal(resumeVaultKey, resumeVault);
+        renderResumeVault();
+      }
+      if (['emerald', 'cyan', 'violet', 'amber'].includes(cloud.filters.accent)) {
+        applyAccent(cloud.filters.accent, { silent: true });
       }
       if (Array.isArray(cloud.filters.savedSearches)) {
         savedSearches = cloud.filters.savedSearches;
@@ -370,7 +388,108 @@ function updatePipelineStats() {
 
 byId('nav-applied-link')?.addEventListener('click', event => {
   event.preventDefault();
+  setActivePage('pipeline');
   tracker.focusStage('Applied');
+});
+
+function setActivePage(page = 'jobs') {
+  const target = ['jobs', 'pipeline', 'boards'].includes(page) ? page : 'jobs';
+  document.querySelectorAll('[data-page]').forEach(el => {
+    el.hidden = el.dataset.page !== target;
+  });
+  document.querySelectorAll('[data-nav-page]').forEach(link => {
+    const isCurrent = link.dataset.navPage === target && link.id !== 'nav-applied-link';
+    if (isCurrent) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  if (location.hash !== `#${target}`) {
+    history.replaceState(null, '', `#${target}`);
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.querySelectorAll('[data-nav-page]').forEach(link => {
+  if (link.id === 'nav-applied-link') return;
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    setActivePage(link.dataset.navPage);
+  });
+});
+
+window.addEventListener('hashchange', () => {
+  const hash = location.hash.replace('#', '');
+  if (['jobs', 'pipeline', 'boards'].includes(hash)) setActivePage(hash);
+});
+
+byId('hero-open-resume')?.addEventListener('click', openResume);
+
+function applyAccent(accent = 'emerald', { silent = false } = {}) {
+  currentAccent = ['emerald', 'cyan', 'violet', 'amber'].includes(accent) ? accent : 'emerald';
+  document.documentElement.dataset.accent = currentAccent;
+  writeLocal(accentKey, currentAccent);
+  document.querySelectorAll('#accent-picker [data-accent]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.accent === currentAccent));
+  });
+  if (!silent && !applyingCloudState) account?.scheduleSync();
+}
+
+document.querySelectorAll('#accent-picker [data-accent]').forEach(btn => {
+  btn.addEventListener('click', () => applyAccent(btn.dataset.accent));
+});
+
+function renderResumeVault() {
+  const listEl = byId('resume-vault-list');
+  if (!listEl) return;
+  if (!resumeVault.length) {
+    listEl.replaceChildren(element('small', 'No stored résumés in vault yet — name & store one above.', 'fit-tips'));
+    return;
+  }
+  listEl.replaceChildren(
+    ...resumeVault.map(item => {
+      const isActive = resumeText.trim() && item.text.trim() === resumeText.trim();
+      const card = element('div', '', `vault-card${isActive ? ' is-active' : ''}`);
+      const audit = auditResume(item.text);
+      const useBtn = button(`${item.name} (${audit ? audit.score : 0}/100)`, () => {
+        resumeText = item.text;
+        resumeField.value = item.text;
+        profile = resumeProfile(item.text);
+        writeLocal(resumeKey, item.text);
+        sort.value = 'smart';
+        renderResumeVault();
+        resetResults({ sync: true });
+      });
+      const delBtn = button('×', () => {
+        resumeVault = resumeVault.filter(v => v.id !== item.id);
+        writeLocal(resumeVaultKey, resumeVault);
+        renderResumeVault();
+        if (!applyingCloudState) account?.scheduleSync();
+      });
+      delBtn.setAttribute('aria-label', `Delete ${item.name} from vault`);
+      card.append(useBtn, delBtn);
+      return card;
+    })
+  );
+}
+
+byId('vault-save-btn')?.addEventListener('click', () => {
+  const text = resumeField.value.trim();
+  if (text.length < 25) {
+    byId('resume-status').textContent = 'Paste or upload a résumé before storing in the vault.';
+    resumeField.focus();
+    return;
+  }
+  const nameInput = byId('vault-name-input');
+  const firstLine = (text.split(/\r?\n/)[0] || '').trim().slice(0, 28);
+  const name = (nameInput?.value.trim() || firstLine || `Résumé ${resumeVault.length + 1}`).slice(0, 48);
+  resumeVault = [
+    { id: crypto.randomUUID(), name, text: text.slice(0, 25000), savedAt: new Date().toISOString().slice(0, 10) },
+    ...resumeVault.filter(v => v.name.toLowerCase() !== name.toLowerCase()),
+  ].slice(0, 6);
+  writeLocal(resumeVaultKey, resumeVault);
+  if (nameInput) nameInput.value = '';
+  renderResumeVault();
+  byId('resume-status').textContent = `Stored "${name}" in your Résumé Vault.`;
+  if (!applyingCloudState) account?.scheduleSync();
 });
 
 resumePanel.addEventListener('toggle', updateResumeMeta);
@@ -1321,8 +1440,13 @@ window.addEventListener('focus', () => {
   );
 });
 
+applyAccent(currentAccent, { silent: true });
+const initialHash = location.hash.replace('#', '');
+if (['jobs', 'pipeline', 'boards'].includes(initialHash)) setActivePage(initialHash);
+
 updatePipelineStats();
 updateResumeMeta();
 renderResumeProfiles();
+renderResumeVault();
 renderSavedSearches();
 refreshJobs();

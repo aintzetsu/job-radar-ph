@@ -19,6 +19,48 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+[data-accent="cyan"] {
+  --mint: #38bdf8;
+  --mint-2: #818cf8;
+  --mint-soft: rgba(56, 189, 248, 0.14);
+  --line: rgba(56, 189, 248, 0.22);
+  --shadow-glow: 0 8px 24px -6px rgba(56, 189, 248, 0.42);
+}
+
+[data-accent="violet"] {
+  --mint: #c084fc;
+  --mint-2: #f472b6;
+  --mint-soft: rgba(192, 132, 252, 0.14);
+  --line: rgba(192, 132, 252, 0.22);
+  --shadow-glow: 0 8px 24px -6px rgba(192, 132, 252, 0.42);
+}
+
+[data-accent="amber"] {
+  --mint: #fbbf24;
+  --mint-2: #fb923c;
+  --mint-soft: rgba(251, 191, 36, 0.14);
+  --line: rgba(251, 191, 36, 0.22);
+  --shadow-glow: 0 8px 24px -6px rgba(251, 191, 36, 0.42);
+}
+
+[data-theme="light"][data-accent="cyan"] {
+  --mint: #0284c7;
+  --mint-2: #4f46e5;
+  --light-primary: #bae6fd;
+}
+
+[data-theme="light"][data-accent="violet"] {
+  --mint: #7c3aed;
+  --mint-2: #db2777;
+  --light-primary: #e9d5ff;
+}
+
+[data-theme="light"][data-accent="amber"] {
+  --mint: #b45309;
+  --mint-2: #ea580c;
+  --light-primary: #fde68a;
+}
+
 [data-theme="light"] {
   color-scheme: light;
   --bg: #f3f7f4;
