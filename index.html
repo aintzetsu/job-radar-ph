@@ -91,6 +91,7 @@
         <span class="resume-toggle-hint" id="resume-toggle-hint">Open matcher</span>
       </summary>
       <div class="resume-body">
+        <div class="resume-profiles-bar" id="resume-profiles-bar" role="group" aria-label="Saved résumé profiles"></div>
         <label class="dropzone" id="resume-dropzone" for="resume-file">
           <input id="resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="resume-file-help resume-file-status">
           <span class="dropzone-title">Drop your PDF or Word (.docx) résumé here, or <strong>browse file</strong></span>
@@ -149,14 +150,63 @@
           </select>
         </label>
       </div>
+      <div class="filter-grid filter-grid-advanced">
+        <label class="filter-field">
+          <span>Exclude keywords</span>
+          <input id="exclude-role" maxlength="120" placeholder="e.g. senior, director, chinese">
+        </label>
+        <label class="filter-field">
+          <span>Timezone / shift</span>
+          <select id="timezone-filter">
+            <option value="all">All timezones</option>
+            <option value="apac">PH / APAC friendly</option>
+            <option value="us-eu">US / EU overlap</option>
+            <option value="async">Async / Anywhere</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>Experience level</span>
+          <select id="level-filter">
+            <option value="all">All levels</option>
+            <option value="entry">Entry / Junior</option>
+            <option value="mid">Mid-level</option>
+            <option value="senior">Senior / Lead</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>Contract type</span>
+          <select id="type-filter">
+            <option value="all">All types</option>
+            <option value="full-time">Full-time</option>
+            <option value="part-time">Part-time / Freelance</option>
+            <option value="contract">Contract / Task-based</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>Min pay (est. PHP/mo)</span>
+          <select id="min-pay-filter">
+            <option value="0">Any pay</option>
+            <option value="25000">₱25,000+ / mo</option>
+            <option value="40000">₱40,000+ / mo</option>
+            <option value="60000">₱60,000+ / mo</option>
+            <option value="100000">₱100,000+ / mo</option>
+          </select>
+        </label>
+      </div>
       <div class="filter-subrow">
         <div class="presets" aria-label="Suggested roles"></div>
+        <div class="saved-search-tools" id="saved-searches-bar">
+          <button type="button" id="save-search-btn" class="mini-pill">☆ Save search</button>
+          <button type="button" id="notify-toggle-btn" class="mini-pill" aria-pressed="false">🔔 Alerts off</button>
+          <button type="button" id="unhide-jobs-btn" class="mini-pill" hidden>Show hidden (0)</button>
+        </div>
         <div class="work-mode-group" id="work-mode-group" role="group" aria-label="Workplace arrangement">
           <button type="button" data-work-mode="all" aria-pressed="true">All setups</button>
           <button type="button" data-work-mode="remote" aria-pressed="false">Remote</button>
           <button type="button" data-work-mode="onsite" aria-pressed="false">Onsite / Hybrid</button>
         </div>
       </div>
+      <div class="saved-searches-chips" id="saved-searches-chips" hidden></div>
     </form>
 
     <section class="results" id="live-jobs" aria-labelledby="live-title">
@@ -315,7 +365,7 @@
         <p>Live public feeds from Lever, Greenhouse &amp; Ashby boards · 100% browser-local résumé matching &amp; pipeline storage.</p>
       </div>
       <div class="footer-right">
-        <span class="footer-kbd"><kbd>/</kbd> Search · <kbd>Esc</kbd> Close dialogs</span>
+        <span class="footer-kbd"><kbd>/</kbd> Search · <kbd>j</kbd>/<kbd>k</kbd> Navigate · <kbd>a</kbd> Applied · <kbd>s</kbd> Save · <kbd>g</kbd> Draft · <kbd>Esc</kbd> Close</span>
         <a href="https://ejg-portfolio.vercel.app/" target="_blank" rel="noopener noreferrer">Portfolio by Edison Gaudicos ↗</a>
         <a href="#live-jobs">Top ↑</a>
       </div>

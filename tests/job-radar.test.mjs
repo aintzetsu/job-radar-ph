@@ -10,6 +10,8 @@ import {
   externalUrl,
   formatCompactLocation,
   extractCompensation,
+  parseCompensationPhp,
+  dedupeJobs,
   isAtsNoiseLine,
   resumeProfile,
   analyzeJobFit,
@@ -17,7 +19,7 @@ import {
   selectJobs,
 } from '../jobs.js';
 import { parseRssItems } from '../api/feeds.js';
-import { buildApplication, buildPdfBlob, parseInlineBold } from '../application.js';
+import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -260,6 +262,21 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   assert.match(pdfText, /\/Helvetica-Bold/);
   assert.match(pdfText, /\/F2 16 Tf/);
   assert.ok(!pdfText.includes('**'), 'PDF output must not contain raw markdown ** markers');
+
+  const docxBlob = buildDocxBlob('Juan Dela Cruz\nSummary\n• **98% QA accuracy** in audio review.', 'resume');
+  assert.equal(docxBlob.type, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  const docxBytes = new Uint8Array(await docxBlob.arrayBuffer());
+  assert.equal(docxBytes[0], 0x50); // 'P'
+  assert.equal(docxBytes[1], 0x4b); // 'K'
+
+  const phpPay = parseCompensationPhp('Pay: $15/hr USD remote.');
+  assert.ok(phpPay && phpPay.phpMonthly > 100000);
+  const deduped = dedupeJobs([
+    { id: 'a', title: 'QA Annotator - Remote', company: 'Acme', description: 'Short' },
+    { id: 'b', title: 'QA Annotator', company: 'Acme', description: 'Much longer detailed description here.' },
+  ]);
+  assert.equal(deduped.length, 1);
+  assert.equal(deduped[0].id, 'b');
 });
 
 test('auth-core primitives hash OTPs, cookies, origins, and merge state securely', async () => {

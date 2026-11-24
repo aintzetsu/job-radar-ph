@@ -58,6 +58,47 @@
   outline-offset: 1px;
 }
 
+.tracker-analytics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 0.65rem;
+}
+
+.tracker-stat {
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--panel, #151e22);
+  border: 1px solid var(--line, #2a393f);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.tracker-stat.is-due {
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.tracker-draft-dialog {
+  color: var(--ink, #f2f7f4);
+  background: var(--panel, #151e22);
+  border: 1px solid var(--line, #2a393f);
+  border-radius: 16px;
+  width: min(720px, calc(100% - 24px));
+  max-height: 85vh;
+  padding: 1rem 1.2rem;
+}
+
+.tracker-draft-body {
+  white-space: pre-wrap;
+  font: 0.85rem/1.5 ui-monospace, monospace;
+  max-height: 62vh;
+  overflow: auto;
+  background: var(--bg, #0b1012);
+  padding: 0.9rem;
+  border-radius: 10px;
+}
+
 .tracker-pill,
 .tracker-stage-pill {
   border-radius: 999px;

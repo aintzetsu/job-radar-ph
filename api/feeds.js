@@ -313,11 +313,19 @@ export async function collectRemoteBoards(fetcher = fetch) {
   return { jobs, sources };
 }
 
+let warmBoards = null;
+let warmBoardsAt = 0;
+const WARM_TTL_MS = 300000;
+
 export async function GET() {
   try {
-    const { jobs, sources } = await collectRemoteBoards();
+    if (!warmBoards || Date.now() - warmBoardsAt > WARM_TTL_MS) {
+      warmBoards = await collectRemoteBoards();
+      warmBoardsAt = Date.now();
+    }
+    const { jobs, sources } = warmBoards;
     return Response.json(
-      { ok: true, sources, jobs },
+      { ok: true, sources, jobs, cachedAt: warmBoardsAt },
       {
         status: 200,
         headers: {

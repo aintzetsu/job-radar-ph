@@ -73,6 +73,9 @@ export function initTracker({ container, onChange, onOpen }) {
   bar.append(barLeft, viewToggle);
 
   const note = element('p', 'tracker-note');
+  const analyticsBar = element('div', 'tracker-analytics');
+  analyticsBar.hidden = true;
+
   const searchWrap = element('div', 'tracker-search-wrap');
   const searchInput = document.createElement('input');
   searchInput.type = 'search';
@@ -94,9 +97,25 @@ export function initTracker({ container, onChange, onOpen }) {
   const feedback = element('p', 'tracker-feedback');
   feedback.setAttribute('role', 'status');
 
+  const draftDialog = document.createElement('dialog');
+  draftDialog.className = 'tracker-draft-dialog';
+  draftDialog.innerHTML = `
+    <div class="tracker-draft-shell">
+      <div class="tracker-heading">
+        <strong class="tracker-draft-title">Saved application draft</strong>
+        <button type="button" class="tracker-button tracker-draft-close">Close</button>
+      </div>
+      <pre class="tracker-draft-body"></pre>
+    </div>`;
+  document.body.append(draftDialog);
+  draftDialog.querySelector('.tracker-draft-close').addEventListener('click', () => draftDialog.close());
+  draftDialog.addEventListener('click', e => {
+    if (e.target === draftDialog) draftDialog.close();
+  });
+
   container.classList.add('application-tracker');
   container.setAttribute('aria-labelledby', heading.id);
-  container.replaceChildren(bar, note, searchWrap, stageBar, list, board, empty, feedback);
+  container.replaceChildren(bar, note, analyticsBar, searchWrap, stageBar, list, board, empty, feedback);
 
   function normalizeList(parsed) {
     if (!Array.isArray(parsed)) return [];
@@ -112,6 +131,13 @@ export function initTracker({ container, onChange, onOpen }) {
           appliedAt: /^\d{4}-\d{2}-\d{2}$/.test(record.appliedAt) ? record.appliedAt : '',
           followUp: /^\d{4}-\d{2}-\d{2}$/.test(record.followUp) ? record.followUp : '',
           notes: typeof record.notes === 'string' ? record.notes.slice(0, 400) : '',
+          draft:
+            record.draft && typeof record.draft === 'object'
+              ? {
+                  resume: typeof record.draft.resume === 'string' ? record.draft.resume.slice(0, 8000) : '',
+                  cover: typeof record.draft.cover === 'string' ? record.draft.cover.slice(0, 5000) : '',
+                }
+              : null,
         },
       ];
     });
@@ -129,10 +155,41 @@ export function initTracker({ container, onChange, onOpen }) {
   }
 
   function countsByStage() {
-    const map = { All: entries.length };
+    const map = { All: entries.length, due: 0 };
+    const currentDay = today();
     for (const s of STATUSES) map[s] = 0;
-    for (const entry of entries) map[entry.status] = (map[entry.status] || 0) + 1;
+    for (const entry of entries) {
+      map[entry.status] = (map[entry.status] || 0) + 1;
+      if (entry.status !== 'Closed' && entry.followUp && entry.followUp <= currentDay) map.due += 1;
+    }
     return map;
+  }
+
+  function renderAnalytics() {
+    const appliedEntries = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status));
+    if (!appliedEntries.length) {
+      analyticsBar.hidden = true;
+      return;
+    }
+    const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const thisWeek = appliedEntries.filter(e => e.appliedAt && e.appliedAt >= weekAgo).length;
+    const responses = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
+    const rate = Math.round((responses / appliedEntries.length) * 100);
+    const dueCount = countsByStage().due;
+    const sourceCounts = new Map();
+    for (const e of appliedEntries) {
+      if (e.job.source) sourceCounts.set(e.job.source, (sourceCounts.get(e.job.source) || 0) + 1);
+    }
+    const topSource = [...sourceCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
+
+    analyticsBar.hidden = false;
+    analyticsBar.replaceChildren(
+      element('span', 'tracker-stat', `Applied: ${appliedEntries.length}`),
+      element('span', 'tracker-stat', `This week: ${thisWeek}`),
+      element('span', 'tracker-stat', `Interview rate: ${rate}%`),
+      element('span', 'tracker-stat', `Top source: ${topSource}`),
+      ...(dueCount ? [element('span', 'tracker-stat is-due', `Follow-ups due: ${dueCount}`)] : [])
+    );
   }
 
   function snapshot() {
@@ -156,11 +213,12 @@ export function initTracker({ container, onChange, onOpen }) {
   function updateSummary() {
     const counts = countsByStage();
     const active = counts.Applied + counts.Interviewing + counts.Offer;
-    number.textContent = entries.length === 1 ? '1 saved' : `${entries.length} saved${active ? ` · ${active} active` : ''}`;
+    number.textContent = entries.length === 1 ? '1 saved' : `${entries.length} saved${active ? ` · ${active} active` : ''}${counts.due ? ` · ${counts.due} due` : ''}`;
     note.textContent = canPersist
       ? 'Saved locally in your browser with stage filters, follow-up reminders, notes, and CSV backup.'
       : 'Browser storage is unavailable. Changes apply only to this tab session.';
     exportBtn.disabled = entries.length === 0;
+    renderAnalytics();
   }
 
   function renderStageBar() {
@@ -269,6 +327,21 @@ export function initTracker({ container, onChange, onOpen }) {
       link.rel = 'noopener noreferrer';
       link.setAttribute('aria-label', 'Open posting for ' + job.title + ' in a new tab');
       actions.append(link);
+    }
+    if (entry.draft && (entry.draft.resume || entry.draft.cover)) {
+      const draftBtn = element('button', 'tracker-button', 'Sent draft');
+      draftBtn.type = 'button';
+      draftBtn.addEventListener('click', () => {
+        draftDialog.querySelector('.tracker-draft-title').textContent = `${job.title} — Saved draft`;
+        draftDialog.querySelector('.tracker-draft-body').textContent = [
+          entry.draft.resume ? '=== TAILORED RÉSUMÉ ===\n' + entry.draft.resume : '',
+          entry.draft.cover ? '=== COVER LETTER ===\n' + entry.draft.cover : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+        draftDialog.showModal();
+      });
+      actions.append(draftBtn);
     }
     const remove = element('button', 'tracker-button tracker-remove', 'Remove');
     remove.type = 'button';
@@ -434,6 +507,18 @@ export function initTracker({ container, onChange, onOpen }) {
       entries.unshift({ job, status: 'Applied', appliedAt: today(), followUp: '', notes: '' });
       render();
       recordChange(`${job.title} marked as Applied.`);
+      return true;
+    },
+    attachSnapshot(input, draft) {
+      const id = String(input?.id ?? input ?? '').trim();
+      const existing = entries.find(entry => entry.job.id === id);
+      if (!existing || !draft) return false;
+      existing.draft = {
+        resume: typeof draft.resume === 'string' ? draft.resume.slice(0, 8000) : '',
+        cover: typeof draft.cover === 'string' ? draft.cover.slice(0, 5000) : '',
+      };
+      render();
+      recordChange(`Draft snapshot saved for ${existing.job.title}.`);
       return true;
     },
     getStatus(job) {

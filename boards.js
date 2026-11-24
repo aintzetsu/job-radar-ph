@@ -53,6 +53,27 @@ function platforms(q, location, days) {
       urlWith('https://www.onlinejobs.ph/jobseekers/jobsearch', { jobkeyword: keyword }),
     ],
     [
+      'CS',
+      'Cloudstaff',
+      'PH Remote / BPO',
+      'Philippine remote tech, support, and back-office careers',
+      urlWith('https://jobs.cloudstaff.com/', { q: keyword }),
+    ],
+    [
+      'TU',
+      'TaskUs PH',
+      'PH AI & BPO',
+      'AI safety, content moderation, and customer support in PH',
+      urlWith('https://www.taskus.com/careers/', { search: keyword, location: 'Philippines' }),
+    ],
+    [
+      'CNX',
+      'Concentrix PH',
+      'PH BPO & Tech',
+      'Customer experience, QA, and tech support across PH hubs',
+      urlWith('https://jobs.concentrix.com/global/en/search-results', { keywords: keyword, location: 'Philippines' }),
+    ],
+    [
       'G',
       'ATS Career Pages',
       'Direct ATS',

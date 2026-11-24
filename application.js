@@ -319,13 +319,14 @@ function wrapRuns(runs, maxWidth, fontSize, forceBold) {
   return lines.length ? lines : [[]];
 }
 
-export function buildPdfBlob(value, kind = 'resume') {
+export function buildPdfBlob(value, kind = 'resume', { template = 'classic' } = {}) {
   const pageWidth = 612;
   const pageHeight = 792;
-  const marginX = 52;
+  const marginX = template === 'minimal' ? 58 : 52;
   const topY = pageHeight - 54;
   const bottomY = 54;
   const maxWidth = pageWidth - marginX * 2;
+  const accentColor = template === 'modern' ? '0.09 0.36 0.23 rg' : '0.11 0.31 0.19 rg';
 
   const rawLines = String(value || '').replace(/\r\n?/g, '\n').split('\n');
   const pages = [[]];
@@ -432,8 +433,140 @@ export function buildPdfBlob(value, kind = 'resume') {
   return new Blob([bytes], { type: 'application/pdf' });
 }
 
-function downloadDraft(value, title, kind) {
-  const blob = buildPdfBlob(value, kind);
+function xmlEscape(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c ^= bytes[i];
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makeZipBlob(files, mime) {
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const { name, content } of files) {
+    const nameBytes = enc.encode(name);
+    const data = enc.encode(content);
+    const crc = crc32(data);
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 0, true); // store
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lh.set(nameBytes, 30);
+    localParts.push(lh, data);
+
+    const ch = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+    centralParts.push(ch);
+
+    offset += lh.length + data.length;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  return new Blob([...localParts, ...centralParts, eocd], { type: mime });
+}
+
+export function buildDocxBlob(value, kind = 'resume') {
+  const rawLines = String(value || '').replace(/\r\n?/g, '\n').split('\n');
+  const paragraphs = rawLines.map((rawLine, index) => {
+    const { role } = classifyLine(rawLine, index, rawLines.length, kind);
+    if (role === 'blank') return '<w:p><w:pPr><w:spacing w:after="80"/></w:pPr></w:p>';
+    const isName = role === 'name';
+    const isSection = role === 'section';
+    const isSub = role === 'subheading' || role === 'target';
+    const isBullet = role === 'bullet';
+
+    let pPr = '<w:spacing w:after="80" w:line="276" w:lineRule="auto"/>';
+    if (isSection) {
+      pPr = '<w:spacing w:before="180" w:after="80"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="3" w:color="9DB0A1"/></w:pBdr>';
+    } else if (isBullet) {
+      pPr = '<w:spacing w:after="60" w:line="276" w:lineRule="auto"/><w:ind w:left="360" w:hanging="220"/>';
+    }
+
+    const sz = isName ? 32 : isSection ? 22 : 20; // half-points
+    const runs = isSection
+      ? [{ text: stripInlineMarkdown(rawLine).replace(/[:\s]+$/, '').toUpperCase(), bold: true }]
+      : parseInlineBold(rawLine);
+
+    const runXml = runs
+      .map(r => {
+        const bold = isName || isSection || isSub || r.bold;
+        const rPr = `<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="${sz}"/>${bold ? '<w:b/>' : ''}</w:rPr>`;
+        return `<w:r>${rPr}<w:t xml:space="preserve">${xmlEscape(r.text)}</w:t></w:r>`;
+      })
+      .join('');
+
+    return `<w:p><w:pPr>${pPr}</w:pPr>${runXml}</w:p>`;
+  });
+
+  const docXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    paragraphs.join('') +
+    '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/></w:sectPr>' +
+    '</w:body></w:document>';
+
+  const contentTypes =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+    '</Types>';
+
+  const rels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+    '</Relationships>';
+
+  return makeZipBlob(
+    [
+      { name: '[Content_Types].xml', content: contentTypes },
+      { name: '_rels/.rels', content: rels },
+      { name: 'word/document.xml', content: docXml },
+    ],
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  );
+}
+
+function downloadDraft(value, title, kind, format = 'pdf', template = 'classic') {
+  const blob = format === 'docx' ? buildDocxBlob(value, kind) : buildPdfBlob(value, kind, { template });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   const safeTitle = title
@@ -442,7 +575,7 @@ function downloadDraft(value, title, kind) {
     .replace(/^-|-$/g, '')
     .slice(0, 64);
   anchor.href = url;
-  anchor.download = [kind === 'resume' ? 'resume' : 'cover-letter', safeTitle].filter(Boolean).join('-') + '.pdf';
+  anchor.download = [kind === 'resume' ? 'resume' : 'cover-letter', safeTitle].filter(Boolean).join('-') + '.' + format;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -468,9 +601,18 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
           <button type="button" data-tone="concise" aria-pressed="false">Concise</button>
           <button type="button" data-tone="technical" aria-pressed="false">Technical</button>
         </div>
+        <select class="application-template" aria-label="Document template">
+          <option value="classic">Classic ATS</option>
+          <option value="modern">Modern</option>
+          <option value="minimal">Minimal</option>
+        </select>
+      </div>
+      <div class="application-cover-custom" hidden>
+        <input type="text" class="cover-recipient" maxlength="64" placeholder="Recruiter / Hiring Manager name (optional)">
+        <input type="text" class="cover-highlight" maxlength="180" placeholder="Custom highlight or metric to include (optional)">
       </div>
       <div id="application-panel" class="application-body" role="tabpanel" aria-labelledby="application-resume-tab">
-        <article class="application-paper" aria-label="Document preview"></article>
+        <article class="application-paper" data-template="classic" aria-label="Document preview"></article>
         <label class="application-edit-area" hidden>
           <span>Edit document text</span>
           <textarea spellcheck="true"></textarea>
@@ -482,6 +624,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
           <button type="button" class="application-copy">Copy text</button>
           <button type="button" class="application-edit">Edit text</button>
           <button type="button" class="application-print">Print</button>
+          <button type="button" class="application-docx">Download DOCX</button>
           <button type="button" class="application-download">Download PDF</button>
         </div>
       </div>
@@ -496,6 +639,10 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
   const editText = dialog.querySelector('textarea');
   const statsEl = dialog.querySelector('.application-stats');
   const tonesWrap = dialog.querySelector('.application-tones');
+  const templateSelect = dialog.querySelector('.application-template');
+  const coverCustomWrap = dialog.querySelector('.application-cover-custom');
+  const recipientInput = dialog.querySelector('.cover-recipient');
+  const highlightInput = dialog.querySelector('.cover-highlight');
   const toneButtons = [...dialog.querySelectorAll('[data-tone]')];
   const tabs = [...dialog.querySelectorAll('[role="tab"]')];
   const cache = new Map();
@@ -504,10 +651,25 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
   let draft;
   let kind = 'resume';
   let tone = 'balanced';
+  let template = 'classic';
   let editing = false;
 
+  function activeCoverText() {
+    let text = draft.cover || '';
+    const recipient = recipientInput?.value.trim();
+    const highlight = highlightInput?.value.trim();
+    if (recipient) text = text.replace(/^Dear\s+[^,]+,/m, `Dear ${recipient},`);
+    if (highlight) text = text.replace(/\nSincerely,/m, `\n• ${highlight}\n\nSincerely,`);
+    return text;
+  }
+
+  function currentDocText() {
+    return kind === 'cover' && !editing ? activeCoverText() : draft[kind] || '';
+  }
+
   function drawPaper() {
-    const currentText = draft[kind] || '';
+    const currentText = currentDocText();
+    paper.dataset.template = template;
     const lines = currentText.split('\n');
     const elements = lines.map((line, index) => {
       const { role } = classifyLine(line, index, lines.length, kind);
@@ -542,7 +704,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
     });
     paper.replaceChildren(...elements);
     const wordsCount = currentText.trim().split(/\s+/).filter(Boolean).length;
-    if (statsEl) statsEl.textContent = `${wordsCount} words · Review before sending`;
+    const estPages = Math.max(1, Math.ceil(lines.length / 46));
+    if (statsEl) statsEl.textContent = `${wordsCount} words · ~${estPages} ${estPages === 1 ? 'page' : 'pages'} · ATS-ready`;
   }
 
   function update() {
@@ -553,6 +716,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       if (active) panel.setAttribute('aria-labelledby', tab.id);
     }
     if (tonesWrap) tonesWrap.hidden = kind !== 'cover';
+    if (coverCustomWrap) coverCustomWrap.hidden = kind !== 'cover' || editing;
     for (const btn of toneButtons) {
       btn.setAttribute('aria-pressed', String(btn.dataset.tone === tone));
     }
@@ -616,11 +780,18 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       copyButton.textContent = 'Copy manually';
     }
   });
+  templateSelect?.addEventListener('change', () => {
+    template = templateSelect.value;
+    drawPaper();
+  });
+  recipientInput?.addEventListener('input', drawPaper);
+  highlightInput?.addEventListener('input', drawPaper);
   dialog.querySelector('.application-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
   });
-  dialog.querySelector('.application-download').addEventListener('click', () => downloadDraft(draft[kind], job.title || '', kind));
+  dialog.querySelector('.application-docx').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'docx', template));
+  dialog.querySelector('.application-download').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'pdf', template));
   dialog.querySelector('.application-print').addEventListener('click', () => {
     drawPaper();
     document.body.classList.add('application-printing');
@@ -652,7 +823,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       dialog.querySelector('.application-job').textContent = [job.title, job.company].filter(Boolean).join(' · ');
       update();
       if (!dialog.open) dialog.showModal();
-      if (!previous) onGenerated?.(job);
+      if (!previous) onGenerated?.(job, draft);
       return true;
     },
   };

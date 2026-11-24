@@ -93,6 +93,37 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.application-template {
+  padding: 0.36rem 0.65rem;
+  font-size: 0.8rem;
+  border-radius: 999px;
+}
+.application-cover-custom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0 1.2rem 0.75rem;
+}
+.application-cover-custom[hidden] {
+  display: none;
+}
+.application-cover-custom input {
+  padding: 0.42rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--bg, #0b1012);
+  color: var(--ink, #f2f7f4);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.application-paper[data-template="modern"] .application-section {
+  color: #165c3a;
+  border-bottom-color: #6ab58b;
+}
+.application-paper[data-template="minimal"] .application-section {
+  border-bottom: 0;
+  letter-spacing: 0.08em;
+}
 .application-paper strong {
   font-weight: 700;
   color: #0e1913;

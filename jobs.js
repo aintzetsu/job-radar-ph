@@ -802,16 +802,115 @@ function locationMatches(job, location) {
   return ph || broadRemote;
 }
 
+export function parseCompensationPhp(description) {
+  const raw = extractCompensation(description);
+  if (!raw) return null;
+  const nums = (raw.match(/[\d,]+(?:\.\d+)?/g) || [])
+    .map(n => Number(n.replace(/,/g, '')))
+    .filter(n => Number.isFinite(n) && n > 0);
+  if (!nums.length) return null;
+  let amount = nums[0];
+  const isHourly = /\/?\s*(?:hr|hour)\b/i.test(raw);
+  const isAnnual = /\/?\s*(?:yr|year|annum)\b|\bannual\b/i.test(raw) || (!isHourly && amount >= 25000 && /\$|USD|EUR|€/i.test(raw));
+  if (isHourly) amount *= 160;
+  else if (isAnnual) amount /= 12;
+
+  let multiplier = 1;
+  if (/\$|USD/i.test(raw)) multiplier = 58;
+  else if (/€|EUR/i.test(raw)) multiplier = 62;
+  const phpMonthly = Math.round(amount * multiplier);
+  return Number.isFinite(phpMonthly) && phpMonthly > 0 ? { raw, phpMonthly } : null;
+}
+
+export function dedupeJobs(jobs) {
+  const map = new Map();
+  for (const job of jobs) {
+    if (!job || !job.title) continue;
+    const normTitle = job.title.toLowerCase().replace(/\b(remote|philippines|ph|wfh)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const normCo = (job.company || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const key = normTitle && normCo ? `${normCo}::${normTitle}` : job.id;
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, job);
+    } else {
+      const prevDesc = (prev.description || '').length;
+      const nextDesc = (job.description || '').length;
+      if (nextDesc > prevDesc) map.set(key, job);
+    }
+  }
+  return [...map.values()];
+}
+
+export function matchesTimezone(job, timezone) {
+  if (!timezone || timezone === 'all') return true;
+  const text = `${job.location || ''} ${job.title || ''} ${job.description || ''}`;
+  if (timezone === 'apac') return /\b(philippines|manila|apac|asia|sea|southeast asia|singapore|australia|gmt\+8|pht|jst)\b/i.test(text);
+  if (timezone === 'us-eu') return /\b(us|usa|est|pst|cst|mst|americas|europe|emea|uk|cet|utc|overlap)\b/i.test(text);
+  if (timezone === 'async') return /\b(async|asynchronous|worldwide|anywhere|global|flexible hours)\b/i.test(text);
+  return true;
+}
+
+export function matchesLevel(job, level) {
+  if (!level || level === 'all') return true;
+  const text = `${job.title || ''} ${job.description || ''}`;
+  if (level === 'entry') return /\b(entry|junior|jr\.?|associate|intern|trainee|no experience|fresh grad)\b/i.test(text);
+  if (level === 'mid') return !/\b(senior|sr\.?|staff|principal|lead|director|vp|head of|intern)\b/i.test(text) || /\bmid[- ]?level|intermediate\b/i.test(text);
+  if (level === 'senior') return /\b(senior|sr\.?|staff|principal|lead|manager|director|architect)\b/i.test(text);
+  return true;
+}
+
+export function matchesContractType(job, contractType) {
+  if (!contractType || contractType === 'all') return true;
+  const text = `${job.kind || ''} ${job.title || ''} ${job.description || ''}`;
+  if (contractType === 'full-time') return /\bfull[- ]?time\b/i.test(text) || !/\b(part[- ]?time|freelance|per task|gig|intern)\b/i.test(text);
+  if (contractType === 'part-time') return /\b(part[- ]?time|freelance|side gig|flexible hours)\b/i.test(text);
+  if (contractType === 'contract') return /\b(contract|contractor|temporary|project[- ]?based|per task|annotation|gig)\b/i.test(text);
+  return true;
+}
+
 export function selectJobs(
   jobs,
-  { keyword = '', location = 'Philippines', days = 0, source = 'all', workMode = 'all', profile = null, sort = 'match', now = Date.now() }
+  {
+    keyword = '',
+    exclude = '',
+    location = 'Philippines',
+    days = 0,
+    source = 'all',
+    workMode = 'all',
+    timezone = 'all',
+    level = 'all',
+    contractType = 'all',
+    minPayPhp = 0,
+    hiddenIds = null,
+    profile = null,
+    sort = 'match',
+    now = Date.now(),
+  }
 ) {
+  const excludeTerms = String(exclude || '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map(t => t.replace(/^-+/, '').trim())
+    .filter(Boolean);
+
   return jobs
     .filter(job => {
+      if (hiddenIds?.has(job.id)) return false;
       if (!locationMatches(job, location)) return false;
       if (source && source !== 'all' && job.source !== source) return false;
       if (workMode === 'remote' && !isRemoteJob(job)) return false;
       if (workMode === 'onsite' && isRemoteJob(job)) return false;
+      if (!matchesTimezone(job, timezone)) return false;
+      if (!matchesLevel(job, level)) return false;
+      if (!matchesContractType(job, contractType)) return false;
+      if (minPayPhp > 0) {
+        const pay = parseCompensationPhp(job.description);
+        if (!pay || pay.phpMonthly < minPayPhp) return false;
+      }
+      if (excludeTerms.length) {
+        const hay = `${job.title || ''} ${job.company || ''} ${job.description || ''}`.toLowerCase();
+        if (excludeTerms.some(term => hay.includes(term))) return false;
+      }
       if (days && (!job.date || job.date < now - days * 86400000 || job.date > now + 600000)) return false;
       return true;
     })

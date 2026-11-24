@@ -5,6 +5,7 @@ import { initApplication } from './application.js';
 import { initAccount } from './account.js';
 import {
   analyzeJobFit,
+  dedupeJobs,
   extractCompensation,
   externalUrl,
   feeds,
@@ -13,6 +14,7 @@ import {
   isRemoteJob,
   loadFeed,
   loadRemoteBoards,
+  parseCompensationPhp,
   remoteBoardNames,
   resumeProfile,
   selectJobs,
@@ -20,9 +22,14 @@ import {
 
 const byId = id => document.getElementById(id);
 const role = byId('role');
+const excludeInput = byId('exclude-role');
 const locationInput = byId('location');
 const sourceInput = byId('source-filter');
 const age = byId('age');
+const timezoneInput = byId('timezone-filter');
+const levelInput = byId('level-filter');
+const typeInput = byId('type-filter');
+const minPayInput = byId('min-pay-filter');
 const sort = byId('sort-jobs');
 const results = byId('job-results');
 const detail = byId('job-detail');
@@ -33,6 +40,11 @@ const workModeGroup = byId('work-mode-group');
 const defaultPresets = ['Data Annotation', 'Audio Annotation', 'Data Quality Analyst', 'Transcription', 'IT Support'];
 const filtersKey = 'job-radar-ph-filters';
 const resumeKey = 'job-radar-ph-resume';
+const resumeProfilesKey = 'job-radar-ph-resume-profiles';
+const savedSearchesKey = 'job-radar-ph-saved-searches';
+const hiddenJobsKey = 'job-radar-ph-hidden';
+const feedHealthKey = 'job-radar-ph-feed-health';
+const notifyKey = 'job-radar-ph-notify';
 const pageSize = 8;
 const renderBoards = initBoards();
 
@@ -69,8 +81,13 @@ populateSourceFilter();
 
 const savedFilters = readLocal(filtersKey, {});
 if (typeof savedFilters.role === 'string') role.value = savedFilters.role.slice(0, 120);
+if (excludeInput && typeof savedFilters.exclude === 'string') excludeInput.value = savedFilters.exclude.slice(0, 120);
 if ([...locationInput.options].some(option => option.value === savedFilters.location)) locationInput.value = savedFilters.location;
 if ([...sourceInput.options].some(option => option.value === savedFilters.source)) sourceInput.value = savedFilters.source;
+if (timezoneInput && [...timezoneInput.options].some(o => o.value === savedFilters.timezone)) timezoneInput.value = savedFilters.timezone;
+if (levelInput && [...levelInput.options].some(o => o.value === savedFilters.level)) levelInput.value = savedFilters.level;
+if (typeInput && [...typeInput.options].some(o => o.value === savedFilters.contractType)) typeInput.value = savedFilters.contractType;
+if (minPayInput && [...minPayInput.options].some(o => o.value === String(savedFilters.minPayPhp))) minPayInput.value = String(savedFilters.minPayPhp);
 const preferredAge = savedFilters.liveAge ?? '0';
 age.value = [...age.options].some(option => option.value === preferredAge) ? preferredAge : '0';
 let workMode = ['all', 'remote', 'onsite'].includes(savedFilters.workMode) ? savedFilters.workMode : 'all';
@@ -78,6 +95,25 @@ let workMode = ['all', 'remote', 'onsite'].includes(savedFilters.workMode) ? sav
 let resumeText = readLocal(resumeKey, '');
 if (typeof resumeText !== 'string') resumeText = '';
 resumeField.value = resumeText;
+let resumeProfiles = readLocal(resumeProfilesKey, {
+  active: 0,
+  slots: [
+    { name: 'Primary Résumé', text: resumeText },
+    { name: 'AI / Annotation', text: '' },
+    { name: 'Tech / Support', text: '' },
+  ],
+});
+if (!Array.isArray(resumeProfiles?.slots) || !resumeProfiles.slots.length) {
+  resumeProfiles = { active: 0, slots: [{ name: 'Primary Résumé', text: resumeText }, { name: 'Profile 2', text: '' }, { name: 'Profile 3', text: '' }] };
+}
+let savedSearches = readLocal(savedSearchesKey, []);
+if (!Array.isArray(savedSearches)) savedSearches = [];
+let hiddenIds = new Set(Array.isArray(readLocal(hiddenJobsKey, [])) ? readLocal(hiddenJobsKey, []) : []);
+let feedHealth = readLocal(feedHealthKey, {});
+let notifyEnabled = Boolean(readLocal(notifyKey, false));
+let seenJobIds = new Set();
+let pendingApplyJob = null;
+
 let profile = resumeProfile(resumeText);
 let allJobs = [];
 let selectedJob = null;
@@ -163,7 +199,13 @@ function openResume() {
   byId('resume-status').textContent = 'Paste your résumé or drop a PDF/DOCX file, then click Match jobs.';
 }
 
-const application = initApplication({ getResume: () => resumeText, onMissingResume: openResume });
+const application = initApplication({
+  getResume: () => resumeText,
+  onMissingResume: openResume,
+  onGenerated: (job, draft) => {
+    if (job && draft) tracker.attachSnapshot?.(job, draft);
+  },
+});
 const tracker = initTracker({
   container: byId('application-tracker'),
   onChange: () => {
@@ -305,6 +347,114 @@ function renderPresets() {
   }
 }
 
+function renderResumeProfiles() {
+  const bar = byId('resume-profiles-bar');
+  if (!bar) return;
+  bar.replaceChildren(
+    element('span', 'Profiles:', 'fit-row-label'),
+    ...resumeProfiles.slots.map((slot, index) => {
+      const btn = button(slot.name + (slot.text?.trim() ? ' ✓' : ''), () => {
+        resumeProfiles.slots[resumeProfiles.active] = {
+          ...resumeProfiles.slots[resumeProfiles.active],
+          text: resumeField.value.trim(),
+        };
+        resumeProfiles.active = index;
+        writeLocal(resumeProfilesKey, resumeProfiles);
+        resumeText = slot.text || '';
+        resumeField.value = resumeText;
+        profile = resumeProfile(resumeText);
+        writeLocal(resumeKey, resumeText);
+        if (resumeText.trim().length >= 25) sort.value = 'match';
+        renderResumeProfiles();
+        resetResults({ sync: true });
+      }, 'mini-pill');
+      btn.setAttribute('aria-pressed', String(resumeProfiles.active === index));
+      return btn;
+    })
+  );
+}
+
+function renderSavedSearches() {
+  const chips = byId('saved-searches-chips');
+  const unhideBtn = byId('unhide-jobs-btn');
+  const notifyBtn = byId('notify-toggle-btn');
+  if (unhideBtn) {
+    unhideBtn.hidden = hiddenIds.size === 0;
+    unhideBtn.textContent = `Show hidden (${hiddenIds.size})`;
+  }
+  if (notifyBtn) {
+    notifyBtn.setAttribute('aria-pressed', String(notifyEnabled));
+    notifyBtn.textContent = notifyEnabled ? '🔔 Alerts on' : '🔔 Alerts off';
+  }
+  if (!chips) return;
+  chips.hidden = savedSearches.length === 0;
+  chips.replaceChildren(
+    element('span', 'Saved searches:', 'fit-row-label'),
+    ...savedSearches.map((item, idx) => {
+      const wrap = element('span', '', 'saved-chip');
+      const applyBtn = button(item.label, () => {
+        role.value = item.role || '';
+        if (excludeInput) excludeInput.value = item.exclude || '';
+        locationInput.value = item.location || 'Philippines';
+        workMode = item.workMode || 'all';
+        if (timezoneInput) timezoneInput.value = item.timezone || 'all';
+        if (levelInput) levelInput.value = item.level || 'all';
+        if (typeInput) typeInput.value = item.contractType || 'all';
+        if (minPayInput) minPayInput.value = String(item.minPayPhp || 0);
+        resetResults({ sync: true });
+      });
+      const delBtn = button('×', () => {
+        savedSearches.splice(idx, 1);
+        writeLocal(savedSearchesKey, savedSearches);
+        renderSavedSearches();
+      });
+      delBtn.setAttribute('aria-label', `Remove saved search ${item.label}`);
+      wrap.append(applyBtn, delBtn);
+      return wrap;
+    })
+  );
+}
+
+byId('save-search-btn')?.addEventListener('click', () => {
+  const label = [role.value.trim() || 'All roles', locationInput.value, workMode !== 'all' ? workMode : '']
+    .filter(Boolean)
+    .join(' · ');
+  const entry = {
+    label,
+    role: role.value.trim(),
+    exclude: excludeInput?.value.trim() || '',
+    location: locationInput.value,
+    workMode,
+    timezone: timezoneInput?.value || 'all',
+    level: levelInput?.value || 'all',
+    contractType: typeInput?.value || 'all',
+    minPayPhp: Number(minPayInput?.value || 0),
+  };
+  if (!savedSearches.some(s => s.label === entry.label)) {
+    savedSearches.unshift(entry);
+    savedSearches = savedSearches.slice(0, 8);
+    writeLocal(savedSearchesKey, savedSearches);
+    renderSavedSearches();
+  }
+});
+
+byId('notify-toggle-btn')?.addEventListener('click', async () => {
+  if (!notifyEnabled && 'Notification' in window && Notification.permission !== 'granted') {
+    const perm = await Notification.requestPermission().catch(() => 'denied');
+    if (perm !== 'granted') return;
+  }
+  notifyEnabled = !notifyEnabled;
+  writeLocal(notifyKey, notifyEnabled);
+  renderSavedSearches();
+});
+
+byId('unhide-jobs-btn')?.addEventListener('click', () => {
+  hiddenIds.clear();
+  writeLocal(hiddenJobsKey, []);
+  renderSavedSearches();
+  renderResults();
+});
+
 function useResume() {
   const pasted = resumeField.value.trim();
   if (pasted.length < 25) {
@@ -315,6 +465,12 @@ function useResume() {
   const previousId = selectedJob?.id;
   resumeText = pasted;
   profile = resumeProfile(pasted);
+  resumeProfiles.slots[resumeProfiles.active] = {
+    ...resumeProfiles.slots[resumeProfiles.active],
+    text: pasted,
+  };
+  writeLocal(resumeProfilesKey, resumeProfiles);
+  renderResumeProfiles();
   const stored = writeLocal(resumeKey, pasted);
   byId('resume-status').textContent = stored
     ? 'Résumé saved locally. Roles are ranked by skill overlap.'
@@ -339,9 +495,15 @@ byId('clear-resume').addEventListener('click', () => {
   resumeImport.clear();
   resumeField.value = resumeText = '';
   profile = null;
+  resumeProfiles.slots[resumeProfiles.active] = {
+    ...resumeProfiles.slots[resumeProfiles.active],
+    text: '',
+  };
+  writeLocal(resumeProfilesKey, resumeProfiles);
+  renderResumeProfiles();
   writeLocal(resumeKey, '');
   byId('resume-status').textContent = 'Résumé cleared.';
-  role.value = 'Data Annotation';
+  role.value = '';
   resetResults({ sync: true });
   if (selectedJob && selectedJob.id === previousId) showJob(selectedJob);
 });
@@ -358,13 +520,32 @@ byId('focus-search-btn')?.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', event => {
-  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (document.querySelector('dialog[open]')) return;
-  event.preventDefault();
-  role.focus();
-  role.select();
+  if (event.key === '/') {
+    event.preventDefault();
+    role.focus();
+    role.select();
+  } else if ((event.key === 'j' || event.key === 'k') && currentMatches.length) {
+    event.preventDefault();
+    const idx = currentMatches.findIndex(m => m.job.id === selectedJob?.id);
+    const nextIdx = event.key === 'j'
+      ? Math.min(currentMatches.length - 1, idx < 0 ? 0 : idx + 1)
+      : Math.max(0, idx <= 0 ? 0 : idx - 1);
+    const nextJob = currentMatches[nextIdx]?.job;
+    if (nextJob) showJob(nextJob);
+  } else if (event.key === 'a' && selectedJob) {
+    event.preventDefault();
+    byId('apply-current-job')?.click();
+  } else if (event.key === 's' && selectedJob) {
+    event.preventDefault();
+    byId('save-current-job')?.click();
+  } else if (event.key === 'g' && selectedJob) {
+    event.preventDefault();
+    application.open(selectedJob);
+  }
 });
 
 workModeGroup?.querySelectorAll('[data-work-mode]').forEach(btn => {
@@ -421,8 +602,11 @@ function makeRow({ job, resumeMatch }) {
   const badges = element('span', '', 'row-badges');
   if (isRecentJob(job)) badges.append(element('span', 'New', 'job-tag fresh'));
   if (isRemoteJob(job)) badges.append(element('span', 'Remote', 'job-tag'));
-  const pay = extractCompensation(job.description);
-  if (pay) badges.append(element('span', pay, 'job-tag pay'));
+  const payInfo = parseCompensationPhp(job.description);
+  if (payInfo) {
+    const phpText = payInfo.raw.includes('₱') ? payInfo.raw : `${payInfo.raw} (~₱${payInfo.phpMonthly.toLocaleString()}/mo)`;
+    badges.append(element('span', phpText, 'job-tag pay'));
+  }
   badges.append(element('span', dateText(job), 'job-tag'));
   if (profile && resumeMatch >= 10) {
     const pct = Math.min(98, Math.max(18, Math.round(resumeMatch * 2.1)));
@@ -518,7 +702,15 @@ function showJob(job) {
 
   const actions = element('div', '', 'actions');
   const apply = externalUrl(job.applyUrl || job.url);
-  if (apply) actions.append(actionLink('Apply on source ↗', apply));
+  if (apply) {
+    const applyLink = actionLink('Apply on source ↗', apply);
+    applyLink.addEventListener('click', () => {
+      if (!tracker.getStatus(job) || tracker.getStatus(job) === 'Saved') {
+        pendingApplyJob = job;
+      }
+    });
+    actions.append(applyLink);
+  }
 
   const message = element('p', '', 'source-notes');
   message.id = 'detail-save-status';
@@ -555,7 +747,20 @@ function showJob(job) {
     actions.append(copyBtn);
   }
 
-  const children = [backBar, header, tags, actions, message];
+  const hideBtn = button('Hide', () => {
+    hiddenIds.add(job.id);
+    writeLocal(hiddenJobsKey, [...hiddenIds]);
+    renderSavedSearches();
+    selectedJob = null;
+    renderResults();
+  });
+  actions.append(hideBtn);
+
+  const returnBanner = element('div', '', 'apply-return-banner');
+  returnBanner.id = 'apply-return-banner';
+  returnBanner.hidden = true;
+
+  const children = [backBar, header, tags, actions, returnBanner, message];
 
   const fit = analyzeJobFit(job, profile);
   if (fit) {
@@ -572,6 +777,13 @@ function showJob(job) {
       const row = element('div', '', 'fit-row');
       row.append(element('span', 'Keywords in posting:', 'fit-row-label'), ...fit.missing.map(t => element('span', t, 'job-tag')));
       fitRows.append(row);
+      fitRows.append(
+        element(
+          'p',
+          `ATS tip: If you have experience with ${fit.missing.slice(0, 3).join(', ')}, add those exact terms to your summary or bullets before exporting PDF/DOCX.`,
+          'fit-tips'
+        )
+      );
     }
     fitBox.append(fitHead, fitRows);
     children.push(fitBox);
@@ -619,16 +831,35 @@ function showJob(job) {
 function renderResults() {
   renderPresets();
   const keyword = role.value.trim();
+  const exclude = excludeInput?.value.trim() || '';
   const location = locationInput.value;
   const source = sourceInput.value;
+  const timezone = timezoneInput?.value || 'all';
+  const level = levelInput?.value || 'all';
+  const contractType = typeInput?.value || 'all';
+  const minPayPhp = Number(minPayInput?.value || 0);
   const days = Number(age.value);
   const boardQuery = keyword || profile?.groups[0]?.label || '';
-  writeLocal(filtersKey, { role: keyword, location, source, liveAge: age.value, workMode });
+  writeLocal(filtersKey, { role: keyword, exclude, location, source, liveAge: age.value, workMode, timezone, level, contractType, minPayPhp });
 
   byId('summary').textContent = [boardQuery || 'All roles', location, age.selectedOptions[0].text].join(' · ');
   renderBoards(boardQuery, location, days);
 
-  const matches = selectJobs(allJobs, { keyword, location, days, source, workMode, profile, sort: sort.value });
+  const matches = selectJobs(allJobs, {
+    keyword,
+    exclude,
+    location,
+    days,
+    source,
+    workMode,
+    timezone,
+    level,
+    contractType,
+    minPayPhp,
+    hiddenIds,
+    profile,
+    sort: sort.value,
+  });
   currentMatches = matches;
 
   const totalText = loading && !allJobs.length ? 'Loading…' : `${matches.length} ${matches.length === 1 ? 'job' : 'jobs'}`;
@@ -710,15 +941,44 @@ async function refreshJobs() {
   status.textContent = `Checking ${totalSources} live employer & remote sources…`;
   if (!allJobs.length) renderResults();
 
+  const now = Date.now();
+  const activeFeeds = feeds.filter(feed => {
+    const h = feedHealth[feed.name];
+    return !h || h.fails < 3 || now - h.lastFailAt > 15 * 60 * 1000;
+  });
+
+  let completedFeeds = 0;
+  let lastRenderAt = Date.now();
+
   const [directResponses, remoteResult] = await Promise.all([
-    allSettledBatched(feeds, 32, feed => loadFeed(feed)),
+    allSettledBatched(activeFeeds, 32, async feed => {
+      try {
+        const items = await loadFeed(feed);
+        cachedFeeds.set(feed.name, items);
+        feedHealth[feed.name] = { fails: 0, lastFailAt: 0 };
+        completedFeeds++;
+        if (Date.now() - lastRenderAt > 900) {
+          lastRenderAt = Date.now();
+          allJobs = dedupeJobs([...cachedFeeds.values()].flat());
+          status.textContent = `Syncing sources… (${completedFeeds}/${activeFeeds.length} feeds · ${allJobs.length} roles)`;
+          renderResults();
+        }
+        return items;
+      } catch (err) {
+        const prevFails = feedHealth[feed.name]?.fails || 0;
+        feedHealth[feed.name] = { fails: prevFails + 1, lastFailAt: Date.now() };
+        completedFeeds++;
+        throw err;
+      }
+    }),
     loadRemoteBoards().catch(() => ({ sources: [], jobs: [] })),
   ]);
 
+  writeLocal(feedHealthKey, feedHealth);
+
   let failedDirect = 0;
-  directResponses.forEach((response, index) => {
-    if (response.status === 'fulfilled') cachedFeeds.set(feeds[index].name, response.value);
-    else failedDirect++;
+  directResponses.forEach(response => {
+    if (response.status !== 'fulfilled') failedDirect++;
   });
 
   if (remoteResult.jobs.length) {
@@ -727,12 +987,36 @@ async function refreshJobs() {
   const activeRemote = remoteResult.sources.length
     ? remoteResult.sources.filter(s => s.ok).length
     : 0;
-  const directLoaded = feeds.length - failedDirect;
+  const directLoaded = activeFeeds.length - failedDirect;
   const loaded = directLoaded + activeRemote;
   const availableTotal = feeds.length + (remoteResult.sources.length ? remoteBoardNames.length : 0);
   failedFeeds = availableTotal - loaded;
 
-  allJobs = [...new Map([...cachedFeeds.values()].flat().map(job => [job.id, job])).values()];
+  const deduped = dedupeJobs([...cachedFeeds.values()].flat());
+  if (notifyEnabled && seenJobIds.size > 0 && 'Notification' in window && Notification.permission === 'granted') {
+    const freshMatches = selectJobs(deduped, {
+      keyword: role.value.trim(),
+      exclude: excludeInput?.value.trim() || '',
+      location: locationInput.value,
+      days: Number(age.value),
+      source: sourceInput.value,
+      workMode,
+      timezone: timezoneInput?.value || 'all',
+      level: levelInput?.value || 'all',
+      contractType: typeInput?.value || 'all',
+      minPayPhp: Number(minPayInput?.value || 0),
+      hiddenIds,
+      profile,
+      sort: 'recent',
+    }).filter(m => !seenJobIds.has(m.job.id));
+    if (freshMatches.length) {
+      new Notification(`Job Radar PH: ${freshMatches.length} new matching role${freshMatches.length === 1 ? '' : 's'}`, {
+        body: freshMatches.slice(0, 2).map(m => `${m.job.title} · ${m.job.company}`).join('\n'),
+      });
+    }
+  }
+  seenJobIds = new Set(deduped.map(j => j.id));
+  allJobs = deduped;
   lastCheck = Date.now();
   const checkedAt = new Intl.DateTimeFormat('en-PH', { timeStyle: 'short', timeZone: 'Asia/Manila' }).format(lastCheck);
 
@@ -812,6 +1096,29 @@ byId('more-jobs').addEventListener('click', () => {
   renderResults();
 });
 
+window.addEventListener('focus', () => {
+  if (!pendingApplyJob || !selectedJob || pendingApplyJob.id !== selectedJob.id) return;
+  const banner = byId('apply-return-banner');
+  if (!banner) return;
+  const targetJob = pendingApplyJob;
+  banner.hidden = false;
+  banner.replaceChildren(
+    element('span', `Did you apply to ${targetJob.title} at ${targetJob.company}?`),
+    button('Yes, mark Applied ✓', () => {
+      tracker.markApplied(targetJob);
+      pendingApplyJob = null;
+      banner.hidden = true;
+      updateSaveButton();
+    }, 'primary'),
+    button('Not yet', () => {
+      pendingApplyJob = null;
+      banner.hidden = true;
+    })
+  );
+});
+
 updatePipelineStats();
 updateResumeMeta();
+renderResumeProfiles();
+renderSavedSearches();
 refreshJobs();
