@@ -711,7 +711,7 @@ async function refreshJobs() {
   if (!allJobs.length) renderResults();
 
   const [directResponses, remoteResult] = await Promise.all([
-    allSettledBatched(feeds, 15, feed => loadFeed(feed)),
+    allSettledBatched(feeds, 32, feed => loadFeed(feed)),
     loadRemoteBoards().catch(() => ({ sources: [], jobs: [] })),
   ]);
 
