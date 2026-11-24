@@ -386,20 +386,13 @@ function updatePipelineStats() {
   }
 }
 
-byId('nav-applied-link')?.addEventListener('click', event => {
-  event.preventDefault();
-  setActivePage('pipeline');
-  tracker.focusStage('Applied');
-});
-
 function setActivePage(page = 'jobs') {
   const target = ['jobs', 'pipeline', 'boards'].includes(page) ? page : 'jobs';
   document.querySelectorAll('[data-page]').forEach(el => {
     el.hidden = el.dataset.page !== target;
   });
   document.querySelectorAll('[data-nav-page]').forEach(link => {
-    const isCurrent = link.dataset.navPage === target && link.id !== 'nav-applied-link';
-    if (isCurrent) link.setAttribute('aria-current', 'page');
+    if (link.dataset.navPage === target) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   if (location.hash !== `#${target}`) {
@@ -409,7 +402,6 @@ function setActivePage(page = 'jobs') {
 }
 
 document.querySelectorAll('[data-nav-page]').forEach(link => {
-  if (link.id === 'nav-applied-link') return;
   link.addEventListener('click', event => {
     event.preventDefault();
     setActivePage(link.dataset.navPage);
