@@ -286,7 +286,8 @@ byId('stat-resume-card')?.addEventListener('click', () => {
 
 function renderPresets() {
   updateResumeMeta();
-  const labels = profile?.groups.length ? profile.groups.map(group => group.label) : defaultPresets;
+  const labels = profile?.groups.length ? profile.groups.map(group => group.label) : [];
+  presetRow.hidden = labels.length === 0;
   presetRow.replaceChildren(
     ...labels.map(label => {
       const node = button(label, () => {
