@@ -122,9 +122,33 @@
   box-shadow: 0 0 6px rgba(29, 107, 59, 0.45);
 }
 
-[data-theme="light"] :is(.tax-box, .prep-card, .tracker-rank-card, .tracker-stat, .tracker-outreach-form, .tracker-outreach-templates) {
+[data-theme="light"] :is(.tax-box, .prep-card, .tracker-stat, .tracker-outreach-form, .tracker-outreach-templates) {
   background: #ffffff;
   border-color: var(--line-subtle);
+}
+
+[data-theme="light"] .tracker-rank-card {
+  background: linear-gradient(135deg, #eaf8e6 0%, #effaf7 55%, #ffffff 100%);
+  border-color: #b7d7bc;
+}
+
+[data-theme="light"] .tracker-toolbar {
+  background: #f2f7f3;
+  border-color: #d0e1d4;
+}
+
+[data-theme="light"] .tracker-search {
+  background-color: #ffffff;
+}
+
+[data-theme="light"] .tracker-ladder-step.is-current {
+  background: #d2edcb;
+  color: #164920;
+}
+
+[data-theme="light"] .tracker-empty {
+  background: linear-gradient(180deg, #f5faf6 0%, #ffffff 100%);
+  border-color: #c1d6c5;
 }
 
 [data-theme="light"] .flag-box {

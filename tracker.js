@@ -1,5 +1,5 @@
 import { analyzeJobFlags, isRemoteJob, parseCompensationPhp } from './jobs.js';
-import { buildOutreachTemplates, computeRankProgress, computeWeeklyGoalAndStreak } from './gamify.js';
+import { buildOutreachTemplates, computeRankProgress, computeWeeklyGoalAndStreak, RANKS } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -103,6 +103,9 @@ export function initTracker({ container, onChange, onOpen }) {
   stageBar.setAttribute('role', 'group');
   stageBar.setAttribute('aria-label', 'Filter pipeline by stage');
 
+  const toolbar = element('div', 'tracker-toolbar');
+  toolbar.append(searchWrap, stageBar);
+
   const list = element('ul', 'tracker-list');
   list.setAttribute('aria-label', 'Tracked applications');
   const board = element('div', 'tracker-board');
@@ -110,7 +113,16 @@ export function initTracker({ container, onChange, onOpen }) {
   const outreachPane = element('div', 'tracker-outreach');
   outreachPane.hidden = true;
 
-  const empty = element('p', 'tracker-empty', 'Save any job above to track its status, follow-up date, and interview notes here.');
+  const empty = element('div', 'tracker-empty');
+  const emptyTitle = element('strong', 'tracker-empty-title', 'Your application pipeline is ready');
+  const emptySub = element('p', 'tracker-empty-sub', 'Save or mark any job as Applied above to track stages, follow-ups, XP rank, and notes here.');
+  const emptyCta = element('button', 'tracker-pill tracker-empty-cta', '↑ Browse live jobs');
+  emptyCta.type = 'button';
+  emptyCta.setAttribute('aria-pressed', 'true');
+  emptyCta.addEventListener('click', () => {
+    document.getElementById('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  empty.append(emptyTitle, emptySub, emptyCta);
   const feedback = element('p', 'tracker-feedback');
   feedback.setAttribute('role', 'status');
 
@@ -188,7 +200,7 @@ export function initTracker({ container, onChange, onOpen }) {
 
   container.classList.add('application-tracker');
   container.setAttribute('aria-labelledby', heading.id);
-  container.replaceChildren(bar, note, rankCard, analyticsBar, searchWrap, stageBar, list, board, outreachPane, empty, feedback);
+  container.replaceChildren(bar, note, rankCard, analyticsBar, toolbar, list, board, outreachPane, empty, feedback);
 
   function normalizeList(parsed) {
     if (!Array.isArray(parsed)) return [];
@@ -302,23 +314,54 @@ export function initTracker({ container, onChange, onOpen }) {
     const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
 
     const left = element('div', 'tracker-rank-col');
+    const crest = element('div', 'tracker-rank-crest', rankStats.rank.badge);
+    const rankInfo = element('div', 'tracker-rank-info');
     const rankHead = element('div', 'tracker-rank-head');
     rankHead.append(
-      element('span', 'tracker-rank-badge', `${rankStats.rank.badge} ${rankStats.rank.name}`),
-      element('strong', '', `${rankStats.xp} XP`),
-      element('small', 'tracker-note', rankStats.nextRank ? `${rankStats.remainingXp} XP to ${rankStats.nextRank.name}` : 'Max rank reached!')
+      element('span', 'tracker-rank-badge', rankStats.rank.name),
+      element('strong', 'tracker-xp-num', `${rankStats.xp} XP`),
+      element('span', 'tracker-xp-next', rankStats.nextRank ? `${rankStats.remainingXp} XP to ${rankStats.nextRank.name}` : 'Max rank!')
     );
     const rankBar = element('div', 'tracker-xp-bar');
     const rankFill = element('div', 'tracker-xp-fill');
-    rankFill.style.width = `${rankStats.pct}%`;
+    rankFill.style.width = `${Math.max(4, rankStats.pct)}%`;
     rankBar.append(rankFill);
-    left.append(
+
+    const ladder = element('div', 'tracker-rank-ladder');
+    for (const r of RANKS) {
+      const unlocked = rankStats.xp >= r.minXp;
+      const isCurrent = r.name === rankStats.rank.name;
+      const step = element('span', `tracker-ladder-step${unlocked ? ' is-unlocked' : ''}${isCurrent ? ' is-current' : ''}`, `${r.badge} ${r.name}`);
+      step.title = `${r.name} (${r.minXp} XP)`;
+      ladder.append(step);
+    }
+
+    rankInfo.append(
       rankHead,
       rankBar,
+      ladder,
       element('small', 'tracker-note', `${rankStats.rank.perk} · +10 Applied · +15 Outreach · +30 Interview · +50 Offer · +5/day Streak`)
     );
+    const rankTop = element('div', 'tracker-rank-top');
+    rankTop.append(crest, rankInfo);
+    left.append(rankTop);
 
     const right = element('div', 'tracker-goal-col');
+    const rRadius = 24;
+    const rCirc = 2 * Math.PI * rRadius;
+    const rOffset = rCirc - (goalStats.goalPct / 100) * rCirc;
+    const ring = document.createElement('div');
+    ring.className = 'tracker-goal-ring';
+    ring.innerHTML = `
+      <svg viewBox="0 0 60 60" width="60" height="60" aria-hidden="true">
+        <circle class="ring-track" cx="30" cy="30" r="${rRadius}" stroke-width="6" fill="none" />
+        <circle class="ring-fill" cx="30" cy="30" r="${rRadius}" stroke-width="6" fill="none"
+          stroke-dasharray="${rCirc.toFixed(1)}" stroke-dashoffset="${rOffset.toFixed(1)}" />
+      </svg>
+      <span>${goalStats.goalPct}%</span>
+    `;
+
+    const goalBody = element('div', 'tracker-goal-body');
     const goalHead = element('div', 'tracker-rank-head');
     const goalInput = document.createElement('input');
     goalInput.type = 'number';
@@ -333,21 +376,21 @@ export function initTracker({ container, onChange, onOpen }) {
       renderRankAndGoal();
       onChange?.(snapshot());
     });
-    const goalLabel = element('label', 'tracker-goal-label', 'Weekly goal ');
+    const goalLabel = element('label', 'tracker-goal-label', 'Weekly target ');
     goalLabel.append(goalInput);
     goalHead.append(
       goalLabel,
       element('span', 'tracker-streak-pill', `🔥 ${goalStats.streakDays}-day streak`)
     );
-    const goalBar = element('div', 'tracker-xp-bar');
-    const goalFill = element('div', 'tracker-xp-fill is-goal');
-    goalFill.style.width = `${goalStats.goalPct}%`;
-    goalBar.append(goalFill);
-    right.append(
+    goalBody.append(
       goalHead,
-      goalBar,
-      element('small', 'tracker-note', `${goalStats.thisWeekCount} / ${goalStats.weeklyGoal} this week (${goalStats.goalPct}%)`)
+      element('strong', 'tracker-goal-count', `${goalStats.thisWeekCount} / ${goalStats.weeklyGoal} this week`),
+      element('small', 'tracker-note', 'Applications + Outreach logged in last 7 days')
     );
+
+    const goalRow = element('div', 'tracker-goal-row');
+    goalRow.append(ring, goalBody);
+    right.append(goalRow);
 
     rankCard.replaceChildren(left, right);
   }
@@ -708,15 +751,13 @@ export function initTracker({ container, onChange, onOpen }) {
       board.hidden = true;
       empty.hidden = true;
       outreachPane.hidden = false;
-      searchWrap.hidden = true;
-      stageBar.hidden = true;
+      toolbar.hidden = true;
       renderOutreach();
       return;
     }
 
     outreachPane.hidden = true;
-    searchWrap.hidden = false;
-    stageBar.hidden = false;
+    toolbar.hidden = false;
     empty.hidden = entries.length > 0;
 
     if (viewMode === 'board') {
@@ -728,11 +769,15 @@ export function initTracker({ container, onChange, onOpen }) {
       list.hidden = filtered.length === 0;
       if (entries.length > 0 && filtered.length === 0) {
         empty.hidden = false;
-        empty.textContent = searchQuery
-          ? `No tracked jobs match "${searchQuery}"${stageFilter !== 'All' ? ` in ${stageFilter}` : ''}.`
-          : `No applications in "${stageFilter}" yet.`;
+        emptyTitle.textContent = searchQuery
+          ? `No tracked jobs match "${searchQuery}"`
+          : `No applications in "${stageFilter}" yet`;
+        emptySub.textContent = 'Try another stage filter or clear your search query.';
+        emptyCta.hidden = true;
       } else {
-        empty.textContent = 'Save any job above to track its status, follow-up date, and interview notes here.';
+        emptyTitle.textContent = 'Your application pipeline is ready';
+        emptySub.textContent = 'Save or mark any job as Applied above to track stages, follow-ups, XP rank, and notes here.';
+        emptyCta.hidden = false;
       }
       list.replaceChildren(...filtered.map(createRow));
     }

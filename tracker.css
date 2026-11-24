@@ -2,6 +2,12 @@
   min-width: 0;
   margin: 2.2rem 0;
   scroll-margin-top: 90px;
+  padding: 1.5rem;
+  border-radius: 20px;
+  border: 1px solid var(--line-subtle, #2a393f);
+  background: var(--panel, #151e22);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-card, 0 14px 36px -14px rgba(0, 0, 0, 0.45));
 }
 
 .tracker-heading {
@@ -33,21 +39,35 @@
   align-items: center;
 }
 
+.tracker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 1rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  border: 1px solid var(--line-subtle, #2a393f);
+  background: var(--surface-1, #10171a);
+}
+
 .tracker-stages {
-  margin-top: 0.85rem;
+  margin-top: 0;
 }
 
 .tracker-search-wrap {
-  margin-top: 0.75rem;
+  flex: 1 1 280px;
+  margin-top: 0;
 }
 
 .tracker-search {
   width: 100%;
-  max-width: 460px;
-  padding: 0.52rem 0.8rem;
+  max-width: 100%;
+  padding: 0.55rem 0.9rem 0.55rem 2.25rem;
   border-radius: 10px;
-  border: 1px solid var(--line, #2a393f);
-  background: var(--bg, #0b1012);
+  border: 1px solid var(--line-subtle, #2a393f);
+  background: var(--panel, #151e22) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%2393aba4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") no-repeat 0.75rem center;
   color: var(--ink, #f2f7f4);
   font: inherit;
   font-size: 0.88rem;
@@ -134,13 +154,123 @@
 
 .tracker-rank-card {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
-  margin-top: 0.75rem;
-  padding: 0.95rem 1.1rem;
-  border-radius: 1rem;
-  border: 1px solid var(--line, #2a393f);
-  background: var(--panel, #151e22);
+  grid-template-columns: 1.45fr 1fr;
+  gap: 1.25rem;
+  margin-top: 0.9rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: 16px;
+  border: 1px solid var(--line, rgba(168, 245, 126, 0.2));
+  background: linear-gradient(135deg, rgba(168, 245, 126, 0.08) 0%, rgba(94, 234, 212, 0.04) 50%, var(--surface-1, #10171a) 100%);
+}
+
+@media (max-width: 780px) {
+  .tracker-rank-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tracker-rank-top,
+.tracker-goal-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.tracker-rank-crest {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #0b1b0e;
+  background: linear-gradient(135deg, var(--mint, #a8f57e) 0%, var(--mint-2, #5eead4) 100%);
+  box-shadow: 0 8px 20px -6px rgba(168, 245, 126, 0.5);
+}
+
+.tracker-rank-info,
+.tracker-goal-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.tracker-xp-num {
+  font-family: var(--font-mono, monospace);
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.tracker-xp-next {
+  font-size: 0.8rem;
+  color: var(--muted, #9fb2ad);
+}
+
+.tracker-rank-ladder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.tracker-ladder-step {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--line-subtle, #2a393f);
+  color: var(--muted, #9fb2ad);
+  opacity: 0.6;
+}
+
+.tracker-ladder-step.is-unlocked {
+  opacity: 1;
+  border-color: var(--line, #a8f57e);
+  color: var(--ink, #f2f7f4);
+}
+
+.tracker-ladder-step.is-current {
+  background: var(--mint-soft, rgba(168, 245, 126, 0.14));
+  color: var(--mint, #a8f57e);
+  font-weight: 700;
+}
+
+.tracker-goal-ring {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+}
+
+.tracker-goal-ring svg {
+  transform: rotate(-90deg);
+}
+
+.tracker-goal-ring .ring-track {
+  stroke: var(--line-subtle, #2a393f);
+}
+
+.tracker-goal-ring .ring-fill {
+  stroke: #38bdf8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s ease;
+}
+
+.tracker-goal-ring span {
+  position: absolute;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.tracker-goal-count {
+  font-size: 0.98rem;
+  font-weight: 700;
 }
 
 .tracker-rank-col,
@@ -294,7 +424,29 @@
 }
 
 .tracker-empty {
-  margin-top: 0.9rem;
+  margin-top: 1rem;
+  padding: 2.1rem 1.5rem;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  background: linear-gradient(180deg, var(--surface-1, #10171a) 0%, transparent 100%);
+  border-style: dashed;
+}
+
+.tracker-empty-title {
+  font-size: 1.05rem;
+  color: var(--ink, #f2f7f4);
+}
+
+.tracker-empty-sub {
+  max-width: 52ch;
+  font-size: 0.88rem;
+  color: var(--muted, #9fb2ad);
+}
+
+.tracker-empty-cta {
+  margin-top: 0.35rem;
 }
 
 .tracker-row {
