@@ -17,7 +17,7 @@ import {
   selectJobs,
 } from '../jobs.js';
 import { parseRssItems } from '../api/feeds.js';
-import { buildApplication } from '../application.js';
+import { buildApplication, buildPdfBlob, parseInlineBold } from '../application.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -237,7 +237,7 @@ test('selectJobs filters by location, source, workMode, recency, and sorting', (
   assert.deepEqual(remoteRecent.map(i => i.job.id), ['1']);
 });
 
-test('buildApplication tailors resume and supports balanced, concise, and technical tones', () => {
+test('buildApplication tailors resume and supports balanced, concise, and technical tones', async () => {
   const resume = 'Juan Dela Cruz\nSummary\nDetail-oriented specialist.\n• Annotated 15,000+ audio prompts with 98% QA accuracy.';
   const job = { title: 'Data Annotation Specialist', company: 'RWS TrainAI', description: 'Audio annotation and QA accuracy.' };
   const concise = buildApplication(resume, job, { tone: 'concise' });
@@ -245,6 +245,21 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   assert.match(concise.cover, /I am writing to apply for Data Annotation Specialist/);
   assert.match(technical.cover, /verified attention to guidelines/);
   assert.ok(concise.cover.length < technical.cover.length);
+
+  const runs = parseInlineBold('### **Work Experience** at **RWS**');
+  assert.deepEqual(runs, [
+    { text: 'Work Experience', bold: true },
+    { text: ' at ', bold: false },
+    { text: 'RWS', bold: true },
+  ]);
+
+  const pdfBlob = buildPdfBlob('Juan Dela Cruz\nSummary\n• **98% QA accuracy** in audio review.', 'resume');
+  assert.equal(pdfBlob.type, 'application/pdf');
+  const pdfText = await pdfBlob.text();
+  assert.match(pdfText, /^%PDF-1\.4/);
+  assert.match(pdfText, /\/Helvetica-Bold/);
+  assert.match(pdfText, /\/F2 16 Tf/);
+  assert.ok(!pdfText.includes('**'), 'PDF output must not contain raw markdown ** markers');
 });
 
 test('auth-core primitives hash OTPs, cookies, origins, and merge state securely', async () => {

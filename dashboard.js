@@ -251,15 +251,18 @@ window.addEventListener('job-radar-theme-change', () => {
 function updatePipelineStats() {
   const counts = tracker.getCounts();
   const total = counts.All || 0;
-  const active = (counts.Applied || 0) + (counts.Interviewing || 0) + (counts.Offer || 0);
+  const applied = counts.Applied || 0;
+  const active = applied + (counts.Interviewing || 0) + (counts.Offer || 0);
   const navCount = byId('nav-tracker-count');
   if (navCount) navCount.textContent = String(total);
+  const navApplied = byId('nav-applied-count');
+  if (navApplied) navApplied.textContent = String(applied);
   const statPipeline = byId('stat-pipeline');
   const statPipelineSub = byId('stat-pipeline-sub');
   if (statPipeline) statPipeline.textContent = total === 1 ? '1 saved' : `${total} saved`;
   if (statPipelineSub) {
     if (active) {
-      statPipelineSub.textContent = `${counts.Applied || 0} applied · ${counts.Interviewing || 0} interviewing`;
+      statPipelineSub.textContent = `${applied} applied · ${counts.Interviewing || 0} interviewing`;
     } else if (account?.isSignedIn()) {
       statPipelineSub.textContent = 'Cloud synced to your account →';
     } else {
@@ -267,6 +270,11 @@ function updatePipelineStats() {
     }
   }
 }
+
+byId('nav-applied-link')?.addEventListener('click', event => {
+  event.preventDefault();
+  tracker.focusStage('Applied');
+});
 
 resumePanel.addEventListener('toggle', updateResumeMeta);
 resumeField.addEventListener('input', updateResumeMeta);
@@ -395,8 +403,10 @@ function makeRow({ job, resumeMatch }) {
   titles.append(element('strong', job.title), element('small', `${job.company} · ${loc.short}`));
   identity.append(titles);
 
-  const isSaved = tracker.isSaved(job);
-  const savedBadge = element('span', isSaved ? 'Saved ✓' : 'Save', `quick-save-pill${isSaved ? ' is-saved' : ''}`);
+  const status = tracker.getStatus(job);
+  const isSaved = Boolean(status);
+  const pillLabel = status && status !== 'Saved' ? `${status} ✓` : isSaved ? 'Saved ✓' : 'Save';
+  const savedBadge = element('span', pillLabel, `quick-save-pill${isSaved ? ' is-saved' : ''}`);
   savedBadge.addEventListener('click', event => {
     event.stopPropagation();
     if (!tracker.isSaved(job)) {
@@ -429,11 +439,18 @@ function markSelection() {
 
 function updateSaveButton() {
   const save = byId('save-current-job');
+  const markAppliedBtn = byId('apply-current-job');
   const message = byId('detail-save-status');
   if (!save || !selectedJob) return;
-  const isSaved = tracker.isSaved(selectedJob);
+  const status = tracker.getStatus(selectedJob);
+  const isSaved = Boolean(status);
   save.textContent = isSaved ? 'Saved to pipeline ✓' : 'Save to pipeline';
   save.disabled = isSaved;
+  if (markAppliedBtn) {
+    const isApplied = status === 'Applied' || status === 'Interviewing' || status === 'Offer';
+    markAppliedBtn.textContent = isApplied ? `${status} ✓` : 'Mark as Applied';
+    markAppliedBtn.disabled = isApplied;
+  }
   if (message && !isSaved) {
     message.textContent = '';
   }
@@ -513,6 +530,14 @@ function showJob(job) {
   });
   save.id = 'save-current-job';
   actions.append(save);
+
+  const markAppliedBtn = button('Mark as Applied', () => {
+    const applied = tracker.markApplied(job);
+    updateSaveButton();
+    message.textContent = applied ? 'Marked as Applied — locate it anytime under Applied in your pipeline.' : 'Already marked as Applied.';
+  }, 'primary');
+  markAppliedBtn.id = 'apply-current-job';
+  actions.append(markAppliedBtn);
 
   if (apply) {
     const copyBtn = button('Copy link', async () => {

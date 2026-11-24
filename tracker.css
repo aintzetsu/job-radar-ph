@@ -37,6 +37,27 @@
   margin-top: 0.85rem;
 }
 
+.tracker-search-wrap {
+  margin-top: 0.75rem;
+}
+
+.tracker-search {
+  width: 100%;
+  max-width: 460px;
+  padding: 0.52rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--line, #2a393f);
+  background: var(--bg, #0b1012);
+  color: var(--ink, #f2f7f4);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.tracker-search:focus {
+  outline: 2px solid var(--mint, #a8f57e);
+  outline-offset: 1px;
+}
+
 .tracker-pill,
 .tracker-stage-pill {
   border-radius: 999px;

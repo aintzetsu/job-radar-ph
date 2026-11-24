@@ -47,7 +47,52 @@ function score(value, keywords) {
 }
 
 function isHeading(value) {
-  return standardHeadings.test(value.replace(/[:\s]+$/, ''));
+  const cleaned = String(value || '').replace(/^#{1,6}\s+/, '').replace(/\*\*/g, '').replace(/[:\s]+$/, '');
+  return standardHeadings.test(cleaned);
+}
+
+function cleanMarkdownHeading(line) {
+  return String(line || '').replace(/^#{1,6}\s+/, '');
+}
+
+export function parseInlineBold(line) {
+  const source = cleanMarkdownHeading(line);
+  const runs = [];
+  const pattern = /\*\*([^*]+)\*\*/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = pattern.exec(source)) !== null) {
+    if (match.index > lastIndex) {
+      runs.push({ text: source.slice(lastIndex, match.index), bold: false });
+    }
+    runs.push({ text: match[1], bold: true });
+    lastIndex = pattern.lastIndex;
+  }
+  if (lastIndex < source.length) {
+    runs.push({ text: source.slice(lastIndex), bold: false });
+  }
+  return runs.length ? runs : [{ text: source, bold: false }];
+}
+
+function stripInlineMarkdown(line) {
+  return cleanMarkdownHeading(line).replace(/\*\*([^*]+)\*\*/g, '$1');
+}
+
+function classifyLine(line, index, totalLines, kind) {
+  const plain = stripInlineMarkdown(line).trim();
+  if (!plain) return { role: 'blank', plain: '' };
+  if (kind === 'resume' && index === 0) return { role: 'name', plain };
+  if (kind === 'resume' && index === 1 && /[@|•]/.test(plain)) return { role: 'meta', plain };
+  if (/^Applying for\s+/i.test(plain)) return { role: 'target', plain };
+  if (kind === 'resume' && isHeading(plain)) return { role: 'section', plain };
+  if (kind === 'resume' && !bullet.test(plain) && /\s\|\s/.test(plain) && plain.length <= 120) {
+    return { role: 'subheading', plain };
+  }
+  if (kind === 'cover' && (/^(Dear\b|Sincerely,|Best regards,)/i.test(plain) || index === totalLines - 1)) {
+    return { role: 'subheading', plain };
+  }
+  if (bullet.test(plain)) return { role: 'bullet', plain };
+  return { role: 'body', plain };
 }
 
 function prioritizeBullets(lines, keywords) {
@@ -188,26 +233,194 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
   };
 }
 
-function rtfEscape(value) {
-  return value.replace(/[\\{}\n\u0080-\uffff]/g, character => {
-    if (character === '\n') return '\\par\n';
-    if ('\\{}'.includes(character)) return '\\' + character;
-    const code = character.charCodeAt(0);
-    return '\\u' + (code > 32767 ? code - 65536 : code) + '?';
+const WIN_ANSI_MAP = new Map([
+  ['\u2022', 0x95], // •
+  ['\u2013', 0x96], // –
+  ['\u2014', 0x97], // —
+  ['\u2018', 0x91], // ‘
+  ['\u2019', 0x92], // ’
+  ['\u201c', 0x93], // “
+  ['\u201d', 0x94], // ”
+  ['\u2026', 0x85], // …
+  ['\u2122', 0x99], // ™
+  ['\u20ac', 0x80], // €
+]);
+
+function encodeWinAnsi(text) {
+  const out = [];
+  for (const ch of String(text || '')) {
+    const code = ch.charCodeAt(0);
+    if (ch === '\\' || ch === '(' || ch === ')') {
+      out.push(0x5c, code);
+    } else if (code >= 0x20 && code <= 0x7e) {
+      out.push(code);
+    } else if (WIN_ANSI_MAP.has(ch)) {
+      const byte = WIN_ANSI_MAP.get(ch);
+      out.push(0x5c, ...byte.toString(8).padStart(3, '0').split('').map(c => c.charCodeAt(0)));
+    } else if (code >= 0xa0 && code <= 0xff) {
+      out.push(0x5c, ...code.toString(8).padStart(3, '0').split('').map(c => c.charCodeAt(0)));
+    } else {
+      out.push(0x3f); // ?
+    }
+  }
+  return String.fromCharCode(...out);
+}
+
+function estimateCharWidth(ch, fontSize, bold) {
+  if (ch === ' ') return fontSize * 0.28;
+  if ('ijlI.,:;\'!|'.includes(ch)) return fontSize * 0.26;
+  if ('mwMW@#%&'.includes(ch)) return fontSize * 0.78;
+  return fontSize * (bold ? 0.56 : 0.51);
+}
+
+function wrapRuns(runs, maxWidth, fontSize, forceBold) {
+  const tokens = [];
+  for (const run of runs) {
+    const bold = forceBold || run.bold;
+    const parts = run.text.split(/(\s+)/);
+    for (const part of parts) {
+      if (!part) continue;
+      let width = 0;
+      for (const ch of part) width += estimateCharWidth(ch, fontSize, bold);
+      tokens.push({ text: part, bold, width, isSpace: /^\s+$/.test(part) });
+    }
+  }
+
+  const lines = [];
+  let current = [];
+  let currentWidth = 0;
+  for (const token of tokens) {
+    if (token.isSpace && current.length === 0) continue;
+    if (currentWidth + token.width > maxWidth && current.length > 0 && !token.isSpace) {
+      while (current.length && current[current.length - 1].isSpace) current.pop();
+      lines.push(current);
+      current = [token];
+      currentWidth = token.width;
+    } else {
+      current.push(token);
+      currentWidth += token.width;
+    }
+  }
+  while (current.length && current[current.length - 1].isSpace) current.pop();
+  if (current.length) lines.push(current);
+  return lines.length ? lines : [[]];
+}
+
+export function buildPdfBlob(value, kind = 'resume') {
+  const pageWidth = 612;
+  const pageHeight = 792;
+  const marginX = 52;
+  const topY = pageHeight - 54;
+  const bottomY = 54;
+  const maxWidth = pageWidth - marginX * 2;
+
+  const rawLines = String(value || '').replace(/\r\n?/g, '\n').split('\n');
+  const pages = [[]];
+  let y = topY;
+
+  const ensureSpace = needed => {
+    if (y - needed < bottomY) {
+      pages.push([]);
+      y = topY;
+    }
+  };
+
+  rawLines.forEach((rawLine, index) => {
+    const { role } = classifyLine(rawLine, index, rawLines.length, kind);
+    if (role === 'blank') {
+      y -= 8;
+      return;
+    }
+
+    const styles = {
+      name: { size: 16, leading: 21, bold: true, indent: 0, spaceBefore: 0, spaceAfter: 3, color: '0.07 0.13 0.09 rg' },
+      meta: { size: 9.5, leading: 13.5, bold: false, indent: 0, spaceBefore: 0, spaceAfter: 6, color: '0.28 0.35 0.31 rg' },
+      target: { size: 10.5, leading: 15, bold: true, indent: 0, spaceBefore: 4, spaceAfter: 4, color: '0.11 0.31 0.19 rg' },
+      section: { size: 11.5, leading: 16, bold: true, indent: 0, spaceBefore: 10, spaceAfter: 5, color: '0.07 0.13 0.09 rg', rule: true },
+      subheading: { size: 10.2, leading: 14.5, bold: true, indent: 0, spaceBefore: 5, spaceAfter: 2, color: '0.09 0.15 0.11 rg' },
+      bullet: { size: 10, leading: 14.2, bold: false, indent: 12, spaceBefore: 1, spaceAfter: 2, color: '0.12 0.16 0.14 rg' },
+      body: { size: 10, leading: 14.5, bold: false, indent: 0, spaceBefore: 1, spaceAfter: 3, color: '0.12 0.16 0.14 rg' },
+    };
+    const style = styles[role] || styles.body;
+    y -= style.spaceBefore;
+
+    let runs = parseInlineBold(rawLine);
+    if (role === 'bullet') {
+      const firstText = runs[0]?.text || '';
+      const stripped = firstText.replace(bullet, '');
+      runs = [{ text: '•  ', bold: true }, { text: stripped, bold: runs[0]?.bold || false }, ...runs.slice(1)];
+    }
+
+    const wrapped = wrapRuns(runs, maxWidth - style.indent, style.size, style.bold);
+    for (let i = 0; i < wrapped.length; i++) {
+      ensureSpace(style.leading);
+      const lineTokens = wrapped[i];
+      const lineX = marginX + (role === 'bullet' && i > 0 ? style.indent : 0);
+      const ops = [style.color, 'BT', `${lineX.toFixed(2)} ${y.toFixed(2)} Td`];
+      let activeBold = null;
+      for (const tok of lineTokens) {
+        if (tok.bold !== activeBold) {
+          activeBold = tok.bold;
+          ops.push(`/${activeBold ? 'F2' : 'F1'} ${style.size} Tf`);
+        }
+        ops.push(`(${encodeWinAnsi(tok.text)}) Tj`);
+      }
+      ops.push('ET');
+      pages[pages.length - 1].push(ops.join('\n'));
+      y -= style.leading;
+    }
+
+    if (style.rule) {
+      const ruleY = y + style.leading - style.size - 2;
+      pages[pages.length - 1].push(`0.76 0.82 0.78 RG 0.6 w ${marginX} ${ruleY.toFixed(2)} m ${pageWidth - marginX} ${ruleY.toFixed(2)} l S`);
+    }
+    y -= style.spaceAfter;
   });
+
+  // Assemble PDF 1.4 objects
+  const objects = [];
+  const addObj = body => {
+    objects.push(body);
+    return objects.length;
+  };
+
+  const fontRegularId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const pagesId = addObj(''); // placeholder
+  const pageIds = [];
+
+  for (const cmds of pages) {
+    const stream = cmds.join('\n');
+    const contentId = addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    const pageId = addObj(
+      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`
+    );
+    pageIds.push(pageId);
+  }
+  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+  const catalogId = addObj(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
+  }
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+  const bytes = new Uint8Array(pdf.length);
+  for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
+  return new Blob([bytes], { type: 'application/pdf' });
 }
 
 function downloadDraft(value, title, kind) {
-  const body = value
-    .split('\n')
-    .map((line, index) => {
-      const text = rtfEscape(line);
-      if (kind === 'resume' && (index === 0 || isHeading(line))) return '{\\b ' + text + '}';
-      return text;
-    })
-    .join('\\par\n');
-  const rtf = '{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\margl950\\margr950\\margt900\\margb900\\f0\\fs22\\sa80 ' + body + '}';
-  const url = URL.createObjectURL(new Blob([rtf], { type: 'application/rtf' }));
+  const blob = buildPdfBlob(value, kind);
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   const safeTitle = title
     .toLowerCase()
@@ -215,7 +428,7 @@ function downloadDraft(value, title, kind) {
     .replace(/^-|-$/g, '')
     .slice(0, 64);
   anchor.href = url;
-  anchor.download = [kind === 'resume' ? 'resume' : 'cover-letter', safeTitle].filter(Boolean).join('-') + '.rtf';
+  anchor.download = [kind === 'resume' ? 'resume' : 'cover-letter', safeTitle].filter(Boolean).join('-') + '.pdf';
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -254,8 +467,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
         <div class="application-footer-actions">
           <button type="button" class="application-copy">Copy text</button>
           <button type="button" class="application-edit">Edit text</button>
-          <button type="button" class="application-print">Print / PDF</button>
-          <button type="button" class="application-download">Download RTF</button>
+          <button type="button" class="application-print">Print</button>
+          <button type="button" class="application-download">Download PDF</button>
         </div>
       </div>
     </div>`;
@@ -281,18 +494,32 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
 
   function drawPaper() {
     const currentText = draft[kind] || '';
-    const elements = currentText.split('\n').map((line, index) => {
-      const className =
-        kind === 'resume' && index === 0
-          ? 'application-name'
-          : kind === 'resume' && isHeading(line)
-            ? 'application-section'
-            : bullet.test(line)
-              ? 'application-bullet'
-              : '';
+    const lines = currentText.split('\n');
+    const elements = lines.map((line, index) => {
+      const { role } = classifyLine(line, index, lines.length, kind);
+      const classMap = {
+        name: 'application-name',
+        meta: 'application-meta',
+        target: 'application-target',
+        section: 'application-section',
+        subheading: 'application-subheading',
+        bullet: 'application-bullet',
+      };
       const item = document.createElement('div');
-      item.className = className;
-      item.textContent = line || '\u00a0';
+      item.className = classMap[role] || '';
+      if (role === 'blank') {
+        item.textContent = '\u00a0';
+        return item;
+      }
+      for (const run of parseInlineBold(line)) {
+        if (run.bold) {
+          const strong = document.createElement('strong');
+          strong.textContent = run.text;
+          item.append(strong);
+        } else {
+          item.append(document.createTextNode(run.text));
+        }
+      }
       return item;
     });
     paper.replaceChildren(...elements);

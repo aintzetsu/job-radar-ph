@@ -89,22 +89,44 @@
   border: 1px solid #d5e0d6;
   border-radius: 12px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
-  font: 0.91rem/1.48 Arial, sans-serif;
+  font: 0.92rem/1.52 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.application-paper strong {
+  font-weight: 700;
+  color: #0e1913;
+}
 .application-name {
-  font-size: 1.35rem;
+  font-size: 1.38rem;
   line-height: 1.25;
-  font-weight: bold;
-  padding-bottom: 0.45rem;
+  font-weight: 800;
+  color: #0e1913;
+  padding-bottom: 0.35rem;
+}
+.application-meta {
+  font-size: 0.85rem;
+  color: #46574d;
+  padding-bottom: 0.35rem;
+}
+.application-target {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #194d30;
+  margin-top: 0.2rem;
 }
 .application-section {
-  font-size: 1rem;
-  font-weight: bold;
-  margin-top: 0.7rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #0e1913;
+  margin-top: 0.85rem;
   padding-bottom: 0.2rem;
   border-bottom: 1px solid #c9d5ca;
+}
+.application-subheading {
+  font-weight: 700;
+  color: #13221a;
+  margin-top: 0.45rem;
 }
 .application-bullet {
   padding-left: 0.9rem;

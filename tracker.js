@@ -50,6 +50,7 @@ export function initTracker({ container, onChange, onOpen }) {
   let entries = [];
   let canPersist = true;
   let stageFilter = 'All';
+  let searchQuery = '';
   let viewMode = 'list';
 
   const heading = element('h2', '', 'Application pipeline');
@@ -72,6 +73,14 @@ export function initTracker({ container, onChange, onOpen }) {
   bar.append(barLeft, viewToggle);
 
   const note = element('p', 'tracker-note');
+  const searchWrap = element('div', 'tracker-search-wrap');
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.className = 'tracker-search';
+  searchInput.placeholder = 'Locate applied or saved jobs by role, company, source, or notes…';
+  searchInput.setAttribute('aria-label', 'Locate applied or saved jobs');
+  searchWrap.append(searchInput);
+
   const stageBar = element('div', 'tracker-stages');
   stageBar.setAttribute('role', 'group');
   stageBar.setAttribute('aria-label', 'Filter pipeline by stage');
@@ -87,7 +96,7 @@ export function initTracker({ container, onChange, onOpen }) {
 
   container.classList.add('application-tracker');
   container.setAttribute('aria-labelledby', heading.id);
-  container.replaceChildren(bar, note, stageBar, list, board, empty, feedback);
+  container.replaceChildren(bar, note, searchWrap, stageBar, list, board, empty, feedback);
 
   function normalizeList(parsed) {
     if (!Array.isArray(parsed)) return [];
@@ -100,6 +109,7 @@ export function initTracker({ container, onChange, onOpen }) {
         {
           job,
           status: STATUSES.includes(record.status) ? record.status : 'Saved',
+          appliedAt: /^\d{4}-\d{2}-\d{2}$/.test(record.appliedAt) ? record.appliedAt : '',
           followUp: /^\d{4}-\d{2}-\d{2}$/.test(record.followUp) ? record.followUp : '',
           notes: typeof record.notes === 'string' ? record.notes.slice(0, 400) : '',
         },
@@ -170,9 +180,10 @@ export function initTracker({ container, onChange, onOpen }) {
     );
   }
 
-  function buildMeta(job) {
+  function buildMeta(job, entry) {
     const parts = [job.company, job.location];
     if (job.source && job.source.toLowerCase() !== (job.company || '').toLowerCase()) parts.push(job.source);
+    if (entry?.appliedAt) parts.push(`Applied ${entry.appliedAt}`);
     return parts.filter(Boolean).join(' · ');
   }
 
@@ -181,7 +192,7 @@ export function initTracker({ container, onChange, onOpen }) {
     const item = element('li', 'tracker-row');
     const identity = element('div', 'tracker-identity');
     identity.append(element('h3', '', job.title));
-    const meta = buildMeta(job);
+    const meta = buildMeta(job, entry);
     if (meta) identity.append(element('p', 'tracker-note', meta));
 
     const notesInput = document.createElement('input');
@@ -230,6 +241,7 @@ export function initTracker({ container, onChange, onOpen }) {
 
     status.addEventListener('change', () => {
       entry.status = status.value;
+      if (entry.status === 'Applied' && !entry.appliedAt) entry.appliedAt = today();
       updateDue();
       recordChange(`${job.title} moved to ${entry.status}.`);
       if (stageFilter !== 'All' || viewMode === 'board') render();
@@ -323,13 +335,21 @@ export function initTracker({ container, onChange, onOpen }) {
     );
   }
 
+  function matchesSearch(entry) {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return [entry.job.title, entry.job.company, entry.job.source, entry.job.location, entry.notes, entry.appliedAt]
+      .filter(Boolean)
+      .some(value => String(value).toLowerCase().includes(q));
+  }
+
   function render() {
     updateSummary();
     renderStageBar();
     listBtn.setAttribute('aria-pressed', String(viewMode === 'list'));
     boardBtn.setAttribute('aria-pressed', String(viewMode === 'board'));
 
-    const filtered = stageFilter === 'All' ? entries : entries.filter(e => e.status === stageFilter);
+    const filtered = entries.filter(e => (stageFilter === 'All' || e.status === stageFilter) && matchesSearch(e));
     empty.hidden = entries.length > 0;
 
     if (viewMode === 'board') {
@@ -341,13 +361,21 @@ export function initTracker({ container, onChange, onOpen }) {
       list.hidden = filtered.length === 0;
       if (entries.length > 0 && filtered.length === 0) {
         empty.hidden = false;
-        empty.textContent = `No applications in "${stageFilter}" yet.`;
+        empty.textContent = searchQuery
+          ? `No tracked jobs match "${searchQuery}"${stageFilter !== 'All' ? ` in ${stageFilter}` : ''}.`
+          : `No applications in "${stageFilter}" yet.`;
       } else {
         empty.textContent = 'Save any job above to track its status, follow-up date, and interview notes here.';
       }
       list.replaceChildren(...filtered.map(createRow));
     }
   }
+
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value.trim();
+    if (viewMode === 'board' && searchQuery) viewMode = 'list';
+    render();
+  });
 
   listBtn.addEventListener('click', () => {
     viewMode = 'list';
@@ -359,9 +387,9 @@ export function initTracker({ container, onChange, onOpen }) {
   });
   exportBtn.addEventListener('click', () => {
     if (!entries.length) return;
-    const header = ['Title', 'Company', 'Location', 'Stage', 'Follow-Up', 'Notes', 'URL'].join(',');
+    const header = ['Title', 'Company', 'Location', 'Source', 'Stage', 'Applied Date', 'Follow-Up', 'Notes', 'URL'].join(',');
     const rows = entries.map(e =>
-      [e.job.title, e.job.company, e.job.location, e.status, e.followUp, e.notes, e.job.url].map(csvCell).join(',')
+      [e.job.title, e.job.company, e.job.location, e.job.source, e.status, e.appliedAt, e.followUp, e.notes, e.job.url].map(csvCell).join(',')
     );
     const csv = [header, ...rows].join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -386,10 +414,38 @@ export function initTracker({ container, onChange, onOpen }) {
     save(input) {
       const job = normalizeJob(input);
       if (!job || entries.some(entry => entry.job.id === job.id)) return false;
-      entries.unshift({ job, status: 'Saved', followUp: '', notes: '' });
+      entries.unshift({ job, status: 'Saved', appliedAt: '', followUp: '', notes: '' });
       render();
       recordChange(`${job.title} saved to your pipeline.`);
       return true;
+    },
+    markApplied(input) {
+      const job = normalizeJob(input);
+      if (!job) return false;
+      const existing = entries.find(entry => entry.job.id === job.id);
+      if (existing) {
+        if (existing.status === 'Applied') return false;
+        existing.status = 'Applied';
+        if (!existing.appliedAt) existing.appliedAt = today();
+        render();
+        recordChange(`${job.title} marked as Applied.`);
+        return true;
+      }
+      entries.unshift({ job, status: 'Applied', appliedAt: today(), followUp: '', notes: '' });
+      render();
+      recordChange(`${job.title} marked as Applied.`);
+      return true;
+    },
+    getStatus(job) {
+      const id = String(job?.id ?? job ?? '').trim();
+      return entries.find(entry => entry.job.id === id)?.status || null;
+    },
+    focusStage(stage = 'Applied') {
+      stageFilter = STATUSES.includes(stage) || stage === 'All' ? stage : 'All';
+      viewMode = 'list';
+      render();
+      container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      searchInput.focus({ preventScroll: true });
     },
     isSaved(job) {
       const id = String(job?.id ?? job ?? '').trim();
