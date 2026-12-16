@@ -110,7 +110,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     }
   }
 
-  function updateControls() {
+  function updateControls(extra = {}) {
     const signedIn = Boolean(state.user);
     if (button) {
       button.classList.toggle('is-signed-in', signedIn);
@@ -148,6 +148,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     }
 
     onStatusChange?.({
+      ...extra,
       authenticated: signedIn,
       user: state.user,
       syncState: state.syncState,
@@ -431,8 +432,8 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     state.challengeId = '';
     state.syncState = 'guest';
     state.lastSyncedAt = null;
-    updateControls();
-    setStatus('Signed out. Local copy remains saved in this browser.');
+    updateControls({ explicitLogout: true });
+    setStatus('Signed out. Guest mode active (account-bound Hunter profile remains saved on your account).');
   });
 
   updateControls();

@@ -1875,9 +1875,35 @@
 
 .sl-stat-pts-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.sl-stat-pts-left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sl-bind-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border: 1px solid color-mix(in srgb, var(--muted, #94a3b8) 38%, transparent);
+  background: color-mix(in srgb, var(--muted, #94a3b8) 10%, transparent);
+  color: var(--muted, #9fb2ad);
+}
+
+.sl-bind-pill.is-bound {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
 }
 
 .sl-stat-pts-actions {

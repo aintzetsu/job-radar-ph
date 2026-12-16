@@ -271,6 +271,7 @@ const application = initApplication({
 });
 const tracker = initTracker({
   container: byId('application-tracker'),
+  isSignedIn: () => Boolean(account?.isSignedIn?.()),
   onChange: () => {
     updateSaveButton();
     updatePipelineStats();
@@ -433,7 +434,7 @@ function applyCloudWorkspaceState(cloud) {
         writeLocal(resumeVaultKey, resumeVault);
         renderResumeVault();
       }
-      if (['emerald', 'cyan', 'violet', 'amber'].includes(cloud.filters.accent)) {
+      if (['emerald', 'cyan', 'violet', 'amber', 'solar', 'jade'].includes(cloud.filters.accent)) {
         applyAccent(cloud.filters.accent, { silent: true });
       }
       if (Array.isArray(cloud.filters.savedSearches)) {
@@ -474,7 +475,14 @@ function applyCloudWorkspaceState(cloud) {
 account = initAccount({
   getLocalState: getLocalStateSnapshot,
   applyCloudState: applyCloudWorkspaceState,
-  onStatusChange: () => updatePipelineStats(),
+  onStatusChange: status => {
+    if (status?.explicitLogout) {
+      tracker.resetGuestIdentity?.();
+    } else {
+      tracker.refreshIdentity?.();
+    }
+    updatePipelineStats();
+  },
 });
 
 window.addEventListener('job-radar-theme-change', () => {
@@ -2481,21 +2489,27 @@ function addSessionXp(delta) {
   if (el) el.textContent = `SESSION: +${sessionXpEarned} XP`;
 }
 
-// 1-Time Permanent Hunter Class Awakening Warning Modal
+// Hunter Class Selector (Free switching for guests; binds once signed in)
 const classDialog = byId('sl-class-dialog');
 const classGrid = byId('sl-class-grid');
+const classBadge = byId('sl-class-badge');
+const classWarnBox = byId('sl-class-warning');
+const classWarnTitle = classWarnBox?.querySelector('strong');
 const classWarnText = byId('sl-class-warn-text');
 const classConfirmBtn = byId('sl-class-confirm');
 let pendingClassChoice = '';
 
 function openClassDialog(currentCls) {
   if (!classDialog || !classGrid) return;
+  const signedIn = Boolean(account?.isSignedIn?.());
   if (tracker.isClassLocked?.()) {
-    showToast(`Hunter Class (${tracker.getHunterClass?.()}) is permanently locked.`);
+    showToast(`Hunter Class (${tracker.getHunterClass?.()}) is bound to your signed-in account.`);
     return;
   }
   pendingClassChoice = currentCls && HUNTER_CLASSES.includes(currentCls) ? currentCls : '';
   const renderGrid = () => {
+    if (classBadge) classBadge.textContent = signedIn ? 'ACCOUNT BIND' : 'GUEST · ANYTIME';
+    if (classWarnBox) classWarnBox.classList.toggle('is-guest', !signedIn);
     classGrid.replaceChildren(
       ...HUNTER_CLASSES.map(cls => {
         const info = CLASS_PROFILES[cls];
@@ -2522,12 +2536,21 @@ function openClassDialog(currentCls) {
     if (pendingClassChoice) {
       const info = CLASS_PROFILES[pendingClassChoice];
       const topTier = info.tiers[info.tiers.length - 1]?.[0] || pendingClassChoice;
+      if (classWarnTitle) {
+        classWarnTitle.textContent = signedIn
+          ? '[ ! ] PERMANENT ACCOUNT BINDING'
+          : '[ ℹ ] GUEST MODE · SWITCH ANYTIME';
+      }
       if (classWarnText) {
-        classWarnText.textContent = `Are you sure you want to permanently awaken as ${pendingClassChoice}? Your 12-Tier Ladder (ending in "${topTier}") and 7 Class Titles will be locked FOREVER — you can only choose ONCE.`;
+        classWarnText.textContent = signedIn
+          ? `Signed in: binding ${pendingClassChoice} permanently locks your 12-Tier Ladder (ending in "${topTier}") and 7 Class Titles to your account.`
+          : `Switch anytime while signed out: ${pendingClassChoice} unlocks a 12-Tier Ladder (ending in "${topTier}") and custom Roster. Sign in anytime to bind your Class, Player & Stats to an account.`;
       }
       if (classConfirmBtn) {
         classConfirmBtn.disabled = false;
-        classConfirmBtn.textContent = `⚡ Permanently Lock ${pendingClassChoice}`;
+        classConfirmBtn.textContent = signedIn
+          ? `⚡ Bind ${pendingClassChoice} to Account`
+          : `⚡ Switch to ${pendingClassChoice}`;
       }
     } else if (classConfirmBtn) {
       classConfirmBtn.disabled = true;
@@ -2544,14 +2567,25 @@ classDialog?.addEventListener('click', e => {
 });
 classConfirmBtn?.addEventListener('click', () => {
   if (!pendingClassChoice) return;
-  const ok = window.confirm(`[ ! ] FINAL CONFIRMATION\n\nPermanently lock your Hunter Class as ${pendingClassChoice}?\nThis can NEVER be changed again.`);
-  if (!ok) return;
-  if (tracker.lockClass?.(pendingClassChoice)) {
+  const signedIn = Boolean(account?.isSignedIn?.());
+  if (signedIn) {
+    const ok = window.confirm(`[ ! ] ACCOUNT BINDING CONFIRMATION\n\nPermanently bind Hunter Class "${pendingClassChoice}" to your signed-in account?\nThis cannot be changed later on this account.`);
+    if (!ok) return;
+  }
+  const res = tracker.lockClass?.(pendingClassChoice);
+  if (res && res.ok !== false) {
     classDialog?.close();
     updatePipelineStats();
     const info = CLASS_PROFILES[pendingClassChoice];
     triggerShockwave(info?.color || '#a855f7');
-    triggerSystemAlert(`CLASS: ${pendingClassChoice}`, `PERMANENT JOB CHANGE COMPLETE · NEW LADDER & TITLES UNLOCKED`, 'JOB CHANGE QUEST', { arise: true });
+    triggerSystemAlert(
+      `CLASS: ${pendingClassChoice}`,
+      signedIn
+        ? 'BOUND TO SIGNED-IN ACCOUNT · LADDER & TITLES LOCKED'
+        : 'GUEST CLASS SWITCHED · CHANGE ANYTIME UNTIL SIGN IN',
+      signedIn ? 'ACCOUNT BINDING' : 'CLASS SWITCHED',
+      { arise: true }
+    );
     playSystemChime('levelup');
   }
 });
@@ -2787,8 +2821,8 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '⛶ Toggle Raid Focus Mode (Full Workbench)', hint: 'F', run: () => byId('sl-focus-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⊞ Toggle Compact / Cozy Gate Density', hint: 'View', run: () => byId('sl-density-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: '✦ Toggle System Visual FX (Max / Calm)', hint: 'FX', run: () => byId('sl-fx-toggle')?.click() },
-    { group: 'SYSTEM ACTIONS', label: '✎ Register Permanent Hunter Name (1-Time)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
-    { group: 'SYSTEM ACTIONS', label: '⚔ Job Change Quest · Choose Hunter Class (1-Time)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
+    { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
+    { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Hunter Class (Account)' : '⚔ Switch Hunter Class (Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
     { group: 'SYSTEM ACTIONS', label: '⌨ Open Hunter Keybind Matrix', hint: '?', run: () => openKeybindDialog() },
     { group: 'SYSTEM ACTIONS', label: '👑 Filter S-RANK Gates Only (80%+ Match)', hint: 'S-Rank', run: () => { setActivePage('jobs'); byId('gate-rank-pills')?.querySelector('[data-gate-rank="S"]')?.click(); } },
     { group: 'SYSTEM ACTIONS', label: '💰 Sort Live Gates by Highest Pay', hint: 'Loot', run: () => { setActivePage('jobs'); const s = byId('sort-jobs'); if (s) { s.value = 'pay'; resetResults({ sync: true }); } } },

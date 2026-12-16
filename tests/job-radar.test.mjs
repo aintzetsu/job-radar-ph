@@ -643,3 +643,75 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
   assert.equal(getClassRosterMeta('MAGE').rosterTitle, 'ARCANE GRIMOIRE');
   assert.equal(getClassRosterMeta('UNKNOWN_CLASS').rosterTitle, getClassRosterMeta('ASSASSIN').rosterTitle);
 });
+
+test('sanitizeUserState and mergeUserState preserve and bind hunterProfile class, player, and stats', () => {
+  const clean = sanitizeUserState({
+    filters: {
+      hunterProfile: {
+        hunterName: '  jinwoo  ',
+        nameLocked: true,
+        hunterClass: 'MAGE',
+        classLocked: true,
+        statAlloc: { STR: 3, AGI: 2, INT: 5, PER: -4, VIT: 1 },
+      },
+    },
+  });
+  assert.deepEqual(clean.filters.hunterProfile, {
+    hunterName: 'JINWOO',
+    nameLocked: true,
+    hunterGuild: '',
+    hunterClass: 'MAGE',
+    classLocked: true,
+    statAlloc: { STR: 3, AGI: 2, INT: 5, PER: 0, VIT: 1 },
+  });
+
+  // Fresh cloud inherits local guest profile & stats on sign-in
+  const freshMerged = mergeUserState(
+    { filters: { role: 'QA' } },
+    {
+      filters: {
+        hunterProfile: {
+          hunterName: 'SHADOWSCRIBE',
+          nameLocked: false,
+          hunterClass: 'SHADOW MONARCH',
+          classLocked: false,
+          statAlloc: { STR: 1, AGI: 0, INT: 4, PER: 0, VIT: 0 },
+        },
+      },
+    }
+  );
+  assert.equal(freshMerged.filters.hunterProfile.hunterClass, 'SHADOW MONARCH');
+  assert.equal(freshMerged.filters.hunterProfile.hunterName, 'SHADOWSCRIBE');
+  assert.equal(freshMerged.filters.hunterProfile.statAlloc.INT, 4);
+
+  // Account-bound cloud profile takes precedence over incoming local guest state
+  const boundMerged = mergeUserState(
+    {
+      filters: {
+        hunterProfile: {
+          hunterName: 'EDISON',
+          nameLocked: true,
+          hunterClass: 'TANK',
+          classLocked: true,
+          statAlloc: { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 7 },
+        },
+      },
+    },
+    {
+      filters: {
+        hunterProfile: {
+          hunterName: 'GUEST123',
+          nameLocked: false,
+          hunterClass: 'FIGHTER',
+          classLocked: false,
+          statAlloc: { STR: 9, AGI: 0, INT: 0, PER: 0, VIT: 0 },
+        },
+      },
+    }
+  );
+  assert.equal(boundMerged.filters.hunterProfile.hunterName, 'EDISON');
+  assert.equal(boundMerged.filters.hunterProfile.nameLocked, true);
+  assert.equal(boundMerged.filters.hunterProfile.hunterClass, 'TANK');
+  assert.equal(boundMerged.filters.hunterProfile.classLocked, true);
+  assert.equal(boundMerged.filters.hunterProfile.statAlloc.VIT, 7);
+});

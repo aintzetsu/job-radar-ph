@@ -3659,6 +3659,15 @@ body.sl-focus-mode .workbench {
   color: var(--ink);
 }
 
+.sl-class-warning.is-guest {
+  border-color: rgba(56, 189, 248, 0.48);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.sl-class-warning.is-guest strong {
+  color: #38bdf8;
+}
+
 .sl-class-foot {
   justify-content: flex-end;
   gap: 8px;

@@ -101,7 +101,7 @@ function downloadIcsReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onExtractShadow, onChooseClass, onStatChange }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onExtractShadow, onChooseClass, onStatChange, isSignedIn = () => false }) {
   let entries = [];
   let lastHunterLevel = null;
   let penaltyTimer = null;
@@ -216,24 +216,42 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
     return { name: active.toUpperCase(), unlocked: true, offers };
   };
+  const hasSignedAccount = () => Boolean(isSignedIn?.());
+  const isEffectiveNameLocked = () => hasSignedAccount() && nameLocked;
+  const isEffectiveClassLocked = () => hasSignedAccount() && classLocked;
+
   const promptLockCallsign = () => {
-    if (nameLocked) {
-      feedback.textContent = `Player Name "${hunterName}" is permanently registered and cannot be changed.`;
+    const signedIn = hasSignedAccount();
+    if (signedIn && nameLocked) {
+      feedback.textContent = `Player Name "${hunterName}" is permanently bound to your signed-in account.`;
       return;
     }
-    const next = window.prompt('Register your permanent Hunter Name (1-TIME ONLY · max 24 chars):', hunterName === 'HUNTER' ? '' : hunterName);
+    const promptMsg = signedIn
+      ? 'Register & bind your permanent Player Name to this account (max 24 chars):'
+      : 'Set Guest Player Name (change anytime while signed out · max 24 chars):';
+    const next = window.prompt(promptMsg, hunterName === 'HUNTER' ? '' : hunterName);
     if (next === null) return;
     const cleaned = next.trim().toUpperCase().slice(0, 24);
     if (!cleaned) return;
-    const ok = window.confirm(`[ ! ] PERMANENT REGISTRATION WARNING\n\nYour Hunter Name can only be set ONCE and CANNOT be changed later.\n\nLock in "${cleaned}" permanently?`);
-    if (!ok) return;
-    hunterName = cleaned;
-    nameLocked = true;
-    try {
-      localStorage.setItem('gatework-hunter-name', hunterName);
-      localStorage.setItem('gatework-name-locked', '1');
-    } catch {}
-    feedback.textContent = `Hunter Name permanently registered as ${hunterName}.`;
+    if (signedIn) {
+      const ok = window.confirm(`[ ! ] ACCOUNT BINDING WARNING\n\nOnce bound to your signed-in account, "${cleaned}" cannot be changed later.\n\nBind Player Name "${cleaned}" to your account?`);
+      if (!ok) return;
+      hunterName = cleaned;
+      nameLocked = true;
+      try {
+        localStorage.setItem('gatework-hunter-name', hunterName);
+        localStorage.setItem('gatework-name-locked', '1');
+      } catch {}
+      feedback.textContent = `Player Name "${hunterName}" permanently bound to your account.`;
+    } else {
+      hunterName = cleaned;
+      nameLocked = false;
+      try {
+        localStorage.setItem('gatework-hunter-name', hunterName);
+        localStorage.removeItem('gatework-name-locked');
+      } catch {}
+      feedback.textContent = `Guest Player Name updated to "${hunterName}" (change anytime; sign in to bind).`;
+    }
     renderRankAndGoal();
     onChange?.(snapshot());
   };
@@ -846,18 +864,38 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     rankBadgeEl.style.background = rankStats.rank.color;
     rankBadgeEl.style.color = '#030712';
 
+    const signedIn = hasSignedAccount();
+    const nameBound = isEffectiveNameLocked();
+    const classBound = isEffectiveClassLocked();
+
     const identityRow = element('div', 'sl-hunter-id-row');
-    const nameBtn = element('button', `sl-callsign-btn${nameLocked ? ' is-locked' : ''}`, nameLocked ? `PLAYER: ${hunterName} 🔒` : `PLAYER: ${hunterName} ✎`);
+    const nameBtn = element(
+      'button',
+      `sl-callsign-btn${nameBound ? ' is-locked' : ''}`,
+      nameBound ? `PLAYER: ${hunterName} 🔒` : signedIn ? `PLAYER: ${hunterName} (BIND ✎)` : `PLAYER: ${hunterName} ✎`
+    );
     nameBtn.type = 'button';
-    nameBtn.title = nameLocked ? 'Permanently registered Hunter Name (1-time lock)' : 'Register your permanent Hunter Name (1-time only)';
+    nameBtn.title = nameBound
+      ? 'Player Name bound to your signed-in account'
+      : signedIn
+        ? 'Register & bind your permanent Player Name to this account'
+        : 'Guest mode: change Player Name anytime (sign in to bind)';
     nameBtn.addEventListener('click', promptLockCallsign);
 
-    const classBtn = element('button', `sl-class-btn${classLocked ? ' is-locked' : ''}`, classLocked ? `${classProfile.crest} CLASS: ${hunterClass} 🔒` : `${classProfile.crest} CLASS: ${hunterClass} (1-TIME ✎)`);
+    const classBtn = element(
+      'button',
+      `sl-class-btn${classBound ? ' is-locked' : ''}`,
+      classBound ? `${classProfile.crest} CLASS: ${hunterClass} 🔒` : signedIn ? `${classProfile.crest} CLASS: ${hunterClass} (BIND ✎)` : `${classProfile.crest} CLASS: ${hunterClass} ✎`
+    );
     classBtn.type = 'button';
-    classBtn.title = classLocked ? `Permanently awakened as ${hunterClass}` : 'Choose your permanent Hunter Class (1-time change with warning)';
+    classBtn.title = classBound
+      ? `Hunter Class bound to your signed-in account as ${hunterClass}`
+      : signedIn
+        ? 'Choose & permanently bind your Hunter Class to this account'
+        : 'Guest mode: switch Hunter Class anytime (sign in to bind)';
     classBtn.addEventListener('click', () => {
-      if (classLocked) {
-        feedback.textContent = `Your Hunter Class (${hunterClass}) is permanently awakened and locked.`;
+      if (isEffectiveClassLocked()) {
+        feedback.textContent = `Your Hunter Class (${hunterClass}) is bound to your signed-in account.`;
         return;
       }
       onChooseClass?.(hunterClass);
@@ -946,8 +984,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
     const statMatrixWrap = element('div', 'sl-stat-matrix-wrap');
     const statPtsBar = element('div', 'sl-stat-pts-bar');
+    const ptsLeft = element('div', 'sl-stat-pts-left');
     const ptsLbl = element('span', `sl-stat-pts-lbl${availStatPts > 0 ? ' is-available' : ''}`, `ABILITY POINTS: ${availStatPts}`);
-    statPtsBar.append(ptsLbl);
+    const bindPill = element(
+      'span',
+      `sl-bind-pill${signedIn ? ' is-bound' : ''}`,
+      signedIn ? '☁ ACCOUNT BOUND' : 'GUEST · FREE SWITCH'
+    );
+    bindPill.title = signedIn
+      ? 'Class, Player, and Ability Stats are bound & synced to your signed-in account'
+      : 'Guest mode: switch Class & Player anytime; sign in to bind Class, Player & Stats to an account';
+    ptsLeft.append(ptsLbl, bindPill);
+    statPtsBar.append(ptsLeft);
     const ptsActions = element('div', 'sl-stat-pts-actions');
     if (availStatPts > 0) {
       const autoBtn = element('button', 'sl-stat-auto-btn', '⚡ Auto-Build');
@@ -2080,8 +2128,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         rank: classRanks[curIdx] || base.rank,
         nextRank: classRanks[curIdx + 1] || null,
         hunterClass,
-        classLocked,
-        nameLocked,
+        classLocked: isEffectiveClassLocked(),
+        nameLocked: isEffectiveNameLocked(),
         statAlloc: { ...statAlloc },
         ...goalStats,
       };
@@ -2108,6 +2156,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         try {
           localStorage.setItem('gatework-hunter-name', hunterName);
           if (nameLocked) localStorage.setItem('gatework-name-locked', '1');
+          else localStorage.removeItem('gatework-name-locked');
         } catch {}
       }
       if (typeof nextState.hunterGuild === 'string') {
@@ -2120,6 +2169,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         try {
           localStorage.setItem('gatework-hunter-class', hunterClass);
           if (classLocked) localStorage.setItem('gatework-class-locked', '1');
+          else localStorage.removeItem('gatework-class-locked');
         } catch {}
       }
       renderRankAndGoal();
@@ -2134,20 +2184,50 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       render();
     },
     editCallsign: promptLockCallsign,
-    lockClass(chosenClass) {
-      if (classLocked || !HUNTER_CLASSES.includes(chosenClass)) return false;
-      hunterClass = chosenClass;
-      classLocked = true;
+    refreshIdentity: () => renderRankAndGoal(),
+    resetGuestIdentity() {
+      hunterName = 'HUNTER';
+      nameLocked = false;
+      hunterGuild = '';
+      hunterClass = 'ASSASSIN';
+      classLocked = false;
+      statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
       try {
-        localStorage.setItem('gatework-hunter-class', hunterClass);
-        localStorage.setItem('gatework-class-locked', '1');
+        localStorage.removeItem('gatework-hunter-name');
+        localStorage.removeItem('gatework-name-locked');
+        localStorage.removeItem('gatework-hunter-guild');
+        localStorage.removeItem('gatework-hunter-class');
+        localStorage.removeItem('gatework-class-locked');
+        saveStatAlloc();
       } catch {}
-      feedback.textContent = `Job Change Complete! Permanently awakened as ${hunterClass}.`;
+      renderRankAndGoal();
+    },
+    lockClass(chosenClass) {
+      if (!HUNTER_CLASSES.includes(chosenClass)) return false;
+      const signedIn = hasSignedAccount();
+      if (signedIn && classLocked) return false;
+      hunterClass = chosenClass;
+      if (signedIn) {
+        classLocked = true;
+        try {
+          localStorage.setItem('gatework-hunter-class', hunterClass);
+          localStorage.setItem('gatework-class-locked', '1');
+        } catch {}
+        feedback.textContent = `Job Change Complete! Bound as ${hunterClass} to your signed-in account.`;
+      } else {
+        classLocked = false;
+        try {
+          localStorage.setItem('gatework-hunter-class', hunterClass);
+          localStorage.removeItem('gatework-class-locked');
+        } catch {}
+        feedback.textContent = `Class switched to ${hunterClass} (guest mode — change anytime; sign in to bind).`;
+      }
       renderRankAndGoal();
       onChange?.(snapshot());
-      return true;
+      return { ok: true, bound: signedIn, hunterClass };
     },
-    isClassLocked: () => classLocked,
+    isClassLocked: () => isEffectiveClassLocked(),
+    isNameLocked: () => isEffectiveNameLocked(),
     getHunterClass: () => hunterClass,
     getHunterProfile: buildHunterProfilePayload,
   };
