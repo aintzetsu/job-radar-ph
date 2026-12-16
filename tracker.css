@@ -2178,3 +2178,144 @@
 }
 
 [data-theme="light"] .sl-guild-btn.is-unlocked { color: #065f46; }
+
+/* ===== LIVE EVOLUTION PATH HUD (6 BASE CLASSES -> 18 BRANCHES) ===== */
+.sl-evo-card {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 36%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 10%, rgba(5, 11, 25, 0.6)), rgba(4, 9, 22, 0.72));
+}
+
+[data-theme="light"] .sl-evo-card {
+  background: color-mix(in srgb, var(--class-color, var(--mint, #2563eb)) 6%, #ffffff);
+}
+
+.sl-evo-card.is-ready {
+  border-color: color-mix(in srgb, var(--mint, #38bdf8) 72%, transparent);
+  box-shadow: 0 0 22px -8px color-mix(in srgb, var(--mint, #38bdf8) 65%, transparent);
+}
+
+.sl-evo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.sl-evo-title {
+  font-family: var(--font-display, sans-serif);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--class-color, var(--mint, #38bdf8));
+}
+
+.sl-evo-btn {
+  padding: 3px 10px;
+  min-height: 26px;
+  font-family: var(--font-display, sans-serif);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-color: color-mix(in srgb, var(--mint, #38bdf8) 55%, transparent);
+  color: var(--mint, #38bdf8);
+}
+
+.sl-evo-btn.is-pulse {
+  background: linear-gradient(135deg, var(--mint, #38bdf8), var(--mint-2, #818cf8));
+  color: #030712;
+  border-color: transparent;
+  box-shadow: 0 0 18px -3px color-mix(in srgb, var(--mint, #38bdf8) 85%, transparent);
+  animation: slEvoPulse 2s ease-in-out infinite;
+}
+
+@keyframes slEvoPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+.sl-evo-branches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .sl-evo-branches { grid-template-columns: 1fr; }
+}
+
+.sl-evo-branch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--evo-color, #38bdf8) 26%, rgba(148, 163, 184, 0.18));
+  background: rgba(4, 10, 24, 0.55);
+  color: var(--muted, #88a4c7);
+  font-size: 0.72rem;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
+}
+
+[data-theme="light"] .sl-evo-branch {
+  background: #ffffff;
+  color: #475569;
+}
+
+.sl-evo-branch:hover {
+  transform: translateY(-1px);
+  border-color: var(--evo-color, var(--mint));
+  color: var(--ink);
+}
+
+.sl-evo-branch.is-match,
+.sl-evo-branch.is-active {
+  border-color: var(--evo-color, var(--mint));
+  background: color-mix(in srgb, var(--evo-color, var(--mint)) 16%, rgba(5, 11, 25, 0.86));
+  color: var(--ink, #eef6ff);
+  box-shadow: 0 0 14px -5px var(--evo-color, var(--mint));
+}
+
+[data-theme="light"] .sl-evo-branch.is-match,
+[data-theme="light"] .sl-evo-branch.is-active {
+  background: color-mix(in srgb, var(--evo-color, var(--mint)) 12%, #ffffff);
+  color: #0b1324;
+}
+
+.sl-evo-stat {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #030712;
+  background: var(--evo-color, #38bdf8);
+}
+
+.sl-evo-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display, sans-serif);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.sl-evo-flag {
+  flex: none;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--evo-color, var(--muted));
+}

@@ -502,21 +502,40 @@
     <div class="sl-console-shell">
       <div class="sl-console-head">
         <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
-        <strong id="sl-class-title">JOB CHANGE QUEST · CHOOSE YOUR CLASS</strong>
-        <kbd id="sl-class-badge">GUEST · ANYTIME</kbd>
+        <strong id="sl-class-title">JOB CHANGE QUEST · CHOOSE YOUR BASE CLASS</strong>
+        <kbd id="sl-class-badge">6 MAIN CLASSES</kbd>
       </div>
       <div class="sl-class-body">
-        <p class="sl-class-intro">Each Hunter Class unlocks its own <strong>12-Tier Awakening Ladder</strong>, <strong>Active Roster</strong>, and <strong>7 Class Titles</strong>. Switch freely as a guest; sign in to bind your Class, Player & Stats to an account:</p>
+        <p class="sl-class-intro">Start with 1 of the <strong>6 Main Classes</strong>. At <strong>LV.3 (50 XP)</strong>, your dominant <strong>Stat Build</strong> unlocks 1 of its <strong>3 Evolution Branches</strong> (18 Ascensions total):</p>
         <div id="sl-class-grid" class="sl-class-grid"></div>
         <div id="sl-class-warning" class="sl-class-warning is-guest">
           <strong>[ ℹ ] GUEST MODE · SWITCH ANYTIME</strong>
-          <p id="sl-class-warn-text">Select a class above to preview and switch anytime while signed out. Your Class, Player & Stats bind to your account once you sign in.</p>
+          <p id="sl-class-warn-text">Select a base class above to see its 3 stat-driven evolution paths. Your Class, Player & Stats bind to your account once you sign in.</p>
         </div>
       </div>
       <div class="sl-console-foot sl-class-foot">
         <button type="button" id="sl-class-signin" class="sl-class-signin-btn">🔑 Sign in to Bind</button>
         <button type="button" id="sl-class-cancel">Cancel</button>
-        <button type="button" id="sl-class-confirm" class="primary" disabled>⚡ Apply Hunter Class</button>
+        <button type="button" id="sl-class-confirm" class="primary" disabled>⚡ Apply Base Class</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="sl-evolve-dialog" class="sl-console-dialog sl-evolve-dialog" aria-labelledby="sl-evolve-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
+        <strong id="sl-evolve-title">CLASS EVOLUTION CHAMBER</strong>
+        <kbd id="sl-evolve-badge">LV.3 · 50 XP</kbd>
+      </div>
+      <div class="sl-class-body">
+        <div id="sl-evolve-status" class="sl-evolve-status"></div>
+        <div id="sl-evolve-grid" class="sl-evolve-grid"></div>
+        <p id="sl-evolve-hint" class="sl-evolve-hint"></p>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <button type="button" id="sl-evolve-base-btn">⇄ Switch Base Class</button>
+        <button type="button" id="sl-evolve-close">Close</button>
+        <button type="button" id="sl-evolve-confirm" class="primary" disabled>⚡ Evolve Class</button>
       </div>
     </div>
   </dialog>

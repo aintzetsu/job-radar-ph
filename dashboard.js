@@ -4,7 +4,7 @@ import { initResumeImport } from './resume-import.js';
 import { initApplication } from './application.js';
 import { initAccount } from './account.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
-import { CLASS_PROFILES, getClassRosterMeta, HUNTER_CLASSES } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getClassRosterMeta, HUNTER_CLASSES } from './gamify.js';
 import {
   analyzeJobFit,
   analyzeJobFlags,
@@ -344,6 +344,7 @@ const tracker = initTracker({
   onOpenLicense: profileData => openHunterLicense(profileData),
   onOpenProgression: progData => openProgressionDialog(progData),
   onChooseClass: currentCls => openClassDialog(currentCls),
+  onOpenEvolve: payload => openEvolveDialog(payload),
   onRequestSignIn: () => byId('account-btn')?.click(),
   onExtractShadow: (job, status) => {
     const rm = getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
@@ -2534,26 +2535,30 @@ function openClassDialog(currentCls) {
     showToast(`Hunter Class (${tracker.getHunterClass?.()}) is bound to your signed-in account.`);
     return;
   }
-  pendingClassChoice = currentCls && HUNTER_CLASSES.includes(currentCls) ? currentCls : '';
+  pendingClassChoice = currentCls ? getBaseClass(currentCls) : '';
   const renderGrid = () => {
     const classSignInBtn = byId('sl-class-signin');
     if (classSignInBtn) classSignInBtn.hidden = signedIn;
-    if (classBadge) classBadge.textContent = signedIn ? 'ACCOUNT BIND' : 'GUEST · ANYTIME';
+    if (classBadge) classBadge.textContent = signedIn ? 'ACCOUNT BIND' : '6 MAIN CLASSES';
     if (classWarnBox) classWarnBox.classList.toggle('is-guest', !signedIn);
     classGrid.replaceChildren(
-      ...HUNTER_CLASSES.map(cls => {
+      ...BASE_CLASSES.map(cls => {
         const info = CLASS_PROFILES[cls];
+        const branches = CLASS_EVOLUTIONS[cls] || [];
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `sl-class-card${pendingClassChoice === cls ? ' is-picked' : ''}`;
         card.style.setProperty('--cls-color', info.color);
-        const topTier = info.tiers[info.tiers.length - 1]?.[0] || cls;
-        const sampleTitles = info.titles.slice(0, 3).map(t => t.name).join(' · ');
+        const branchChips = branches
+          .map(b => {
+            const bInfo = CLASS_PROFILES[b.target] || {};
+            return `<span class="sl-branch-mini"><b>${b.stat}</b> → ${bInfo.crest || ''} ${b.target}</span>`;
+          })
+          .join('');
         card.innerHTML = `
           <span class="sl-class-card-head"><span>${info.crest}</span><span>${cls}</span></span>
           <p>${info.tagline}</p>
-          <small>APEX: ${topTier}</small>
-          <small>TITLES: ${sampleTitles}…</small>
+          <div class="sl-branch-preview">${branchChips}</div>
         `;
         card.addEventListener('click', () => {
           pendingClassChoice = cls;
@@ -2564,23 +2569,23 @@ function openClassDialog(currentCls) {
       })
     );
     if (pendingClassChoice) {
-      const info = CLASS_PROFILES[pendingClassChoice];
-      const topTier = info.tiers[info.tiers.length - 1]?.[0] || pendingClassChoice;
+      const branches = CLASS_EVOLUTIONS[pendingClassChoice] || [];
+      const branchSummary = branches.map(b => `${b.stat} → ${b.target}`).join(' · ');
       if (classWarnTitle) {
         classWarnTitle.textContent = signedIn
-          ? '[ ! ] PERMANENT ACCOUNT BINDING'
+          ? '[ ! ] PERMANENT BASE CLASS BINDING'
           : '[ ℹ ] GUEST MODE · SWITCH ANYTIME';
       }
       if (classWarnText) {
         classWarnText.textContent = signedIn
-          ? `Signed in: binding ${pendingClassChoice} permanently locks your 12-Tier Ladder (ending in "${topTier}") and 7 Class Titles to your account.`
-          : `Switch anytime while signed out: ${pendingClassChoice} unlocks a 12-Tier Ladder (ending in "${topTier}") and custom Roster. Sign in anytime to bind your Class, Player & Stats to an account.`;
+          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. At LV.3 (50 XP), your top build stat evolves you into: ${branchSummary}.`
+          : `Evolves at LV.3 (50 XP) based on your dominant stat build: ${branchSummary}. Switch freely as a guest, or sign in to bind.`;
       }
       if (classConfirmBtn) {
         classConfirmBtn.disabled = false;
         classConfirmBtn.textContent = signedIn
           ? `⚡ Bind ${pendingClassChoice} to Account`
-          : `⚡ Switch to ${pendingClassChoice}`;
+          : `⚡ Choose ${pendingClassChoice}`;
       }
     } else if (classConfirmBtn) {
       classConfirmBtn.disabled = true;
@@ -2590,6 +2595,137 @@ function openClassDialog(currentCls) {
   playSystemChime('quest');
   classDialog.showModal();
 }
+
+// Class Evolution Chamber Modal (Strict Build-Driven, unlocks at LV.3 / 50 XP)
+const evolveDialog = byId('sl-evolve-dialog');
+const evolveGrid = byId('sl-evolve-grid');
+const evolveStatusEl = byId('sl-evolve-status');
+const evolveHintEl = byId('sl-evolve-hint');
+const evolveBadgeEl = byId('sl-evolve-badge');
+const evolveConfirmBtn = byId('sl-evolve-confirm');
+const evolveBaseBtn = byId('sl-evolve-base-btn');
+let pendingEvolutionTarget = '';
+
+function openEvolveDialog(payload) {
+  if (!evolveDialog || !evolveGrid) return;
+  const evo = payload || tracker.getEvolutionPayload?.();
+  if (!evo) return;
+  const baseInfo = CLASS_PROFILES[evo.baseClass] || CLASS_PROFILES.ASSASSIN;
+  pendingEvolutionTarget = evo.unlocked && !evo.isEvolved ? evo.recommendedBranch.target : '';
+
+  if (evolveBadgeEl) {
+    evolveBadgeEl.textContent = evo.isEvolved ? 'ASCENDED ✦' : evo.unlocked ? 'READY TO EVOLVE' : `${evo.xp}/${evo.minXp} XP`;
+  }
+  if (evolveBaseBtn) {
+    evolveBaseBtn.hidden = Boolean(tracker.isClassLocked?.());
+  }
+  if (evolveStatusEl) {
+    const pct = Math.min(100, Math.round((evo.xp / evo.minXp) * 100));
+    evolveStatusEl.innerHTML = evo.isEvolved
+      ? `<div class="sl-evo-banner is-done"><strong>${baseInfo.crest} ${evo.baseClass} ▸ ${CLASS_PROFILES[evo.currentClass]?.crest || ''} ${evo.currentClass}</strong><span>Ascension complete — your evolved ladder, roster, surge & titles are active.</span></div>`
+      : `<div class="sl-evo-banner"><strong>${baseInfo.crest} BASE CLASS: ${evo.baseClass}</strong><span>${evo.unlocked ? `LV.3 reached (${evo.xp} XP) — your dominant <b>${evo.recommendedBranch.stat}</b> build unlocks <b>${evo.recommendedBranch.target}</b>!` : `Reach LV.3 (${evo.minXp} XP) to awaken your evolution — ${evo.xpNeeded} XP remaining.`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
+  }
+
+  evolveGrid.replaceChildren(
+    ...evo.branches.map(br => {
+      const info = CLASS_PROFILES[br.target] || {};
+      const rm = getClassRosterMeta(br.target);
+      const topTier = info.tiers?.[info.tiers.length - 1]?.[0] || br.target;
+      const isCurrent = evo.currentClass === br.target;
+      const isReadyBranch = !evo.isEvolved && br.isMatch && evo.unlocked;
+      const isBuildMatch = !evo.isEvolved && br.isMatch;
+      const card = document.createElement('div');
+      card.className = `sl-evolve-card${isCurrent ? ' is-ascended' : isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
+      card.style.setProperty('--cls-color', info.color || '#38bdf8');
+      const stateLabel = isCurrent
+        ? '✦ ASCENDED'
+        : isReadyBranch
+          ? '★ BUILD MATCH · READY'
+          : isBuildMatch
+            ? `★ BUILD MATCH · +${evo.xpNeeded} XP`
+            : `🔒 RAISE ${br.stat} (+${br.neededPoints} PTS)`;
+      card.innerHTML = `
+        <div class="sl-evolve-card-top">
+          <span class="sl-evolve-stat-pill">${br.stat} BUILD</span>
+          <span class="sl-evolve-state">${stateLabel}</span>
+        </div>
+        <div class="sl-class-card-head"><span>${info.crest || ''}</span><span>${br.target}</span></div>
+        <p>${br.blurb}</p>
+        <div class="sl-evolve-meta">
+          <small>ROSTER: ${rm.rosterTitle}</small>
+          <small>SURGE: ${rm.surgeLabel}</small>
+          <small>APEX: ${topTier}</small>
+          <small>YOUR ${br.stat}: ${br.totalValue} (+${br.allocValue} allocated)</small>
+        </div>
+      `;
+      return card;
+    })
+  );
+
+  if (evolveHintEl) {
+    evolveHintEl.textContent = evo.isEvolved
+      ? evo.signedIn
+        ? 'Your Ascension is bound to your signed-in account.'
+        : 'Guest mode: click "Switch Base Class" if you want to try another class tree.'
+      : `Strict Build Evolution: invest your Ability Points (+ / ↺ Reset) in your Status Window to raise INT, VIT, AGI, STR, or PER and steer which branch unlocks.`;
+  }
+
+  if (evolveConfirmBtn) {
+    if (evo.isEvolved) {
+      evolveConfirmBtn.disabled = true;
+      evolveConfirmBtn.textContent = `✦ Ascended as ${evo.currentClass}`;
+    } else if (evo.unlocked) {
+      const recInfo = CLASS_PROFILES[evo.recommendedBranch.target] || {};
+      evolveConfirmBtn.disabled = false;
+      evolveConfirmBtn.textContent = `⚡ Evolve into ${recInfo.crest || ''} ${evo.recommendedBranch.target}`;
+    } else {
+      evolveConfirmBtn.disabled = true;
+      evolveConfirmBtn.textContent = `🔒 Unlocks at LV.3 (${evo.xp}/${evo.minXp} XP)`;
+    }
+  }
+
+  playSystemChime('quest');
+  evolveDialog.showModal();
+}
+
+byId('sl-evolve-close')?.addEventListener('click', () => evolveDialog?.close());
+byId('sl-evolve-base-btn')?.addEventListener('click', () => {
+  evolveDialog?.close();
+  openClassDialog(tracker.getHunterClass?.());
+});
+evolveDialog?.addEventListener('click', e => {
+  if (e.target === evolveDialog) evolveDialog.close();
+});
+evolveConfirmBtn?.addEventListener('click', () => {
+  if (!pendingEvolutionTarget) return;
+  const signedIn = Boolean(account?.isSignedIn?.());
+  if (signedIn) {
+    const ok = window.confirm(`[ ! ] PERMANENT CLASS EVOLUTION\n\nEvolve into "${pendingEvolutionTarget}"?\nThis Ascension is permanent on your signed-in account.`);
+    if (!ok) return;
+  }
+  const res = tracker.evolveClass?.(pendingEvolutionTarget);
+  if (res?.ok) {
+    evolveDialog?.close();
+    updatePipelineStats();
+    const info = CLASS_PROFILES[res.hunterClass] || {};
+    const rm = getClassRosterMeta(res.hunterClass);
+    applyAccent(rm.accent);
+    activeSurgeColor = info.color || rm.color || '#a855f7';
+    manaSurgeUntil = Date.now() + 3000;
+    triggerShockwave(activeSurgeColor);
+    setTimeout(() => triggerShockwave('#38bdf8'), 200);
+    triggerSystemAlert(
+      `EVOLVED: ${res.hunterClass}`,
+      `${res.baseClass} ▸ ${res.hunterClass} · NEW LADDER, ROSTER & SURGE UNLOCKED`,
+      'CLASS ASCENSION',
+      { arise: true }
+    );
+    playSystemChime('levelup');
+    spawnXpPopup(`⚡ ${res.hunterClass}`, { gold: true });
+  } else if (res?.reason) {
+    showToast(res.reason);
+  }
+});
 
 byId('sl-class-cancel')?.addEventListener('click', () => classDialog?.close());
 byId('sl-class-signin')?.addEventListener('click', () => {
@@ -3020,7 +3156,8 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '⊞ Toggle Compact / Cozy Gate Density', hint: 'View', run: () => byId('sl-density-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: '✦ Toggle System Visual FX (Max / Calm)', hint: 'FX', run: () => byId('sl-fx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
-    { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Hunter Class (Account)' : '⚔ Switch Hunter Class (Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
+    { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Base Class (6 Main)' : '⚔ Switch Base Class (6 Main · Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
+    { group: 'SYSTEM ACTIONS', label: '⚡ Open Class Evolution Chamber (3 Build Branches)', hint: 'Evolve', run: () => openEvolveDialog() },
     { group: 'SYSTEM ACTIONS', label: '⌨ Open Hunter Keybind Matrix', hint: '?', run: () => openKeybindDialog() },
     { group: 'SYSTEM ACTIONS', label: '👑 Filter S/A-Rank Elite Gates (60%+ Match)', hint: 'S/A-Rank', run: () => { setActivePage('jobs'); byId('gate-rank-pills')?.querySelector('[data-gate-rank="SA"]')?.click(); } },
     { group: 'SYSTEM ACTIONS', label: '💰 Sort Live Gates by Highest Pay', hint: 'Loot', run: () => { setActivePage('jobs'); const s = byId('sort-jobs'); if (s) { s.value = 'pay'; resetResults({ sync: true }); } } },

@@ -1,5 +1,5 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
-import { allocateClassBuild, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRanks, getClassRosterMeta, getClassTitles, HUNTER_CLASSES, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -103,7 +103,7 @@ function downloadIcsReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onStatChange, onRequestSignIn, isSignedIn = () => false }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onOpenEvolve, onStatChange, onRequestSignIn, isSignedIn = () => false }) {
   let entries = [];
   let lastHunterLevel = null;
   let penaltyTimer = null;
@@ -909,20 +909,27 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         : 'Guest mode: change Player Name anytime (sign in to bind)';
     nameBtn.addEventListener('click', promptLockCallsign);
 
+    const baseClass = getBaseClass(hunterClass);
+    const evolvedNow = isEvolvedClass(hunterClass);
+    const classDisplay = evolvedNow ? `${baseClass} ▸ ${hunterClass}` : hunterClass;
     const classBtn = element(
       'button',
-      `sl-class-btn${classBound ? ' is-locked' : ''}`,
-      classBound ? `${classProfile.crest} CLASS: ${hunterClass} 🔒` : signedIn ? `${classProfile.crest} CLASS: ${hunterClass} (BIND ✎)` : `${classProfile.crest} CLASS: ${hunterClass} ✎`
+      `sl-class-btn${classBound ? ' is-locked' : ''}${evolvedNow ? ' is-evolved' : ''}`,
+      classBound ? `${classProfile.crest} ${classDisplay} 🔒` : signedIn ? `${classProfile.crest} ${classDisplay} (BIND ✎)` : `${classProfile.crest} ${classDisplay} ✎`
     );
     classBtn.type = 'button';
     classBtn.title = classBound
-      ? `Hunter Class bound to your signed-in account as ${hunterClass}`
+      ? `Hunter Class bound to your signed-in account as ${classDisplay}`
       : signedIn
-        ? 'Choose & permanently bind your Hunter Class to this account'
-        : 'Guest mode: switch Hunter Class anytime (sign in to bind)';
+        ? 'Choose & permanently bind your Base Hunter Class to this account'
+        : 'Guest mode: switch Base Class anytime (sign in to bind)';
     classBtn.addEventListener('click', () => {
       if (isEffectiveClassLocked()) {
-        feedback.textContent = `Your Hunter Class (${hunterClass}) is bound to your signed-in account.`;
+        if (!isEvolvedClass(hunterClass)) {
+          onOpenEvolve?.(buildEvolutionPayload());
+          return;
+        }
+        feedback.textContent = `Your ascended Hunter Class (${classDisplay}) is bound to your signed-in account.`;
         return;
       }
       onChooseClass?.(hunterClass);
@@ -1348,6 +1355,55 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       })()
     );
 
+    // Live Build-Driven Evolution Path HUD
+    const statsMap = Object.fromEntries(statsList.map(([k, , val]) => [k, val]));
+    const evoStatus = getEvolutionStatus({ hunterClass, xp: rankStats.xp, statAlloc, statsMap });
+    const evoCard = element('div', `sl-evo-card${evoStatus.isEvolved ? ' is-ascended' : evoStatus.unlocked ? ' is-ready' : ''}`);
+    const evoHead = element('div', 'sl-evo-head');
+    if (evoStatus.isEvolved) {
+      evoHead.append(
+        element('span', 'sl-evo-title', `✦ ASCENDED PATH · ${evoStatus.baseClass} ▸ ${hunterClass}`),
+        (() => {
+          const b = element('button', 'tracker-button sl-evo-btn', 'View Tree');
+          b.type = 'button';
+          b.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
+          return b;
+        })()
+      );
+    } else {
+      const rec = evoStatus.recommendedBranch;
+      const recInfo = CLASS_PROFILES[rec.target] || {};
+      const statusPillText = evoStatus.unlocked
+        ? `⚡ EVOLVE → ${recInfo.crest || ''} ${rec.target}`
+        : `LV.3 (${evoStatus.minXp} XP) · +${evoStatus.xpNeeded} XP`;
+      const evoBtn = element('button', `tracker-button sl-evo-btn${evoStatus.unlocked ? ' is-pulse' : ''}`, statusPillText);
+      evoBtn.type = 'button';
+      evoBtn.title = evoStatus.unlocked
+        ? `Your dominant ${rec.stat} build unlocked ${rec.target}! Click to evolve.`
+        : `Reach ${evoStatus.minXp} XP (LV.3) to evolve. Click to preview all 3 ${evoStatus.baseClass} branches.`;
+      evoBtn.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
+      evoHead.append(
+        element('span', 'sl-evo-title', `⚡ EVOLUTION TREE · ${evoStatus.baseClass}`),
+        evoBtn
+      );
+    }
+    const evoBranches = element('div', 'sl-evo-branches');
+    for (const br of evoStatus.branches) {
+      const bInfo = CLASS_PROFILES[br.target] || {};
+      const isCurrentEvo = hunterClass === br.target;
+      const chip = element(
+        'button',
+        `sl-evo-branch${isCurrentEvo ? ' is-active' : br.isMatch && !evoStatus.isEvolved ? ' is-match' : ''}`
+      );
+      chip.type = 'button';
+      chip.style.setProperty('--evo-color', bInfo.color || '#38bdf8');
+      chip.title = `${br.label} — ${br.blurb}`;
+      chip.innerHTML = `<span class="sl-evo-stat">${br.stat}</span><span class="sl-evo-name">${bInfo.crest || ''} ${br.target}</span><span class="sl-evo-flag">${isCurrentEvo ? 'ACTIVE' : br.isMatch && !evoStatus.isEvolved ? '★ BUILD' : `+${br.neededPoints} ${br.stat}`}</span>`;
+      chip.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
+      evoBranches.append(chip);
+    }
+    evoCard.append(evoHead, evoBranches);
+
     rankInfo.append(
       identityRow,
       rankHead,
@@ -1355,6 +1411,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       rankBar,
       xpBreak,
       statVisualRow,
+      evoCard,
       bossMeter,
       titlesRow,
       armyWrap,
@@ -1455,6 +1512,28 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     right.append(goalRow);
 
     rankCard.replaceChildren(left, right);
+  }
+
+  function buildEvolutionPayload() {
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
+    const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
+    const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
+    const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
+    const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
+    const statsMap = {
+      STR: appliedCount * 5 + 10 + statAlloc.STR,
+      AGI: goalStats.streakDays * 10 + 10 + statAlloc.AGI,
+      INT: intStat + 10 + statAlloc.INT,
+      PER: outreach.length * 8 + 10 + statAlloc.PER,
+      VIT: entries.length * 4 + 10 + statAlloc.VIT,
+    };
+    return {
+      ...getEvolutionStatus({ hunterClass, xp: rankStats.xp, statAlloc, statsMap }),
+      xp: rankStats.xp,
+      statAlloc: { ...statAlloc },
+      statsMap,
+      signedIn: hasSignedAccount(),
+    };
   }
 
   function buildHunterProfilePayload() {
@@ -2324,6 +2403,24 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       onChange?.(snapshot());
       return { ok: true, bound: signedIn, hunterClass };
     },
+    evolveClass(targetClass) {
+      const evo = buildEvolutionPayload();
+      if (evo.isEvolved) return { ok: false, reason: 'Already evolved' };
+      if (!evo.unlocked) return { ok: false, reason: `Need ${evo.minXp} XP (LV.${evo.minLevel})` };
+      const match = evo.recommendedBranch;
+      if (!match || match.target !== targetClass) {
+        return { ok: false, reason: `Your build currently unlocks ${match?.target || 'another branch'}` };
+      }
+      hunterClass = targetClass;
+      try {
+        localStorage.setItem('gatework-hunter-class', hunterClass);
+      } catch {}
+      feedback.textContent = `CLASS EVOLVED! ${evo.baseClass} ascended into ${hunterClass}!`;
+      renderRankAndGoal();
+      onChange?.(snapshot());
+      return { ok: true, baseClass: evo.baseClass, hunterClass };
+    },
+    getEvolutionPayload: buildEvolutionPayload,
     isClassLocked: () => isEffectiveClassLocked(),
     isNameLocked: () => isEffectiveNameLocked(),
     getHunterClass: () => hunterClass,

@@ -26,7 +26,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { allocateClassBuild, buildOutreachTemplates, CLASS_PROFILES, CLASS_STAT_BUILDS, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRanks, getClassRosterMeta, HUNTER_CLASSES } from '../gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getEvolutionStatus, HUNTER_CLASSES, isEvolvedClass } from '../gamify.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -628,7 +628,8 @@ test('HTML bindings, expanded feeds, and RSS parser remain intact', async () => 
 });
 
 test('getClassRosterMeta returns unique class-specific rosters and isolates Shadow Army to Shadow Monarch', () => {
-  assert.equal(HUNTER_CLASSES.length, 18);
+  assert.equal(BASE_CLASSES.length, 6);
+  assert.equal(HUNTER_CLASSES.length, 24);
   const validAccents = new Set(['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar']);
   const titles = new Set();
   for (const cls of HUNTER_CLASSES) {
@@ -661,7 +662,40 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
   assert.equal(getClassRosterMeta('MAGE').rosterTitle, 'ARCANE GRIMOIRE');
   assert.equal(getClassRosterMeta('FROST MONARCH').rosterTitle, 'GLACIAL LEGION');
   assert.equal(getClassRosterMeta('ORACLE').rosterTitle, 'PROPHECY CODEX');
+  assert.equal(getClassRosterMeta('BEAST MONARCH').rosterTitle, 'ALPHA PACK');
   assert.equal(getClassRosterMeta('UNKNOWN_CLASS').rosterTitle, getClassRosterMeta('ASSASSIN').rosterTitle);
+});
+
+test('Class Evolution Tree maps 6 base classes to 18 unique stat-driven evolutions at LV.3 (50 XP)', () => {
+  const seenTargets = new Set();
+  for (const base of BASE_CLASSES) {
+    const branches = CLASS_EVOLUTIONS[base];
+    assert.equal(branches.length, 3, `${base} should define 3 evolution branches`);
+    const branchStats = new Set();
+    for (const b of branches) {
+      assert.ok(HUNTER_CLASSES.includes(b.target), `${b.target} missing from HUNTER_CLASSES`);
+      assert.ok(!seenTargets.has(b.target), `Duplicate evolution target ${b.target}`);
+      seenTargets.add(b.target);
+      assert.ok(!branchStats.has(b.stat), `${base} has duplicate branch stat ${b.stat}`);
+      branchStats.add(b.stat);
+      assert.equal(getBaseClass(b.target), base);
+      assert.equal(isEvolvedClass(b.target), true);
+    }
+    assert.equal(isEvolvedClass(base), false);
+  }
+  assert.equal(seenTargets.size, 18);
+
+  const locked = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 30, statAlloc: { INT: 3 } });
+  assert.equal(locked.unlocked, false);
+  assert.equal(locked.xpNeeded, EVOLUTION_MIN_XP - 30);
+  assert.equal(locked.recommendedBranch.target, 'SHADOW MONARCH');
+
+  const frost = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 50, statAlloc: { VIT: 5, INT: 2, AGI: 1 } });
+  assert.equal(frost.unlocked, true);
+  assert.equal(frost.recommendedBranch.target, 'FROST MONARCH');
+
+  const samurai = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 75, statAlloc: { AGI: 4, INT: 1, VIT: 1 } });
+  assert.equal(samurai.recommendedBranch.target, 'SAMURAI');
 });
 
 test('sanitizeUserState and mergeUserState preserve and bind hunterProfile class, player, and stats', () => {

@@ -1,3 +1,48 @@
+export const BASE_CLASSES = [
+  'ASSASSIN',
+  'MAGE',
+  'FIGHTER',
+  'TANK',
+  'HEALER',
+  'RANGER',
+];
+
+export const EVOLUTION_MIN_XP = 50;
+export const EVOLUTION_MIN_LEVEL = 3;
+
+export const CLASS_EVOLUTIONS = {
+  ASSASSIN: [
+    { target: 'SHADOW MONARCH', stat: 'INT', label: 'INT · Necromancer Path', blurb: 'High-INT mana mastery unlocks the Shadow Army & ARISE.' },
+    { target: 'FROST MONARCH', stat: 'VIT', label: 'VIT · Glacial Path', blurb: 'High-VIT cold composure unlocks the Glacial Legion.' },
+    { target: 'SAMURAI', stat: 'AGI', label: 'AGI · Single-Strike Path', blurb: 'High-AGI speed & streak discipline unlocks Blade Ledger.' },
+  ],
+  MAGE: [
+    { target: 'ARTIFICER', stat: 'INT', label: 'INT · Arcane Forge Path', blurb: 'High-INT engineering precision unlocks the Blueprint Vault.' },
+    { target: 'ORACLE', stat: 'PER', label: 'PER · Foresight Path', blurb: 'High-PER outreach & intel unlocks the Prophecy Codex.' },
+    { target: 'ALCHEMIST', stat: 'VIT', label: 'VIT · Transmutation Path', blurb: 'High-VIT refinement unlocks the Reagent Shelf.' },
+  ],
+  FIGHTER: [
+    { target: 'BERSERKER', stat: 'STR', label: 'STR · Fury Path', blurb: 'High-STR relentless application output unlocks Warpath Bounties.' },
+    { target: 'DRAGOON', stat: 'AGI', label: 'AGI · Skyfall Path', blurb: 'High-AGI aerial momentum unlocks Skyward Lances.' },
+    { target: 'MONK', stat: 'VIT', label: 'VIT · Stillness Path', blurb: 'High-VIT rejection immunity unlocks Temple Scrolls.' },
+  ],
+  TANK: [
+    { target: 'PALADIN', stat: 'PER', label: 'PER · Sacred Oath Path', blurb: 'High-PER honor & network mastery unlocks Crusade Oaths.' },
+    { target: 'JUGGERNAUT', stat: 'STR', label: 'STR · Siege Path', blurb: 'High-STR unstoppable frontline volume unlocks Siege Ledger.' },
+    { target: 'IRON MONARCH', stat: 'VIT', label: 'VIT · Iron Body Path', blurb: 'High-VIT immortal defense unlocks Citadel Garrison.' },
+  ],
+  HEALER: [
+    { target: 'BARD', stat: 'PER', label: 'PER · Charisma Path', blurb: 'High-PER magnetic storytelling unlocks the Ballad Book.' },
+    { target: 'SUMMONER', stat: 'INT', label: 'INT · Pact Path', blurb: 'High-INT multi-pipeline synergy unlocks Familiar Pact.' },
+    { target: 'SERAPH', stat: 'VIT', label: 'VIT · Radiant Path', blurb: 'High-VIT restorative grace unlocks Halo Sanctum.' },
+  ],
+  RANGER: [
+    { target: 'DEADEYE', stat: 'AGI', label: 'AGI · Marksman Path', blurb: 'High-AGI surgical sniper precision unlocks Killshot Dossier.' },
+    { target: 'BEAST MONARCH', stat: 'STR', label: 'STR · Alpha Pack Path', blurb: 'High-STR primal hunt velocity unlocks the Alpha Pack.' },
+    { target: 'TEMPEST ARCHER', stat: 'INT', label: 'INT · Storm Volley Path', blurb: 'High-INT tactical barrage unlocks Storm Quiver.' },
+  ],
+};
+
 export const HUNTER_CLASSES = [
   'ASSASSIN',
   'MAGE',
@@ -15,9 +60,72 @@ export const HUNTER_CLASSES = [
   'DRAGOON',
   'ALCHEMIST',
   'ORACLE',
+  'JUGGERNAUT',
+  'IRON MONARCH',
+  'SERAPH',
+  'DEADEYE',
+  'BEAST MONARCH',
+  'TEMPEST ARCHER',
   'FROST MONARCH',
   'SHADOW MONARCH',
 ];
+
+export function getBaseClass(hunterClass = 'ASSASSIN') {
+  if (BASE_CLASSES.includes(hunterClass)) return hunterClass;
+  for (const [base, branches] of Object.entries(CLASS_EVOLUTIONS)) {
+    if (branches.some(b => b.target === hunterClass)) return base;
+  }
+  return 'ASSASSIN';
+}
+
+export function isEvolvedClass(hunterClass = 'ASSASSIN') {
+  return !BASE_CLASSES.includes(hunterClass) && HUNTER_CLASSES.includes(hunterClass);
+}
+
+export function getEvolutionStatus({ hunterClass = 'ASSASSIN', xp = 0, statAlloc = {}, statsMap = null } = {}) {
+  const baseClass = getBaseClass(hunterClass);
+  const evolved = isEvolvedClass(hunterClass);
+  const alloc = normalizeStatAlloc(statAlloc);
+  const rawBranches = CLASS_EVOLUTIONS[baseClass] || CLASS_EVOLUTIONS.ASSASSIN;
+  const enriched = rawBranches.map(b => {
+    const allocValue = alloc[b.stat] || 0;
+    const totalValue = statsMap && typeof statsMap[b.stat] === 'number' ? statsMap[b.stat] : allocValue;
+    return { ...b, allocValue, totalValue };
+  });
+  const hasBuildInvested = enriched.some(b => b.allocValue > 0);
+  // Strict build winner: highest allocated branch stat (tie-broken by total stat, then order)
+  let winnerIdx = 0;
+  for (let i = 1; i < enriched.length; i++) {
+    const cur = enriched[i];
+    const best = enriched[winnerIdx];
+    if (hasBuildInvested) {
+      if (cur.allocValue > best.allocValue || (cur.allocValue === best.allocValue && cur.totalValue > best.totalValue)) {
+        winnerIdx = i;
+      }
+    } else if (cur.totalValue > best.totalValue) {
+      winnerIdx = i;
+    }
+  }
+  const bestAlloc = enriched[winnerIdx].allocValue;
+  const branches = enriched.map((b, idx) => ({
+    ...b,
+    isMatch: idx === winnerIdx,
+    neededPoints: idx === winnerIdx ? 0 : Math.max(1, bestAlloc - b.allocValue + 1),
+  }));
+  const xpNeeded = Math.max(0, EVOLUTION_MIN_XP - Math.max(0, Number(xp) || 0));
+  return {
+    baseClass,
+    currentClass: hunterClass,
+    isEvolved: evolved,
+    minXp: EVOLUTION_MIN_XP,
+    minLevel: EVOLUTION_MIN_LEVEL,
+    xpNeeded,
+    unlocked: xpNeeded === 0,
+    hasBuildInvested,
+    branches,
+    recommendedBranch: branches[winnerIdx],
+  };
+}
 
 export const CLASS_PROFILES = {
   ASSASSIN: {
@@ -524,6 +632,174 @@ export const CLASS_PROFILES = {
       { id: 't7', name: 'Fate Sovereign', icon: '❖' },
     ],
   },
+  JUGGERNAUT: {
+    tagline: 'Unstoppable siege engine — crushing bottlenecks with sheer armored momentum.',
+    crest: '🏰',
+    color: '#ea580c',
+    tiers: [
+      ['Weakest Hunter', 'Stepping up to the fortress ramparts'],
+      ['Ram Recruit', 'Charging straight into live gates'],
+      ['Iron Charger', 'Breaking silence with high-volume discipline'],
+      ['Gate Breacher', 'Forcing open stubborn employer pipelines'],
+      ['Steel Battering', 'Relentless momentum no rejection slows'],
+      ['Siege Captain', 'Dominating application streaks with power'],
+      ['Fortress Breaker', 'Smashing through tough screening stages'],
+      ['Red Gate Titan', 'Towering presence in boss-round interviews'],
+      ['War Engine', 'Commanding multiple active offer sieges'],
+      ['S-Rank Juggernaut', 'Indomitable S-Rank armored powerhouse'],
+      ['National Titan', 'Nation-level colossus of closing force'],
+      ['Sovereign of Siege', 'Unstoppable Sovereign of Armored Might'],
+    ],
+    titles: [
+      { id: 't1', name: 'Siege Awakened', icon: '🏰' },
+      { id: 't2', name: 'First Breach', icon: '💥' },
+      { id: 't3', name: 'Gate Crusher', icon: '◈' },
+      { id: 't4', name: 'Colossus Slayer', icon: '⚡' },
+      { id: 't5', name: 'Bastion Crown', icon: '👑' },
+      { id: 't6', name: 'Iron Momentum', icon: '🔥' },
+      { id: 't7', name: 'Siege Sovereign', icon: '❖' },
+    ],
+  },
+  'IRON MONARCH': {
+    tagline: 'Monarch of Iron Body — zero fatigue, impenetrable defense, and unshakable composure.',
+    crest: '💎',
+    color: '#64748b',
+    tiers: [
+      ['Weakest Hunter', 'Forging your first layer of iron resolve'],
+      ['Steel Disciple', 'Standing firm through early rejections'],
+      ['Alloy Warden', 'Zero-miss follow-up shield established'],
+      ['Diamond Guard', 'Unflappable calm under tight deadlines'],
+      ['Bastion Knight', 'Steadfast weekly streak with zero cracks'],
+      ['Titanium Lord', 'Hardened portfolio & ironclad metrics'],
+      ['Adamant Vessel', 'Impervious to interview pressure'],
+      ['Red Gate Fortress', 'Holding the line through final panels'],
+      ['Citadel Sovereign', 'Ruling an unbreakable career stronghold'],
+      ['S-Rank Iron Body', 'Peak S-Rank indestructibility'],
+      ['National Aegis', 'Nation-level pillar of absolute resilience'],
+      ['Monarch of Iron Body', 'Immortal Monarch of the Unbreakable Body'],
+    ],
+    titles: [
+      { id: 't1', name: 'Iron Body', icon: '💎' },
+      { id: 't2', name: 'First Bulwark', icon: '🛡️' },
+      { id: 't3', name: 'Citadel Keeper', icon: '◈' },
+      { id: 't4', name: 'Anvil Breaker', icon: '⚡' },
+      { id: 't5', name: 'Adamant Crown', icon: '👑' },
+      { id: 't6', name: 'Zero Fatigue', icon: '🔥' },
+      { id: 't7', name: 'Iron Sovereign', icon: '❖' },
+    ],
+  },
+  SERAPH: {
+    tagline: 'Ascended radiance — turning every interview and network connection into loyal allies.',
+    crest: '👼',
+    color: '#fde047',
+    tiers: [
+      ['Weakest Hunter', 'First golden feather of grace awakened'],
+      ['Dawn Acolyte', 'Bringing clarity to your job search'],
+      ['Radiant Cleric', 'Uplifting outreach that earns replies'],
+      ['Winged Envoy', 'Effortless warmth in recruiter conversations'],
+      ['Halo Keeper', 'Steady restorative rhythm without burnout'],
+      ['Archangel Adept', 'Inspiring confidence across hiring panels'],
+      ['Sanctum Light', 'Guiding stalled applications back to life'],
+      ['Red Gate Seraph', 'Shining composure in high-stakes interviews'],
+      ['Celestial Choir', 'Multiple teams competing for your presence'],
+      ['S-Rank Seraph', 'Rare S-Rank radiance admired by every guild'],
+      ['National Archangel', 'Nation-level beacon of leadership'],
+      ['Ruler of Brilliant Light', 'Ascendant Sovereign of Eternal Radiance'],
+    ],
+    titles: [
+      { id: 't1', name: 'Wings Awakened', icon: '👼' },
+      { id: 't2', name: 'First Grace', icon: '✨' },
+      { id: 't3', name: 'Dawn Walker', icon: '◈' },
+      { id: 't4', name: 'Shadow Purifier', icon: '⚡' },
+      { id: 't5', name: 'Halo Crown', icon: '👑' },
+      { id: 't6', name: 'Radiant Will', icon: '🔥' },
+      { id: 't7', name: 'Seraph Sovereign', icon: '❖' },
+    ],
+  },
+  DEADEYE: {
+    tagline: 'One bullet, one offer — ultra-selective AGI sniper precision on S-Rank openings.',
+    crest: '🎯',
+    color: '#06b6d4',
+    tiers: [
+      ['Weakest Hunter', 'Zeroing your scope on the first live gate'],
+      ['Range Spotter', 'Filtering out noise with cold precision'],
+      ['Crosshair Adept', 'Locking onto high-fit remote roles'],
+      ['Longshot Scout', 'Landing callbacks from selective boards'],
+      ['Marksman Prime', 'Every tailored application hits bullseye'],
+      ['Phantom Sniper', 'Surgical accuracy with zero wasted clicks'],
+      ['Hawk Sovereign', 'Spotting fresh S-Rank openings minutes in'],
+      ['Red Gate Marksman', 'Pinpoint answers under boss-round pressure'],
+      ['Ace Sharpshooter', 'Elite interview-to-offer conversion rate'],
+      ['S-Rank Deadeye', 'S-Rank marksman who never misses a target'],
+      ['National Sniper', 'Nation-level precision across global boards'],
+      ['Sovereign of Precision', 'Peerless Sovereign of the Perfect Shot'],
+    ],
+    titles: [
+      { id: 't1', name: 'Scope Awakened', icon: '🎯' },
+      { id: 't2', name: 'First Bullseye', icon: '🏹' },
+      { id: 't3', name: 'Range Hunter', icon: '◈' },
+      { id: 't4', name: 'Headshot Ace', icon: '⚡' },
+      { id: 't5', name: 'Eagle Crown', icon: '👑' },
+      { id: 't6', name: 'Steady Hand', icon: '🔥' },
+      { id: 't7', name: 'Deadeye Sovereign', icon: '❖' },
+    ],
+  },
+  'BEAST MONARCH': {
+    tagline: 'Monarch of Fangs — primal STR hunting instincts that overwhelm every competition.',
+    crest: '🐺',
+    color: '#ef4444',
+    tiers: [
+      ['Weakest Hunter', 'Catching the scent of your first live gate'],
+      ['Pack Tracker', 'Stalking fresh employer feeds relentlessly'],
+      ['Dire Hunter', 'Swift, aggressive daily quest bursts'],
+      ['Fang Raider', 'Tearing through early application queues'],
+      ['Alpha Prowler', 'Unstoppable predatory search velocity'],
+      ['Apex Predator', 'Commanding presence across every role'],
+      ['Bloodmoon Alpha', 'Dominating competitive interview gauntlets'],
+      ['Red Gate Beast', 'Fearless dominance in tough boss rounds'],
+      ['Pack Sovereign', 'Leading an unstoppable hunting rhythm'],
+      ['S-Rank Alpha', 'Top-of-the-food-chain S-Rank predator'],
+      ['National Apex', 'Nation-level primal force of nature'],
+      ['Monarch of Fangs', 'Supreme Beast Monarch of the Hunt'],
+    ],
+    titles: [
+      { id: 't1', name: 'Fangs Awakened', icon: '🐺' },
+      { id: 't2', name: 'First Hunt', icon: '🐾' },
+      { id: 't3', name: 'Alpha Stalker', icon: '◈' },
+      { id: 't4', name: 'Apex Slayer', icon: '⚡' },
+      { id: 't5', name: 'Fang Crown', icon: '👑' },
+      { id: 't6', name: 'Primal Streak', icon: '🔥' },
+      { id: 't7', name: 'Beast Sovereign', icon: '❖' },
+    ],
+  },
+  'TEMPEST ARCHER': {
+    tagline: 'Storm-charged tactical archery — intelligent multi-vector volleys across tech & AI gates.',
+    crest: '⚡',
+    color: '#38bdf8',
+    tiers: [
+      ['Weakest Hunter', 'Drawing your first spark-charged bowstring'],
+      ['Gale Scout', 'Reading wind shifts across hiring markets'],
+      ['Spark Fletcher', 'Crafting lightning-fast tailored drafts'],
+      ['Storm Archer', 'Covering wide ATS boards with accuracy'],
+      ['Thunder Volley', 'High-INT multi-role synergy unlocked'],
+      ['Cyclone Ranger', 'Rapid follow-up volleys that spark replies'],
+      ['Lightning Striker', 'Electrifying technical interview answers'],
+      ['Red Gate Tempest', 'Calm eye of the storm in final panels'],
+      ['Skyward Marshal', 'Commanding high-velocity global loops'],
+      ['S-Rank Tempest', 'S-Rank stormcaller across remote markets'],
+      ['National Thunderbolt', 'Nation-level speed & tactical mastery'],
+      ['Sovereign of Storms', 'Unmatched Sovereign of the Tempest'],
+    ],
+    titles: [
+      { id: 't1', name: 'Storm Awakened', icon: '⚡' },
+      { id: 't2', name: 'First Volley', icon: '🌩️' },
+      { id: 't3', name: 'Gale Raider', icon: '◈' },
+      { id: 't4', name: 'Thunder Slayer', icon: '💥' },
+      { id: 't5', name: 'Tempest Crown', icon: '👑' },
+      { id: 't6', name: 'Static Focus', icon: '🔥' },
+      { id: 't7', name: 'Storm Sovereign', icon: '❖' },
+    ],
+  },
 };
 
 export function getClassRanks(hunterClass = 'SHADOW MONARCH') {
@@ -842,6 +1118,108 @@ export const CLASS_ROSTER_PROFILES = {
     accent: 'violet',
     color: '#e879f9',
   },
+  JUGGERNAUT: {
+    rosterTitle: 'SIEGE LEDGER',
+    unitPlural: 'ACTIVE SIEGES',
+    emptyText: 'No sieges underway yet — mark a quest Applied or Interviewing to breach the gate.',
+    offerTiers: ['CITADEL CLAIMED', 'BREACH'],
+    interviewTiers: ['GATE ASSAULT', 'RAM'],
+    appliedTier: 'SIEGE',
+    actionLabel: '🏰 BREACH',
+    actionTitle: 'Flag a priority siege target in your Siege Ledger',
+    actionLog: 'Gate Breached',
+    alertTag: 'UNSTOPPABLE',
+    surgeLabel: '🏰 UNSTOPPABLE',
+    surgeTitle: 'UNSTOPPABLE',
+    surgeSub: 'JUGGERNAUT CHARGE ACTIVATED · SIEGE GATES ONLINE',
+    accent: 'solar',
+    color: '#ea580c',
+  },
+  'IRON MONARCH': {
+    rosterTitle: 'ADAMANT CITADEL',
+    unitPlural: 'FORTIFIED POSTS',
+    emptyText: 'No posts fortified yet — mark a quest Applied or Interviewing to reinforce your Adamant Citadel.',
+    offerTiers: ['ADAMANT SEAL', 'BASTION'],
+    interviewTiers: ['IRON TRIAL', 'BULWARK'],
+    appliedTier: 'GARRISON',
+    actionLabel: '💎 FORTIFY',
+    actionTitle: 'Fortify a top role inside your Citadel Garrison',
+    actionLog: 'Post Fortified',
+    alertTag: 'IRON BODY',
+    surgeLabel: '💎 IRON BODY',
+    surgeTitle: 'IRON BODY',
+    surgeSub: 'IRON MONARCH DEFENSE ACTIVATED · IMPENETRABLE GATES ONLINE',
+    accent: 'ice',
+    color: '#64748b',
+  },
+  SERAPH: {
+    rosterTitle: 'HALO SANCTUM',
+    unitPlural: 'BLESSED QUESTS',
+    emptyText: 'No quests blessed yet — mark a quest Applied or Interviewing to light the Sanctum.',
+    offerTiers: ['SERAPHIC GRACE', 'HALO'],
+    interviewTiers: ['RADIANT CALL', 'BLESSING'],
+    appliedTier: 'BEACON',
+    actionLabel: '👼 BLESS',
+    actionTitle: 'Bless a key opportunity inside your Halo Sanctum',
+    actionLog: 'Quest Blessed',
+    alertTag: 'DIVINE LIGHT',
+    surgeLabel: '👼 DIVINE LIGHT',
+    surgeTitle: 'DIVINE LIGHT',
+    surgeSub: 'SERAPH RADIANCE ACTIVATED · GOLDEN GATES ONLINE',
+    accent: 'amber',
+    color: '#fde047',
+  },
+  DEADEYE: {
+    rosterTitle: 'KILLSHOT DOSSIER',
+    unitPlural: 'LOCKED TARGETS',
+    emptyText: 'No targets zeroed yet — mark a quest Applied or Interviewing to lock crosshairs.',
+    offerTiers: ['BULLSEYE', 'KILLSHOT'],
+    interviewTiers: ['CROSSHAIR', 'SIGHTLINE'],
+    appliedTier: 'ZEROED',
+    actionLabel: '🎯 LOCK ON',
+    actionTitle: 'Lock crosshairs on a priority target in your Killshot Dossier',
+    actionLog: 'Target Zeroed',
+    alertTag: 'BULLSEYE',
+    surgeLabel: '🎯 BULLSEYE',
+    surgeTitle: 'BULLSEYE',
+    surgeSub: 'DEADEYE PRECISION ACTIVATED · SNIPER GATES ONLINE',
+    accent: 'cyan',
+    color: '#06b6d4',
+  },
+  'BEAST MONARCH': {
+    rosterTitle: 'ALPHA PACK',
+    unitPlural: 'ACTIVE HUNTS',
+    emptyText: 'No hunts claimed yet — mark a quest Applied or Interviewing to expand the Pack.',
+    offerTiers: ['APEX CLAIM', 'ALPHA'],
+    interviewTiers: ['BLOODMOON', 'PROWL'],
+    appliedTier: 'SCENT',
+    actionLabel: '🐺 HUNT',
+    actionTitle: 'Claim a high-priority quarry for your Alpha Pack',
+    actionLog: 'Quarry Claimed',
+    alertTag: 'FANG OVERDRIVE',
+    surgeLabel: '🐺 FANG OVERDRIVE',
+    surgeTitle: 'FANG OVERDRIVE',
+    surgeSub: 'BEAST MONARCH INSTINCT ACTIVATED · APEX GATES ONLINE',
+    accent: 'crimson',
+    color: '#ef4444',
+  },
+  'TEMPEST ARCHER': {
+    rosterTitle: 'STORM QUIVER',
+    unitPlural: 'CHARGED VOLLEYS',
+    emptyText: 'No volleys charged yet — mark a quest Applied or Interviewing to load your Quiver.',
+    offerTiers: ['LIGHTNING STRIKE', 'THUNDERBOLT'],
+    interviewTiers: ['GALE SHOT', 'SPARK'],
+    appliedTier: 'ARROW',
+    actionLabel: '⚡ CHARGE',
+    actionTitle: 'Charge a priority shot inside your Storm Quiver',
+    actionLog: 'Volley Charged',
+    alertTag: 'THUNDER VOLLEY',
+    surgeLabel: '⚡ THUNDER VOLLEY',
+    surgeTitle: 'THUNDER VOLLEY',
+    surgeSub: 'TEMPEST ARCHER VOLLEY ACTIVATED · STORM GATES ONLINE',
+    accent: 'emerald',
+    color: '#38bdf8',
+  },
 };
 
 export function getClassRosterMeta(hunterClass = 'ASSASSIN') {
@@ -975,6 +1353,12 @@ export const CLASS_STAT_BUILDS = {
   DRAGOON: ['AGI', 'STR', 'VIT', 'PER', 'INT'],
   ALCHEMIST: ['INT', 'VIT', 'PER', 'AGI', 'STR'],
   ORACLE: ['INT', 'PER', 'AGI', 'VIT', 'STR'],
+  JUGGERNAUT: ['STR', 'VIT', 'PER', 'AGI', 'INT'],
+  'IRON MONARCH': ['VIT', 'STR', 'PER', 'INT', 'AGI'],
+  SERAPH: ['VIT', 'PER', 'INT', 'AGI', 'STR'],
+  DEADEYE: ['AGI', 'PER', 'INT', 'STR', 'VIT'],
+  'BEAST MONARCH': ['STR', 'AGI', 'VIT', 'PER', 'INT'],
+  'TEMPEST ARCHER': ['INT', 'AGI', 'PER', 'STR', 'VIT'],
   'FROST MONARCH': ['INT', 'VIT', 'PER', 'STR', 'AGI'],
   'SHADOW MONARCH': ['INT', 'STR', 'AGI', 'PER', 'VIT'],
 };
