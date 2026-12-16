@@ -1,5 +1,5 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -107,6 +107,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   let entries = [];
   let lastHunterLevel = null;
   let lastEvoUnlocked = null;
+  let lastMythicUnlocked = null;
   let justEvolvedOpenLadder = false;
   let penaltyTimer = null;
   let outreach = [];
@@ -189,6 +190,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   let hunterGuild = '';
   let hunterClass = 'ASSASSIN';
   let classLocked = false;
+  let mythicAscended = false;
   let statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
   try {
     hunterName = (localStorage.getItem('gatework-hunter-name') || 'HUNTER').slice(0, 24);
@@ -197,6 +199,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const savedCls = localStorage.getItem('gatework-hunter-class');
     if (savedCls && HUNTER_CLASSES.includes(savedCls)) hunterClass = savedCls;
     classLocked = localStorage.getItem('gatework-class-locked') === '1';
+    mythicAscended = localStorage.getItem('gatework-mythic-ascended') === '1' && isEvolvedClass(hunterClass);
     const rawAlloc = JSON.parse(localStorage.getItem('gatework-stat-alloc') || '{}');
     if (rawAlloc && typeof rawAlloc === 'object') {
       for (const k of ['STR', 'AGI', 'INT', 'PER', 'VIT']) {
@@ -913,11 +916,15 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
     const baseClass = getBaseClass(hunterClass);
     const evolvedNow = isEvolvedClass(hunterClass);
-    const classDisplay = evolvedNow ? `${baseClass} ▸ ${hunterClass}` : hunterClass;
+    const mythicForm = evolvedNow && mythicAscended ? getMythicEvolution(hunterClass) : null;
+    rankCard.classList.toggle('is-mythic-card', Boolean(mythicForm));
+    if (mythicForm?.color) rankCard.style.setProperty('--class-color', mythicForm.color);
+    const activeCrest = mythicForm?.crest || classProfile.crest;
+    const classDisplay = mythicForm ? `${mythicForm.name} [MYTHIC]` : evolvedNow ? `${baseClass} ▸ ${hunterClass}` : hunterClass;
     const classBtn = element(
       'button',
-      `sl-class-btn${classBound ? ' is-locked' : ''}${evolvedNow ? ' is-evolved' : ''}`,
-      classBound ? `${classProfile.crest} ${classDisplay} 🔒` : signedIn ? `${classProfile.crest} ${classDisplay} (BIND ✎)` : `${classProfile.crest} ${classDisplay} ✎`
+      `sl-class-btn${classBound ? ' is-locked' : ''}${evolvedNow ? ' is-evolved' : ''}${mythicForm ? ' is-mythic' : ''}`,
+      classBound ? `${activeCrest} ${classDisplay} 🔒` : signedIn ? `${activeCrest} ${classDisplay} (BIND ✎)` : `${activeCrest} ${classDisplay} ✎`
     );
     classBtn.type = 'button';
     classBtn.title = classBound
@@ -927,11 +934,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         : 'Guest mode: switch Base Class anytime (sign in to bind)';
     classBtn.addEventListener('click', () => {
       if (isEffectiveClassLocked()) {
-        if (!isEvolvedClass(hunterClass)) {
+        if (!mythicForm) {
           onOpenEvolve?.(buildEvolutionPayload());
           return;
         }
-        feedback.textContent = `Your ascended Hunter Class (${classDisplay}) is bound to your signed-in account.`;
+        feedback.textContent = `Your Mythic Hunter Class (${classDisplay}) is bound to your signed-in account.`;
         return;
       }
       onChooseClass?.(hunterClass);
@@ -1264,16 +1271,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
 
     const ladderWrap = document.createElement('details');
-    ladderWrap.className = `tracker-ladder-toggle${evolvedNow ? ' is-evolved-ladder' : ''}`;
+    ladderWrap.className = `tracker-ladder-toggle${evolvedNow ? ' is-evolved-ladder' : ''}${mythicForm ? ' is-mythic-ladder' : ''}`;
     if (justEvolvedOpenLadder) {
       ladderWrap.open = true;
       justEvolvedOpenLadder = false;
     }
     const unlockedRankCount = classRanks.filter(r => rankStats.xp >= r.minXp).length;
     const ladderSummary = document.createElement('summary');
-    ladderSummary.textContent = evolvedNow
-      ? `${classProfile.crest} ${hunterClass} ASCENDED LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
-      : `${classProfile.crest} ${hunterClass} Awakening Ladder (${unlockedRankCount}/${classRanks.length} Tiers)`;
+    ladderSummary.textContent = mythicForm
+      ? `${mythicForm.crest} ${mythicForm.name} MYTHIC LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
+      : evolvedNow
+        ? `${classProfile.crest} ${hunterClass} ASCENDED LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
+        : `${classProfile.crest} ${hunterClass} Awakening Ladder (${unlockedRankCount}/${classRanks.length} Tiers)`;
 
     const ladderProg = element('div', 'sl-ladder-prog');
     const ladderProgFill = element('div', 'sl-ladder-prog-fill');
@@ -1363,34 +1372,48 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       })()
     );
 
-    // Live Build-Driven Evolution Path HUD (Mystery/Surprise until evolved!)
+    // Live 3-Stage Build-Driven Evolution HUD (LV.1 Base -> LV.20 Hidden Evolution -> LV.50 Strongest Mythic Form)
     const statsMap = Object.fromEntries(statsList.map(([k, , val]) => [k, val]));
-    const evoStatus = getEvolutionStatus({ hunterClass, xp: rankStats.xp, statAlloc, statsMap });
-    const evoCard = element('div', `sl-evo-card${evoStatus.isEvolved ? ' is-ascended' : evoStatus.unlocked ? ' is-ready' : ''}`);
+    const evoStatus = getEvolutionStatus({ hunterClass, xp: rankStats.xp, statAlloc, statsMap, mythicAscended });
+    const evoCard = element('div', `sl-evo-card${evoStatus.isMythic ? ' is-mythic-evo' : evoStatus.isEvolved ? ' is-ascended' : ''}${(evoStatus.unlocked && !evoStatus.isEvolved) || evoStatus.mythicReady ? ' is-ready' : ''}`);
     const evoHead = element('div', 'sl-evo-head');
-    if (evoStatus.isEvolved) {
+    if (evoStatus.isMythic) {
       evoHead.append(
-        element('span', 'sl-evo-title', `✦ ASCENDED PATH · ${evoStatus.baseClass} ▸ ${classProfile.crest} ${hunterClass}`),
+        element('span', 'sl-evo-title', `${evoStatus.mythicForm.crest} STRONGEST FORM · ${evoStatus.baseClass} ▸ ${hunterClass} ▸ ${evoStatus.mythicForm.name}`),
         (() => {
-          const b = element('button', 'tracker-button sl-evo-btn', 'View Ascension');
+          const b = element('button', 'tracker-button sl-evo-btn', 'View Mythic Form');
           b.type = 'button';
           b.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
           return b;
         })()
       );
+    } else if (evoStatus.isEvolved) {
+      const mBtnText = evoStatus.mythicReady
+        ? '👑 LV.50 STRONGEST EVOLUTION READY!'
+        : `👑 LV.50 Strongest Form · +${evoStatus.mythicXpNeeded} XP`;
+      const mBtn = element('button', `tracker-button sl-evo-btn${evoStatus.mythicReady ? ' is-pulse' : ''}`, mBtnText);
+      mBtn.type = 'button';
+      mBtn.title = evoStatus.mythicReady
+        ? 'LV.50 achieved! Click to break the Mythic Seal & reveal your Strongest Evolution!'
+        : `Reach LV.50 (${evoStatus.mythicMinXp.toLocaleString()} XP) to awaken your Strongest Mythic Evolution!`;
+      mBtn.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
+      evoHead.append(
+        element('span', 'sl-evo-title', `✦ STAGE 2 · ${evoStatus.baseClass} ▸ ${classProfile.crest} ${hunterClass}`),
+        mBtn
+      );
     } else {
       const rec = evoStatus.recommendedBranch;
       const statusPillText = evoStatus.unlocked
-        ? '⚡ HIDDEN AWAKENING READY!'
-        : `🔒 LV.3 (${evoStatus.minXp} XP) · +${evoStatus.xpNeeded} XP`;
+        ? '⚡ LV.20 HIDDEN AWAKENING READY!'
+        : `🔒 LV.20 (${evoStatus.minXp} XP) · +${evoStatus.xpNeeded} XP`;
       const evoBtn = element('button', `tracker-button sl-evo-btn${evoStatus.unlocked ? ' is-pulse' : ''}`, statusPillText);
       evoBtn.type = 'button';
       evoBtn.title = evoStatus.unlocked
-        ? `Your ${rec.stat} resonance broke the seal! Click to reveal & awaken your hidden class.`
-        : `Reach ${evoStatus.minXp} XP (LV.3) to trigger a Hidden Job Change surprise based on your stat build.`;
+        ? `LV.20 achieved! Your ${rec.stat} resonance broke the seal — click to reveal & awaken your hidden class.`
+        : `Evolution unlocks at LV.20 (${evoStatus.minXp} XP) · Strongest Evolution unlocks at LV.50 (${evoStatus.mythicMinXp.toLocaleString()} XP).`;
       evoBtn.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
       evoHead.append(
-        element('span', 'sl-evo-title', `🔒 HIDDEN ASCENSION · ${evoStatus.baseClass}`),
+        element('span', 'sl-evo-title', `🔒 EVOLUTION TREE · ${evoStatus.baseClass} (LV.20 → LV.50)`),
         evoBtn
       );
     }
@@ -1403,25 +1426,25 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         `sl-evo-branch${isCurrentEvo ? ' is-active' : br.isMatch && !evoStatus.isEvolved ? ' is-match' : ' is-mystery'}`
       );
       chip.type = 'button';
-      chip.style.setProperty('--evo-color', isCurrentEvo ? (bInfo.color || '#38bdf8') : 'var(--class-color, #38bdf8)');
+      chip.style.setProperty('--evo-color', isCurrentEvo ? (mythicForm?.color || bInfo.color || '#38bdf8') : 'var(--class-color, #38bdf8)');
       chip.title = isCurrentEvo
-        ? `${br.target} — Ascended from ${br.stat} build`
-        : `Hidden ${br.stat} Ascension — reach LV.3 (50 XP) with ${br.stat} as your dominant build stat to reveal!`;
-      const displayName = isCurrentEvo ? `${bInfo.crest || ''} ${br.target}` : '❓ ???';
-      const flagText = isCurrentEvo ? 'ASCENDED' : br.isMatch && !evoStatus.isEvolved ? '★ RESONATING' : `+${br.neededPoints} ${br.stat}`;
+        ? `${br.target}${mythicForm ? ` ▸ ${mythicForm.name}` : ''} — Awakened from ${br.stat} build`
+        : `Hidden ${br.stat} Evolution — reach LV.20 (${evoStatus.minXp} XP) with ${br.stat} as your dominant build stat to reveal!`;
+      const displayName = isCurrentEvo ? `${mythicForm?.crest || bInfo.crest || ''} ${mythicForm ? mythicForm.name : br.target}` : '❓ ???';
+      const flagText = isCurrentEvo ? (mythicForm ? 'MYTHIC' : 'EVOLVED') : br.isMatch && !evoStatus.isEvolved ? '★ RESONATING' : `+${br.neededPoints} ${br.stat}`;
       chip.innerHTML = `<span class="sl-evo-stat">${br.stat}</span><span class="sl-evo-name">${displayName}</span><span class="sl-evo-flag">${flagText}</span>`;
       chip.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
       evoBranches.append(chip);
     }
     evoCard.append(evoHead, evoBranches);
 
-    // Trigger automatic surprise evolution popup the moment LV.3 (50 XP) is achieved!
+    // Auto-trigger surprise popup at LV.20 (Stage 2 Evolution) AND LV.50 (Stage 3 Strongest Evolution)!
     if (!evoStatus.isEvolved) {
       if (evoStatus.unlocked && lastEvoUnlocked === false) {
         setTimeout(() => onEvolutionReady?.(buildEvolutionPayload()), 250);
       } else if (evoStatus.unlocked && lastEvoUnlocked === null) {
         try {
-          const promptKey = `gatework-evo-prompted-${evoStatus.baseClass}`;
+          const promptKey = `gatework-evo20-prompted-${evoStatus.baseClass}`;
           if (!sessionStorage.getItem(promptKey)) {
             sessionStorage.setItem(promptKey, '1');
             setTimeout(() => onEvolutionReady?.(buildEvolutionPayload()), 1100);
@@ -1429,8 +1452,24 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         } catch {}
       }
       lastEvoUnlocked = evoStatus.unlocked;
+      lastMythicUnlocked = false;
+    } else if (!evoStatus.isMythic) {
+      lastEvoUnlocked = true;
+      if (evoStatus.mythicReady && lastMythicUnlocked === false) {
+        setTimeout(() => onEvolutionReady?.(buildEvolutionPayload()), 250);
+      } else if (evoStatus.mythicReady && lastMythicUnlocked === null) {
+        try {
+          const promptKey = `gatework-evo50-prompted-${hunterClass}`;
+          if (!sessionStorage.getItem(promptKey)) {
+            sessionStorage.setItem(promptKey, '1');
+            setTimeout(() => onEvolutionReady?.(buildEvolutionPayload()), 1100);
+          }
+        } catch {}
+      }
+      lastMythicUnlocked = evoStatus.mythicReady;
     } else {
       lastEvoUnlocked = true;
+      lastMythicUnlocked = true;
     }
 
     rankInfo.append(
@@ -1557,7 +1596,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       VIT: entries.length * 4 + 10 + statAlloc.VIT,
     };
     return {
-      ...getEvolutionStatus({ hunterClass, xp: rankStats.xp, statAlloc, statsMap }),
+      ...getEvolutionStatus({ hunterClass, xp: rankStats.xp, statAlloc, statsMap, mythicAscended }),
       xp: rankStats.xp,
       statAlloc: { ...statAlloc },
       statsMap,
@@ -2348,6 +2387,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         hunterGuild,
         hunterClass,
         classLocked,
+        ...(mythicAscended ? { mythicAscended: true } : {}),
       };
     },
     setHunterState(nextState, { silent = true } = {}) {
@@ -2372,10 +2412,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       if (typeof nextState.hunterClass === 'string' && HUNTER_CLASSES.includes(nextState.hunterClass)) {
         hunterClass = nextState.hunterClass;
         classLocked = Boolean(nextState.classLocked);
+        mythicAscended = Boolean(nextState.mythicAscended && isEvolvedClass(hunterClass));
         try {
           localStorage.setItem('gatework-hunter-class', hunterClass);
           if (classLocked) localStorage.setItem('gatework-class-locked', '1');
           else localStorage.removeItem('gatework-class-locked');
+          if (mythicAscended) localStorage.setItem('gatework-mythic-ascended', '1');
+          else localStorage.removeItem('gatework-mythic-ascended');
         } catch {}
       }
       renderRankAndGoal();
@@ -2397,6 +2440,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       hunterGuild = '';
       hunterClass = 'ASSASSIN';
       classLocked = false;
+      mythicAscended = false;
       statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
       try {
         localStorage.removeItem('gatework-hunter-name');
@@ -2404,6 +2448,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         localStorage.removeItem('gatework-hunter-guild');
         localStorage.removeItem('gatework-hunter-class');
         localStorage.removeItem('gatework-class-locked');
+        localStorage.removeItem('gatework-mythic-ascended');
         saveStatAlloc();
       } catch {}
       renderRankAndGoal();
@@ -2413,6 +2458,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       const signedIn = hasSignedAccount();
       if (signedIn && classLocked) return false;
       hunterClass = chosenClass;
+      mythicAscended = false;
+      try { localStorage.removeItem('gatework-mythic-ascended'); } catch {}
       if (signedIn) {
         classLocked = true;
         try {
@@ -2450,6 +2497,23 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       onChange?.(snapshot());
       return { ok: true, baseClass: evo.baseClass, hunterClass };
     },
+    ascendMythic() {
+      const evo = buildEvolutionPayload();
+      if (!evo.isEvolved) return { ok: false, reason: 'Complete your LV.20 Evolution first' };
+      if (evo.isMythic) return { ok: false, reason: 'Already at Strongest Mythic Evolution' };
+      if (!evo.mythicReady || !evo.mythicForm) return { ok: false, reason: `Need LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP)` };
+      mythicAscended = true;
+      justEvolvedOpenLadder = true;
+      try {
+        localStorage.setItem('gatework-mythic-ascended', '1');
+      } catch {}
+      feedback.textContent = `STRONGEST EVOLUTION AWAKENED! Ascended into ${evo.mythicForm.name}!`;
+      render();
+      onChange?.(snapshot());
+      return { ok: true, baseClass: evo.baseClass, hunterClass, mythicForm: evo.mythicForm };
+    },
+    isMythicAscended: () => mythicAscended && isEvolvedClass(hunterClass),
+    getMythicForm: () => (mythicAscended && isEvolvedClass(hunterClass) ? getMythicEvolution(hunterClass) : null),
     getEvolutionPayload: buildEvolutionPayload,
     isClassLocked: () => isEffectiveClassLocked(),
     isNameLocked: () => isEffectiveNameLocked(),

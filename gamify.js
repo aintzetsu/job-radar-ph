@@ -7,8 +7,47 @@ export const BASE_CLASSES = [
   'RANGER',
 ];
 
-export const EVOLUTION_MIN_XP = 50;
-export const EVOLUTION_MIN_LEVEL = 3;
+export const EVOLUTION_MIN_LEVEL = 20;
+export const EVOLUTION_MIN_XP = (EVOLUTION_MIN_LEVEL - 1) * 25; // 475 XP = LV.20
+export const MYTHIC_MIN_LEVEL = 50;
+export const MYTHIC_MIN_XP = (MYTHIC_MIN_LEVEL - 1) * 25; // 1,225 XP = LV.50
+
+export const MYTHIC_EVOLUTIONS = {
+  'SHADOW MONARCH': { name: 'ETERNAL SHADOW MONARCH', crest: '🌌', surgeTitle: 'ARISE: ETERNAL LEGION', surgeLabel: '🌌 ETERNAL ARISE', color: '#c084fc', blurb: 'Ashborn’s true heir — an infinite Shadow Legion answering your every command.' },
+  'FROST MONARCH': { name: 'ABSOLUTE ZERO MONARCH', crest: '🧊', surgeTitle: 'GLACIAL AGE', surgeLabel: '🧊 GLACIAL AGE', color: '#e0f2fe', blurb: 'Freezes entire hiring timelines in crystalline perfection.' },
+  SAMURAI: { name: 'HEAVENLY KENSEI', crest: '⛩️', surgeTitle: 'HEAVENLY SEVER', surgeLabel: '⛩️ HEAVENLY SEVER', color: '#fb7185', blurb: 'The myth of one impossible cut — zero wasted applications, pure precision.' },
+  'NIGHT REAPER': { name: 'ECLIPSE DEATH LORD', crest: '🌑', surgeTitle: 'ECLIPSE HARVEST', surgeLabel: '🌑 ECLIPSE HARVEST', color: '#f43f5e', blurb: 'Reaps S-Rank roles across every darkened board in a single sweep.' },
+  'PHANTOM SPY': { name: 'ARCHITECT OF SHADOWS', crest: '🕶️', surgeTitle: 'BLACKOUT PROTOCOL', surgeLabel: '🕶️ BLACKOUT', color: '#cbd5e1', blurb: 'Unseen master of every hidden backdoor, referral, and executive channel.' },
+  ARTIFICER: { name: 'COSMIC ARCHITECT', crest: '🪐', surgeTitle: 'SINGULARITY FORGE', surgeLabel: '🪐 SINGULARITY', color: '#38bdf8', blurb: 'Builds career systems so sharp they bend the entire ATS to your will.' },
+  ORACLE: { name: 'ASTRAL SEER OF FATE', crest: '🌠', surgeTitle: 'OMNISCIENCE', surgeLabel: '🌠 OMNISCIENCE', color: '#f0abfc', blurb: 'Sees every question, rubric, and offer term before the call begins.' },
+  ALCHEMIST: { name: 'GRAND MAGNUM OPUS', crest: '🏆', surgeTitle: 'PHILOSOPHER OVERDRIVE', surgeLabel: '🏆 MAGNUM OPUS', color: '#bef264', blurb: 'Transmutes every single bullet and experience into pure S-Rank gold.' },
+  BATTLEMAGE: { name: 'SUPERNOVA WARCASTER', crest: '💥', surgeTitle: 'SUPERNOVA CATACLYSM', surgeLabel: '💥 SUPERNOVA', color: '#fb923c', blurb: 'Unleashes star-shattering velocity fused with razor technical mastery.' },
+  CHRONOMANCER: { name: 'LORD OF ETERNITY', crest: '♾️', surgeTitle: 'ETERNAL TIME STOP', surgeLabel: '♾️ TIME LORD', color: '#22d3ee', blurb: 'Commands time itself — unbroken streaks and instant strike velocity.' },
+  BERSERKER: { name: 'MONARCH OF DESTRUCTION', crest: '🐉', surgeTitle: 'DRAGON FEAR', surgeLabel: '🐉 DRAGON FEAR', color: '#ef4444', blurb: 'Antares-tier relentless momentum that shatters every application gate.' },
+  DRAGOON: { name: 'CELESTIAL DRAGON LANCER', crest: '🐲', surgeTitle: 'HEAVENFALL LANCE', surgeLabel: '🐲 HEAVENFALL', color: '#60a5fa', blurb: 'Dives from the clouds straight onto flagship S-Rank offers.' },
+  MONK: { name: 'ENLIGHTENED IMMORTAL', crest: '🪷', surgeTitle: 'NIRVANA PULSE', surgeLabel: '🪷 NIRVANA', color: '#fdba74', blurb: 'Absolute calm — untouched by rejection, radiating effortless mastery.' },
+  'SWORD SAINT': { name: 'TRANSCENDENT SWORD EMPEROR', crest: '👑', surgeTitle: 'EMPEROR SEVER', surgeLabel: '👑 SWORD EMPEROR', color: '#93c5fd', blurb: 'The peak of human craft — surgical preparation and flawless execution.' },
+  GLADIATOR: { name: 'UNDEFEATED EMPEROR', crest: '🦁', surgeTitle: 'IMPERIAL TRIUMPH', surgeLabel: '🦁 IMPERIAL ROAR', color: '#fde047', blurb: 'Commands every interview room like a roaring coliseum of allies.' },
+  PALADIN: { name: "RULER'S CRUSADER", crest: '⚜️', surgeTitle: 'DIVINE JUDGMENT', surgeLabel: '⚜️ DIVINE VOW', color: '#fcd34d', blurb: 'A vessel of Radiant Honor trusted by every hiring leader.' },
+  JUGGERNAUT: { name: 'WORLD-BREAKER TITAN', crest: '🌋', surgeTitle: 'TITAN CATACLYSM', surgeLabel: '🌋 WORLD BREAKER', color: '#f97316', blurb: 'No gate, queue, or screening wall can withstand your advance.' },
+  'IRON MONARCH': { name: 'IMMORTAL IRON MONARCH', crest: '💠', surgeTitle: 'ABSOLUTE IRON BODY', surgeLabel: '💠 IMMORTAL BODY', color: '#e2e8f0', blurb: 'True Monarch of the Iron Body — zero fatigue, infinite endurance.' },
+  'RUNE GUARDIAN': { name: 'PRIMORDIAL AEGIS', crest: '🔷', surgeTitle: 'ABSOLUTE WARD', surgeLabel: '🔷 PRIMORDIAL WARD', color: '#818cf8', blurb: 'Impenetrable analytical foresight guarding every stage of your pipeline.' },
+  'VANGUARD KNIGHT': { name: 'SOVEREIGN OF THE GRAND CHARGE', crest: '⚡', surgeTitle: 'ROYAL THUNDER CHARGE', surgeLabel: '⚡ GRAND CHARGE', color: '#7dd3fc', blurb: 'First across every finish line with unstoppable streak momentum.' },
+  BARD: { name: 'CELESTIAL VIRTUOSO', crest: '🎼', surgeTitle: 'SYMPHONY OF LEGENDS', surgeLabel: '🎼 GRAND OPUS', color: '#f472b6', blurb: 'Your story echoes across entire industries before you even apply.' },
+  SUMMONER: { name: 'DIMENSION SOVEREIGN', crest: '🌀', surgeTitle: 'DIMENSIONAL RIFT', surgeLabel: '🌀 RIFT CALL', color: '#a78bfa', blurb: 'Orchestrates multi-company loops and referrals across every plane.' },
+  SERAPH: { name: 'RULER OF BRILLIANT LIGHT', crest: '☀️', surgeTitle: 'BRILLIANT LIGHT', surgeLabel: '☀️ BRILLIANT LIGHT', color: '#fef08a', blurb: 'Fragment of Brilliant Light — pure charisma, poise, and leadership.' },
+  VALKYRIE: { name: 'QUEEN OF VALHALLA', crest: '🪽', surgeTitle: 'VALHALLA ASCENSION', surgeLabel: '🪽 VALHALLA', color: '#f9a8d4', blurb: 'Leads fearless frontline outreach with luminous executive presence.' },
+  DRUID: { name: 'PRIMORDIAL WORLDTREE', crest: '🌳', surgeTitle: 'WORLDTREE BLOOM', surgeLabel: '🌳 WORLDTREE', color: '#34d399', blurb: 'Infinite adaptability thriving across every market and discipline.' },
+  DEADEYE: { name: 'PHANTOM GODSHOT', crest: '✴️', surgeTitle: 'ZERO-MISS SINGULARITY', surgeLabel: '✴️ GODSHOT', color: '#67e8f9', blurb: 'One shot, one S-Rank offer — perfection measured to the millimeter.' },
+  'BEAST MONARCH': { name: 'SUPREME MONARCH OF FANGS', crest: '🐺', surgeTitle: 'PRIMAL MONARCH ROAR', surgeLabel: '🐺 MONARCH FANG', color: '#f87171', blurb: 'True Monarch of Fangs — apex predator of every competitive hunt.' },
+  'TEMPEST ARCHER': { name: 'SOVEREIGN OF THE ETERNAL STORM', crest: '🌩️', surgeTitle: 'SKY-SHATTERING VOLLEY', surgeLabel: '🌩️ ETERNAL STORM', color: '#38bdf8', blurb: 'Rains high-INT precision strikes across every remote frontier.' },
+  FALCONER: { name: 'ALL-SEEING SKY EMPEROR', crest: '🦅', surgeTitle: 'EMPEROR HORIZON', surgeLabel: '🦅 SKY EMPEROR', color: '#fbbf24', blurb: 'Spots elite hidden openings and referral paths from miles above.' },
+  WARDEN: { name: 'ETERNAL FRONTIER GUARDIAN', crest: '🏔️', surgeTitle: 'IMMORTAL ROOTS', surgeLabel: '🏔️ ETERNAL ROOTS', color: '#4ade80', blurb: 'Outlasts every rival in the toughest multi-round hiring marathons.' },
+};
+
+export function getMythicEvolution(hunterClass = '') {
+  return MYTHIC_EVOLUTIONS[hunterClass] || null;
+}
 
 export const CLASS_EVOLUTIONS = {
   ASSASSIN: [
@@ -106,7 +145,7 @@ export function isEvolvedClass(hunterClass = 'ASSASSIN') {
   return !BASE_CLASSES.includes(hunterClass) && HUNTER_CLASSES.includes(hunterClass);
 }
 
-export function getEvolutionStatus({ hunterClass = 'ASSASSIN', xp = 0, statAlloc = {}, statsMap = null } = {}) {
+export function getEvolutionStatus({ hunterClass = 'ASSASSIN', xp = 0, statAlloc = {}, statsMap = null, mythicAscended = false } = {}) {
   const baseClass = getBaseClass(hunterClass);
   const evolved = isEvolvedClass(hunterClass);
   const alloc = normalizeStatAlloc(statAlloc);
@@ -136,15 +175,28 @@ export function getEvolutionStatus({ hunterClass = 'ASSASSIN', xp = 0, statAlloc
     isMatch: idx === winnerIdx,
     neededPoints: idx === winnerIdx ? 0 : Math.max(1, bestAlloc - b.allocValue + 1),
   }));
-  const xpNeeded = Math.max(0, EVOLUTION_MIN_XP - Math.max(0, Number(xp) || 0));
+  const numericXp = Math.max(0, Number(xp) || 0);
+  const currentLevel = Math.max(1, Math.floor(numericXp / 25) + 1);
+  const xpNeeded = Math.max(0, EVOLUTION_MIN_XP - numericXp);
+  const mythicForm = evolved ? getMythicEvolution(hunterClass) : null;
+  const mythicXpNeeded = Math.max(0, MYTHIC_MIN_XP - numericXp);
+  const isMythic = Boolean(evolved && mythicAscended && mythicForm);
+  const mythicReady = Boolean(evolved && !isMythic && mythicXpNeeded === 0 && mythicForm);
   return {
     baseClass,
     currentClass: hunterClass,
+    currentLevel,
     isEvolved: evolved,
     minXp: EVOLUTION_MIN_XP,
     minLevel: EVOLUTION_MIN_LEVEL,
     xpNeeded,
     unlocked: xpNeeded === 0,
+    mythicMinXp: MYTHIC_MIN_XP,
+    mythicMinLevel: MYTHIC_MIN_LEVEL,
+    mythicXpNeeded,
+    mythicReady,
+    isMythic,
+    mythicForm,
     hasBuildInvested,
     branches,
     recommendedBranch: branches[winnerIdx],

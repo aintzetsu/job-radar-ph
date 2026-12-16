@@ -2336,3 +2336,29 @@
 .tracker-ladder-toggle.is-evolved-ladder summary {
   color: var(--class-color, var(--mint, #38bdf8));
 }
+
+.tracker-rank-card.is-mythic-card {
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow: 0 0 34px -8px rgba(251, 191, 36, 0.52), inset 0 0 28px rgba(251, 191, 36, 0.08);
+}
+
+.sl-class-btn.is-mythic {
+  border-color: rgba(251, 191, 36, 0.8);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(168, 85, 247, 0.24));
+  color: #fef08a;
+  box-shadow: 0 0 18px -4px rgba(251, 191, 36, 0.75);
+}
+
+[data-theme="light"] .sl-class-btn.is-mythic {
+  color: #92400e;
+}
+
+.tracker-ladder-toggle.is-mythic-ladder {
+  border-color: rgba(251, 191, 36, 0.78);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.1), rgba(168, 85, 247, 0.08));
+}
+
+.sl-evo-card.is-mythic-evo {
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow: 0 0 24px -8px rgba(251, 191, 36, 0.55);
+}

@@ -26,7 +26,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getEvolutionStatus, HUNTER_CLASSES, isEvolvedClass } from '../gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getEvolutionStatus, getMythicEvolution, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP } from '../gamify.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -667,8 +667,14 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
   assert.equal(getClassRosterMeta('UNKNOWN_CLASS').rosterTitle, getClassRosterMeta('ASSASSIN').rosterTitle);
 });
 
-test('Class Evolution Tree maps 6 base classes to 30 unique stat-driven evolutions (5 per class) at LV.3 (50 XP)', () => {
+test('3-Stage Class Evolution maps 6 base classes -> 30 LV.20 evolutions -> 30 LV.50 Strongest Mythic Forms', () => {
+  assert.equal(EVOLUTION_MIN_LEVEL, 20);
+  assert.equal(EVOLUTION_MIN_XP, 475);
+  assert.equal(MYTHIC_MIN_LEVEL, 50);
+  assert.equal(MYTHIC_MIN_XP, 1225);
+
   const seenTargets = new Set();
+  const seenMythicNames = new Set();
   for (const base of BASE_CLASSES) {
     const branches = CLASS_EVOLUTIONS[base];
     assert.equal(branches.length, 5, `${base} should define 5 evolution branches (one per stat)`);
@@ -681,29 +687,64 @@ test('Class Evolution Tree maps 6 base classes to 30 unique stat-driven evolutio
       branchStats.add(b.stat);
       assert.equal(getBaseClass(b.target), base);
       assert.equal(isEvolvedClass(b.target), true);
+
+      const mythic = getMythicEvolution(b.target);
+      assert.ok(mythic && mythic.name && mythic.crest && mythic.surgeLabel && mythic.blurb, `${b.target} missing LV.50 MYTHIC_EVOLUTIONS entry`);
+      assert.ok(!seenMythicNames.has(mythic.name), `Duplicate LV.50 Mythic name ${mythic.name}`);
+      seenMythicNames.add(mythic.name);
     }
     assert.equal(branchStats.size, 5, `${base} should cover all 5 stats (STR/AGI/INT/PER/VIT)`);
     assert.equal(isEvolvedClass(base), false);
+    assert.equal(getMythicEvolution(base), null);
   }
   assert.equal(seenTargets.size, 30);
+  assert.equal(Object.keys(MYTHIC_EVOLUTIONS).length, 30);
+  assert.equal(seenMythicNames.size, 30);
 
-  const locked = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 30, statAlloc: { INT: 3 } });
+  const locked = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 450, statAlloc: { INT: 3 } });
+  assert.equal(locked.currentLevel, 19);
   assert.equal(locked.unlocked, false);
-  assert.equal(locked.xpNeeded, EVOLUTION_MIN_XP - 30);
+  assert.equal(locked.xpNeeded, EVOLUTION_MIN_XP - 450);
   assert.equal(locked.recommendedBranch.target, 'SHADOW MONARCH');
 
-  const frost = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 50, statAlloc: { VIT: 5, INT: 2, AGI: 1 } });
+  const frost = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 475, statAlloc: { VIT: 5, INT: 2, AGI: 1 } });
+  assert.equal(frost.currentLevel, 20);
   assert.equal(frost.unlocked, true);
   assert.equal(frost.recommendedBranch.target, 'FROST MONARCH');
 
-  const reaper = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 50, statAlloc: { STR: 6, INT: 1 } });
+  const reaper = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 475, statAlloc: { STR: 6, INT: 1 } });
   assert.equal(reaper.recommendedBranch.target, 'NIGHT REAPER');
 
-  const spy = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 50, statAlloc: { PER: 6, INT: 1 } });
+  const spy = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 475, statAlloc: { PER: 6, INT: 1 } });
   assert.equal(spy.recommendedBranch.target, 'PHANTOM SPY');
 
-  const chrono = getEvolutionStatus({ hunterClass: 'MAGE', xp: 60, statAlloc: { AGI: 5, INT: 1 } });
+  const chrono = getEvolutionStatus({ hunterClass: 'MAGE', xp: 500, statAlloc: { AGI: 5, INT: 1 } });
   assert.equal(chrono.recommendedBranch.target, 'CHRONOMANCER');
+
+  // Stage 3: LV.50 Strongest Evolution (1,225 XP)
+  const preMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 1200, statAlloc: { INT: 10 }, mythicAscended: false });
+  assert.equal(preMythic.isEvolved, true);
+  assert.equal(preMythic.currentLevel, 49);
+  assert.equal(preMythic.mythicReady, false);
+  assert.equal(preMythic.mythicXpNeeded, 25);
+  assert.equal(preMythic.isMythic, false);
+
+  const readyMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 1225, statAlloc: { INT: 10 }, mythicAscended: false });
+  assert.equal(readyMythic.currentLevel, 50);
+  assert.equal(readyMythic.mythicReady, true);
+  assert.equal(readyMythic.mythicXpNeeded, 0);
+  assert.equal(readyMythic.isMythic, false);
+
+  const ascendedMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 1250, statAlloc: { INT: 10 }, mythicAscended: true });
+  assert.equal(ascendedMythic.isMythic, true);
+  assert.equal(ascendedMythic.mythicReady, false);
+  assert.equal(ascendedMythic.mythicForm.name, MYTHIC_EVOLUTIONS['SHADOW MONARCH'].name);
+
+  // Cloud state preserves mythicAscended when true
+  const mythicCloud = sanitizeUserState({
+    filters: { hunterProfile: { hunterClass: 'SHADOW MONARCH', classLocked: true, mythicAscended: true } },
+  });
+  assert.equal(mythicCloud.filters.hunterProfile.mythicAscended, true);
 });
 
 test('sanitizeUserState and mergeUserState preserve and bind hunterProfile class, player, and stats', () => {

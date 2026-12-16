@@ -514,8 +514,11 @@ function updatePipelineStats() {
   if (ariseBtn) {
     const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
     const rm = getClassRosterMeta(hClass);
-    ariseBtn.textContent = rm.surgeLabel;
-    ariseBtn.title = `${rm.surgeTitle} — Activate ${hClass} Class Surge (Shift+A)`;
+    const mythic = tracker.getMythicForm?.();
+    ariseBtn.textContent = mythic ? mythic.surgeLabel : rm.surgeLabel;
+    ariseBtn.title = mythic
+      ? `${mythic.surgeTitle} — Activate ${mythic.name} Mythic Surge (Shift+A)`
+      : `${rm.surgeTitle} — Activate ${hClass} Class Surge (Shift+A)`;
   }
   const interviewPill = byId('nav-interview-pill');
   if (interviewPill) {
@@ -2576,8 +2579,8 @@ function openClassDialog(currentCls) {
       }
       if (classWarnText) {
         classWarnText.textContent = signedIn
-          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. At LV.3 (50 XP), your dominant ${statHints} build will trigger a surprise Hidden Job Change Quest!`
-          : `At LV.3 (50 XP), your dominant ${statHints} build triggers a surprise Hidden Ascension! Switch freely as a guest, or sign in to bind.`;
+          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. At LV.20 (475 XP), your dominant ${statHints} build triggers a surprise Hidden Evolution — and at LV.50 (1,225 XP), your Strongest Mythic Form awakens!`
+          : `At LV.20 (475 XP), your dominant ${statHints} build triggers a surprise Hidden Evolution, then ascends to its Strongest Mythic Form at LV.50 (1,225 XP)! Switch freely as a guest, or sign in to bind.`;
       }
       if (classConfirmBtn) {
         classConfirmBtn.disabled = false;
@@ -2594,7 +2597,7 @@ function openClassDialog(currentCls) {
   classDialog.showModal();
 }
 
-// Class Evolution Chamber Modal (Strict Build-Driven, unlocks at LV.3 / 50 XP)
+// 3-Stage Class Evolution Chamber Modal (Stage 1 Base -> LV.20 Hidden Evolution -> LV.50 Strongest Mythic Form)
 const evolveDialog = byId('sl-evolve-dialog');
 const evolveGrid = byId('sl-evolve-grid');
 const evolveStatusEl = byId('sl-evolve-status');
@@ -2603,6 +2606,7 @@ const evolveBadgeEl = byId('sl-evolve-badge');
 const evolveConfirmBtn = byId('sl-evolve-confirm');
 const evolveBaseBtn = byId('sl-evolve-base-btn');
 let pendingEvolutionTarget = '';
+let pendingMythicAscend = false;
 
 function openEvolveDialog(payload, { surprise = false } = {}) {
   if (!evolveDialog || !evolveGrid) return;
@@ -2610,102 +2614,170 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
   const evo = payload || tracker.getEvolutionPayload?.();
   if (!evo) return;
   const baseInfo = CLASS_PROFILES[evo.baseClass] || CLASS_PROFILES.ASSASSIN;
+  const curInfo = CLASS_PROFILES[evo.currentClass] || baseInfo;
   pendingEvolutionTarget = evo.unlocked && !evo.isEvolved ? evo.recommendedBranch.target : '';
+  pendingMythicAscend = Boolean(evo.isEvolved && !evo.isMythic && evo.mythicReady);
 
   const titleEl = byId('sl-evolve-title');
   if (titleEl) {
-    titleEl.textContent = evo.isEvolved
-      ? 'ASCENDED CLASS · EVOLUTION RECORD'
-      : surprise || evo.unlocked
-        ? 'HIDDEN JOB CHANGE QUEST TRIGGERED!'
-        : 'HIDDEN ASCENSION CHAMBER';
+    titleEl.textContent = evo.isMythic
+      ? '👑 STRONGEST EVOLUTION · MYTHIC APEX'
+      : pendingMythicAscend
+        ? '👑 LV.50 STRONGEST EVOLUTION UNLOCKED!'
+        : evo.isEvolved
+          ? 'STAGE 2 ASCENDED · LV.50 MYTHIC SEAL'
+          : surprise || evo.unlocked
+            ? '⚡ LV.20 HIDDEN EVOLUTION TRIGGERED!'
+            : 'HIDDEN ASCENSION CHAMBER';
   }
   if (evolveBadgeEl) {
-    evolveBadgeEl.textContent = evo.isEvolved ? 'ASCENDED ✦' : evo.unlocked ? 'SEAL BROKEN ⚡' : `${evo.xp}/${evo.minXp} XP`;
+    evolveBadgeEl.textContent = evo.isMythic
+      ? 'LV.50 MYTHIC 👑'
+      : pendingMythicAscend
+        ? 'LV.50 SEAL BROKEN 👑'
+        : evo.isEvolved
+          ? `LV.${evo.currentLevel}/${evo.mythicMinLevel} · ${evo.xp}/${evo.mythicMinXp} XP`
+          : evo.unlocked
+            ? 'LV.20 SEAL BROKEN ⚡'
+            : `LV.${evo.currentLevel}/${evo.minLevel} · ${evo.xp}/${evo.minXp} XP`;
   }
   if (evolveBaseBtn) {
     evolveBaseBtn.hidden = Boolean(tracker.isClassLocked?.());
   }
   if (evolveStatusEl) {
-    const pct = Math.min(100, Math.round((evo.xp / evo.minXp) * 100));
-    evolveStatusEl.innerHTML = evo.isEvolved
-      ? `<div class="sl-evo-banner is-done"><strong>${baseInfo.crest} ${evo.baseClass} ▸ ${CLASS_PROFILES[evo.currentClass]?.crest || ''} ${evo.currentClass}</strong><span>Ascension unlocked — your 12-Tier Awakening Ladder, Roster, Surge &amp; 7 Titles have permanently transformed!</span></div>`
-      : `<div class="sl-evo-banner"><strong>${baseInfo.crest} BASE CLASS: ${evo.baseClass}</strong><span>${evo.unlocked ? `LV.3 achieved (${evo.xp} XP)! Your dominant <b>${evo.recommendedBranch.stat}</b> build has broken the seal on a <b>HIDDEN CLASS</b> — click below to reveal &amp; awaken it!` : `Reach LV.3 (${evo.minXp} XP) to break the seal — ${evo.xpNeeded} XP remaining. Your dominant build stat secretly decides which hidden class awakens!`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
+    if (evo.isMythic && evo.mythicForm) {
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-mythic"><strong>${evo.mythicForm.crest} ${evo.baseClass} ▸ ${evo.currentClass} ▸ ${evo.mythicForm.name}</strong><span>Strongest LV.50 Mythic Form awakened! Your Mythic Surge (${evo.mythicForm.surgeLabel}), Golden Card Aura &amp; Ascended Ladder are permanently active.</span></div>`;
+    } else if (evo.isEvolved) {
+      const mPct = Math.min(100, Math.round((evo.xp / evo.mythicMinXp) * 100));
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-done"><strong>${baseInfo.crest} ${evo.baseClass} ▸ ${curInfo.crest || ''} ${evo.currentClass}</strong><span>${evo.mythicReady ? `LV.${evo.mythicMinLevel} achieved (${evo.xp} XP)! The seal on your <b>STRONGEST EVOLUTION</b> has shattered — click below to awaken your Mythic Form!` : `Stage 2 Awakened! Reach LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP) to break the final seal on your hidden Strongest Evolution — ${evo.mythicXpNeeded.toLocaleString()} XP remaining.`}</span><div class="sl-evo-xp-bar"><div style="width:${mPct}%"></div></div></div>`;
+    } else {
+      const pct = Math.min(100, Math.round((evo.xp / evo.minXp) * 100));
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner"><strong>${baseInfo.crest} STAGE 1 BASE CLASS: ${evo.baseClass}</strong><span>${evo.unlocked ? `LV.${evo.minLevel} achieved (${evo.xp} XP)! Your dominant <b>${evo.recommendedBranch.stat}</b> build has broken the seal on a <b>HIDDEN EVOLUTION</b> — click below to reveal &amp; awaken it!` : `Reach LV.${evo.minLevel} (${evo.minXp} XP) to break the Stage 2 seal — ${evo.xpNeeded} XP remaining. Your dominant build stat secretly decides which hidden class awakens! (Strongest Form unlocks at LV.${evo.mythicMinLevel})`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
+    }
   }
 
-  evolveGrid.replaceChildren(
-    ...evo.branches.map(br => {
-      const info = CLASS_PROFILES[br.target] || {};
-      const rm = getClassRosterMeta(br.target);
-      const topTier = info.tiers?.[info.tiers.length - 1]?.[0] || br.target;
-      const isCurrent = evo.currentClass === br.target;
-      const isReadyBranch = !evo.isEvolved && br.isMatch && evo.unlocked;
-      const isBuildMatch = !evo.isEvolved && br.isMatch;
-      const card = document.createElement('div');
-      card.className = `sl-evolve-card${isCurrent ? ' is-ascended' : isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
-      card.style.setProperty('--cls-color', isCurrent ? (info.color || '#38bdf8') : baseInfo.color || '#38bdf8');
-      if (isCurrent) {
-        card.innerHTML = `
-          <div class="sl-evolve-card-top">
-            <span class="sl-evolve-stat-pill">${br.stat} BUILD</span>
-            <span class="sl-evolve-state">✦ AWAKENED</span>
-          </div>
-          <div class="sl-class-card-head"><span>${info.crest || ''}</span><span>${br.target}</span></div>
-          <p>${br.blurb}</p>
-          <div class="sl-evolve-meta">
-            <small>ROSTER: ${rm.rosterTitle}</small>
-            <small>SURGE: ${rm.surgeLabel}</small>
-            <small>APEX: ${topTier}</small>
-            <small>12-TIER LADDER: TRANSFORMED ✓</small>
-          </div>
-        `;
-      } else {
-        const stateLabel = isReadyBranch
-          ? '★ SEAL BROKEN · READY'
-          : isBuildMatch
-            ? `★ RESONATING · +${evo.xpNeeded} XP`
-            : `🔒 SEALED · +${br.neededPoints} ${br.stat}`;
-        card.innerHTML = `
-          <div class="sl-evolve-card-top">
-            <span class="sl-evolve-stat-pill">${br.stat} PATH</span>
-            <span class="sl-evolve-state">${stateLabel}</span>
-          </div>
-          <div class="sl-class-card-head"><span>❓</span><span>HIDDEN ASCENSION</span></div>
-          <p>${isReadyBranch ? `Strong ${br.stat} mana resonance detected! Break the seal to reveal your evolved class &amp; unlock its transformed 12-Tier Awakening Ladder.` : `A secret ${evo.baseClass} evolution bound to the ${br.stat} stat. Hidden until awakened.`}</p>
-          <div class="sl-evolve-meta">
-            <small>CLASS NAME: ???</small>
-            <small>LADDER &amp; ROSTER: ???</small>
-            <small>YOUR ${br.stat}: ${br.totalValue} (+${br.allocValue} allocated)</small>
-          </div>
-        `;
-      }
-      return card;
-    })
-  );
+  const cards = evo.branches.map(br => {
+    const info = CLASS_PROFILES[br.target] || {};
+    const rm = getClassRosterMeta(br.target);
+    const topTier = info.tiers?.[info.tiers.length - 1]?.[0] || br.target;
+    const isCurrent = evo.currentClass === br.target;
+    const isReadyBranch = !evo.isEvolved && br.isMatch && evo.unlocked;
+    const isBuildMatch = !evo.isEvolved && br.isMatch;
+    const card = document.createElement('div');
+    card.className = `sl-evolve-card${isCurrent ? ' is-ascended' : isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
+    card.style.setProperty('--cls-color', isCurrent ? (info.color || '#38bdf8') : baseInfo.color || '#38bdf8');
+    if (isCurrent) {
+      card.innerHTML = `
+        <div class="sl-evolve-card-top">
+          <span class="sl-evolve-stat-pill">${br.stat} BUILD · LV.20</span>
+          <span class="sl-evolve-state">✦ AWAKENED</span>
+        </div>
+        <div class="sl-class-card-head"><span>${info.crest || ''}</span><span>${br.target}</span></div>
+        <p>${br.blurb}</p>
+        <div class="sl-evolve-meta">
+          <small>ROSTER: ${rm.rosterTitle}</small>
+          <small>SURGE: ${rm.surgeLabel}</small>
+          <small>APEX: ${topTier}</small>
+          <small>12-TIER LADDER: TRANSFORMED ✓</small>
+        </div>
+      `;
+    } else {
+      const stateLabel = isReadyBranch
+        ? '★ SEAL BROKEN · READY'
+        : isBuildMatch
+          ? `★ RESONATING · +${evo.xpNeeded} XP`
+          : `🔒 SEALED · +${br.neededPoints} ${br.stat}`;
+      card.innerHTML = `
+        <div class="sl-evolve-card-top">
+          <span class="sl-evolve-stat-pill">${br.stat} PATH · LV.20</span>
+          <span class="sl-evolve-state">${stateLabel}</span>
+        </div>
+        <div class="sl-class-card-head"><span>❓</span><span>HIDDEN EVOLUTION</span></div>
+        <p>${isReadyBranch ? `Strong ${br.stat} mana resonance detected! Break the LV.20 seal to reveal your evolved class &amp; unlock its transformed 12-Tier Awakening Ladder.` : `A secret LV.20 ${evo.baseClass} evolution bound to the ${br.stat} stat. Hidden until awakened.`}</p>
+        <div class="sl-evolve-meta">
+          <small>CLASS NAME: ???</small>
+          <small>LADDER &amp; ROSTER: ???</small>
+          <small>YOUR ${br.stat}: ${br.totalValue} (+${br.allocValue} allocated)</small>
+        </div>
+      `;
+    }
+    return card;
+  });
+
+  // Stage 3: LV.50 Strongest Evolution (Mythic Ascension) seal / showcase card
+  const mythicCard = document.createElement('div');
+  if (evo.isMythic && evo.mythicForm) {
+    mythicCard.className = 'sl-evolve-card sl-mythic-seal-card is-ascended';
+    mythicCard.style.setProperty('--cls-color', evo.mythicForm.color || '#f59e0b');
+    mythicCard.innerHTML = `
+      <div class="sl-evolve-card-top">
+        <span class="sl-evolve-stat-pill">STAGE 3 · LV.50 STRONGEST EVOLUTION</span>
+        <span class="sl-evolve-state">👑 MYTHIC AWAKENED</span>
+      </div>
+      <div class="sl-class-card-head"><span>${evo.mythicForm.crest}</span><span>${evo.mythicForm.name}</span></div>
+      <p>${evo.mythicForm.blurb}</p>
+      <div class="sl-evolve-meta">
+        <small>EVOLVED FROM: ${evo.baseClass} ▸ ${evo.currentClass}</small>
+        <small>MYTHIC SURGE: ${evo.mythicForm.surgeLabel}</small>
+        <small>ULTIMATE FORM: MAX TIER 👑</small>
+      </div>
+    `;
+  } else {
+    const mythicState = pendingMythicAscend
+      ? '👑 LV.50 SEAL SHATTERED · READY'
+      : evo.isEvolved
+        ? `🔒 LV.50 SEAL · +${evo.mythicXpNeeded.toLocaleString()} XP`
+        : '🔒 LOCKED · REQUIRES LV.20 EVOLUTION FIRST';
+    mythicCard.className = `sl-evolve-card sl-mythic-seal-card${pendingMythicAscend ? ' is-ready' : ' is-locked'}`;
+    mythicCard.style.setProperty('--cls-color', '#f59e0b');
+    mythicCard.innerHTML = `
+      <div class="sl-evolve-card-top">
+        <span class="sl-evolve-stat-pill">STAGE 3 · LV.50 STRONGEST EVOLUTION</span>
+        <span class="sl-evolve-state">${mythicState}</span>
+      </div>
+      <div class="sl-class-card-head"><span>👑</span><span>STRONGEST EVOLUTION (???)</span></div>
+      <p>${pendingMythicAscend ? `You have reached LV.${evo.mythicMinLevel}! Break the final Mythic Seal to unveil the Strongest Form of ${evo.currentClass} and upgrade your Surge Skill.` : evo.isEvolved ? `Hidden apex form of ${evo.currentClass}. Remains sealed in secrecy until you reach LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP).` : `Every evolved class hides an ultimate Mythic Form unlocked at LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP). First unlock your LV.20 evolution!`}</p>
+      <div class="sl-evolve-meta">
+        <small>MYTHIC FORM: ???</small>
+        <small>MYTHIC SURGE: ???</small>
+        <small>PROGRESS: LV.${evo.currentLevel}/${evo.mythicMinLevel} (${evo.xp.toLocaleString()}/${evo.mythicMinXp.toLocaleString()} XP)</small>
+      </div>
+    `;
+  }
+  cards.push(mythicCard);
+  evolveGrid.replaceChildren(...cards);
 
   if (evolveHintEl) {
-    evolveHintEl.textContent = evo.isEvolved
+    evolveHintEl.textContent = evo.isMythic
       ? evo.signedIn
-        ? 'Your Ascended Class & transformed 12-Tier Awakening Ladder are bound to your account.'
-        : 'Guest mode: click "Switch Base Class" to explore other hidden evolution paths.'
-      : `Tip: Use + / ↺ Reset on Ability Points in your Status Window before breaking the seal if you want to resonate with a different stat path!`;
+        ? 'Your LV.50 Strongest Mythic Form is permanently bound to your account.'
+        : 'Guest mode: click "Switch Base Class" to explore other hidden evolution trees.'
+      : evo.isEvolved
+        ? `Stage 2 complete! Keep clearing quests, streaks & interviews to reach LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP) and unveil your Strongest Form.`
+        : `Tip: Use + / ↺ Reset on Ability Points in your Status Window before LV.${evo.minLevel} to steer which hidden stat path resonates!`;
   }
 
   if (evolveConfirmBtn) {
-    if (evo.isEvolved) {
+    if (evo.isMythic && evo.mythicForm) {
       evolveConfirmBtn.disabled = true;
-      evolveConfirmBtn.textContent = `✦ Awakened: ${evo.currentClass}`;
+      evolveConfirmBtn.textContent = `👑 Mythic Apex: ${evo.mythicForm.name}`;
+    } else if (pendingMythicAscend) {
+      evolveConfirmBtn.disabled = false;
+      evolveConfirmBtn.textContent = `👑 Break LV.50 Mythic Seal & Reveal Strongest Form`;
+    } else if (evo.isEvolved) {
+      evolveConfirmBtn.disabled = true;
+      evolveConfirmBtn.textContent = `🔒 Strongest Form unlocks at LV.${evo.mythicMinLevel} (${evo.xp}/${evo.mythicMinXp} XP)`;
     } else if (evo.unlocked) {
       evolveConfirmBtn.disabled = false;
-      evolveConfirmBtn.textContent = `⚡ Break ${evo.recommendedBranch.stat} Seal & Reveal Class`;
+      evolveConfirmBtn.textContent = `⚡ Break LV.20 ${evo.recommendedBranch.stat} Seal & Reveal Class`;
     } else {
       evolveConfirmBtn.disabled = true;
-      evolveConfirmBtn.textContent = `🔒 Unlocks at LV.3 (${evo.xp}/${evo.minXp} XP)`;
+      evolveConfirmBtn.textContent = `🔒 Unlocks at LV.${evo.minLevel} (${evo.xp}/${evo.minXp} XP)`;
     }
   }
 
   playSystemChime(surprise ? 'levelup' : 'quest');
-  if (surprise) triggerShockwave(baseInfo.color || '#38bdf8');
+  if (surprise) triggerShockwave(pendingMythicAscend ? '#f59e0b' : baseInfo.color || '#38bdf8');
   evolveDialog.showModal();
 }
 
@@ -2718,10 +2790,40 @@ evolveDialog?.addEventListener('click', e => {
   if (e.target === evolveDialog) evolveDialog.close();
 });
 evolveConfirmBtn?.addEventListener('click', () => {
+  if (pendingMythicAscend) {
+    const signedIn = Boolean(account?.isSignedIn?.());
+    if (signedIn) {
+      const ok = window.confirm(`[ ! ] LV.50 STRONGEST EVOLUTION\n\nBreak the final Mythic Seal and awaken your Strongest Form?\nThis ultimate form & Mythic Surge will be bound to your account.`);
+      if (!ok) return;
+    }
+    const res = tracker.ascendMythic?.();
+    if (res?.ok && res.mythicForm) {
+      pendingMythicAscend = false;
+      updatePipelineStats();
+      applyAccent('amber');
+      activeSurgeColor = res.mythicForm.color || '#f59e0b';
+      manaSurgeUntil = Date.now() + 3800;
+      triggerShockwave(activeSurgeColor);
+      setTimeout(() => triggerShockwave('#fbbf24'), 200);
+      evolveDialog?.close();
+      triggerSystemAlert(
+        `${res.mythicForm.crest} ${res.mythicForm.name}`,
+        `LV.50 STRONGEST EVOLUTION · ${res.mythicForm.surgeLabel} UNLOCKED!`,
+        'MYTHIC ASCENSION',
+        { arise: true }
+      );
+      playSystemChime('levelup');
+      spawnXpPopup(`👑 ${res.mythicForm.name}`, { gold: true });
+      setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1650);
+    } else if (res?.reason) {
+      showToast(res.reason);
+    }
+    return;
+  }
   if (!pendingEvolutionTarget) return;
   const signedIn = Boolean(account?.isSignedIn?.());
   if (signedIn) {
-    const ok = window.confirm(`[ ! ] PERMANENT HIDDEN ASCENSION\n\nBreak the seal and permanently evolve your Hunter Class?\nYour new evolved class & 12-Tier Awakening Ladder will be bound to your account.`);
+    const ok = window.confirm(`[ ! ] PERMANENT LV.20 HIDDEN EVOLUTION\n\nBreak the seal and permanently evolve your Hunter Class?\nYour new evolved class & 12-Tier Awakening Ladder will be bound to your account.`);
     if (!ok) return;
   }
   const res = tracker.evolveClass?.(pendingEvolutionTarget);
@@ -2734,12 +2836,11 @@ evolveConfirmBtn?.addEventListener('click', () => {
     manaSurgeUntil = Date.now() + 3200;
     triggerShockwave(activeSurgeColor);
     setTimeout(() => triggerShockwave('#38bdf8'), 200);
-    // Re-render modal briefly with the big REVEAL, then celebrate!
     evolveDialog?.close();
     triggerSystemAlert(
       `${info.crest || '⚡'} ${res.hunterClass}`,
-      `${res.baseClass} ▸ ${res.hunterClass} · 12-TIER AWAKENING LADDER TRANSFORMED!`,
-      'HIDDEN CLASS AWAKENED',
+      `${res.baseClass} ▸ ${res.hunterClass} · 12-TIER LADDER TRANSFORMED! (NEXT: LV.50)`,
+      'LV.20 HIDDEN CLASS AWAKENED',
       { arise: true }
     );
     playSystemChime('levelup');
@@ -2928,11 +3029,14 @@ function openProgressionDialog(progData) {
   const accent = classProfile?.color || '#38bdf8';
   ladderDialog.style.setProperty('--ladder-color', accent);
   const baseCls = getBaseClass(hunterClass);
+  const mythic = tracker.getMythicForm?.();
   const titleEl = byId('sl-ladder-title');
   if (titleEl) {
-    titleEl.textContent = baseCls !== hunterClass
-      ? `${classProfile?.crest || '⚔'} ${baseCls} ▸ ${hunterClass} · ASCENDED LADDER`
-      : `${classProfile?.crest || '⚔'} ${hunterClass} · LADDER & TITLES`;
+    titleEl.textContent = mythic
+      ? `${mythic.crest} ${mythic.name} · LV.50 MYTHIC LADDER`
+      : baseCls !== hunterClass
+        ? `${classProfile?.crest || '⚔'} ${baseCls} ▸ ${hunterClass} · ASCENDED LADDER`
+        : `${classProfile?.crest || '⚔'} ${hunterClass} · LADDER & TITLES`;
   }
   const unlockedCount = titlesDefs.filter(t => t.unlocked).length;
   const badgeEl = byId('sl-ladder-badge');
@@ -3168,8 +3272,9 @@ let consoleFiltered = [];
 function getConsoleCommands() {
   const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
   const rm = getClassRosterMeta(hClass);
+  const mythic = tracker.getMythicForm?.();
   const cmds = [
-    { group: 'SYSTEM ACTIONS', label: `${rm.surgeLabel} — ${hClass} Class Surge`, hint: 'Shift+A', run: () => byId('sl-arise-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: mythic ? `${mythic.surgeLabel} — ${mythic.name} Mythic Surge` : `${rm.surgeLabel} — ${hClass} Class Surge`, hint: 'Shift+A', run: () => byId('sl-arise-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⚔ Open Hunter Status Window (Pipeline)', hint: '#pipeline', run: () => setActivePage('pipeline') },
     { group: 'SYSTEM ACTIONS', label: '◈ Enter Live Dungeon Gates (Find Jobs)', hint: 'Home', run: () => setActivePage('jobs') },
     { group: 'SYSTEM ACTIONS', label: '🌐 Hunter Association Portals (Job Boards)', hint: '#boards', run: () => setActivePage('boards') },
@@ -3185,7 +3290,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '✦ Toggle System Visual FX (Max / Calm)', hint: 'FX', run: () => byId('sl-fx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Base Class (6 Main)' : '⚔ Switch Base Class (6 Main · Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
-    { group: 'SYSTEM ACTIONS', label: '⚡ Open Hidden Ascension Chamber (5 Build Branches)', hint: 'Evolve', run: () => openEvolveDialog() },
+    { group: 'SYSTEM ACTIONS', label: '⚡ Open Evolution Chamber (LV.20 → LV.50 Strongest)', hint: 'Evolve', run: () => openEvolveDialog() },
     { group: 'SYSTEM ACTIONS', label: '⌨ Open Hunter Keybind Matrix', hint: '?', run: () => openKeybindDialog() },
     { group: 'SYSTEM ACTIONS', label: '👑 Filter S/A-Rank Elite Gates (60%+ Match)', hint: 'S/A-Rank', run: () => { setActivePage('jobs'); byId('gate-rank-pills')?.querySelector('[data-gate-rank="SA"]')?.click(); } },
     { group: 'SYSTEM ACTIONS', label: '💰 Sort Live Gates by Highest Pay', hint: 'Loot', run: () => { setActivePage('jobs'); const s = byId('sort-jobs'); if (s) { s.value = 'pay'; resetResults({ sync: true }); } } },
@@ -3366,13 +3471,19 @@ byId('sl-arise-btn')?.addEventListener('click', () => {
   }
   const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
   const rm = getClassRosterMeta(hClass);
-  applyAccent(rm.accent);
-  activeSurgeColor = rm.color || '#a855f7';
-  manaSurgeUntil = Date.now() + 2800;
-  triggerShockwave(rm.color);
-  setTimeout(() => triggerShockwave('#38bdf8'), 180);
-  triggerSystemAlert(rm.surgeTitle, rm.surgeSub, `${hClass} SURGE`, { arise: true });
-  spawnXpPopup(rm.surgeLabel);
+  const mythic = tracker.getMythicForm?.();
+  applyAccent(mythic ? 'amber' : rm.accent);
+  activeSurgeColor = mythic?.color || rm.color || '#a855f7';
+  manaSurgeUntil = Date.now() + (mythic ? 3400 : 2800);
+  triggerShockwave(activeSurgeColor);
+  setTimeout(() => triggerShockwave(mythic ? '#fbbf24' : '#38bdf8'), 180);
+  triggerSystemAlert(
+    mythic ? mythic.surgeTitle : rm.surgeTitle,
+    mythic ? `${mythic.name} · LV.50 MYTHIC APEX` : rm.surgeSub,
+    mythic ? 'MYTHIC SURGE' : `${hClass} SURGE`,
+    { arise: true }
+  );
+  spawnXpPopup(mythic ? mythic.surgeLabel : rm.surgeLabel, { gold: Boolean(mythic) });
 });
 
 // Keybind Matrix Dialog (?)

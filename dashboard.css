@@ -3980,3 +3980,21 @@ body.sl-focus-mode .workbench {
   font-size: 0.78rem;
   color: var(--muted);
 }
+
+.sl-evo-banner.is-mythic {
+  border-color: rgba(251, 191, 36, 0.78);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(168, 85, 247, 0.14));
+  box-shadow: 0 0 24px -8px rgba(251, 191, 36, 0.65);
+}
+
+.sl-evo-banner.is-mythic strong {
+  color: #fde047;
+}
+
+[data-theme="light"] .sl-evo-banner.is-mythic strong {
+  color: #b45309;
+}
+
+.sl-mythic-seal-card {
+  grid-column: 1 / -1;
+}
