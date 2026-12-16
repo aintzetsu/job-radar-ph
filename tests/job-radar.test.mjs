@@ -200,6 +200,10 @@ function createMockSql() {
       }
       return [];
     }
+    if (query.startsWith('DELETE FROM jr_user_state WHERE user_id =')) {
+      states.delete(values[0]);
+      return [];
+    }
     if (query.startsWith('DELETE FROM jr_users WHERE id =')) {
       const userId = values[0];
       const existing = users.get(userId);
@@ -1004,7 +1008,27 @@ test('Admin RBAC & /api/admin enforce 401/403, list registered users, unlock pro
     assert.equal(unlockBody.hunterProfile.hunterClass, 'ASSASSIN');
     assert.equal(unlockBody.hunterProfile.mythicAscended, undefined);
 
-    // 5. Admin cannot delete own account (400), but can delete test user (200)
+    // 5. Admin can wipe a workspace cleanly via reset-workspace without deleting the account
+    const resetWsResp = await adminPost(
+      new Request('https://gatework-app.vercel.app/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app', cookie: adminUser.cookie },
+        body: JSON.stringify({ action: 'reset-workspace', targetUserId: normalUser.user.id }),
+      }),
+      { sqlClient: sql, adminEmails: adminEmail }
+    );
+    assert.equal(resetWsResp.status, 200);
+    const afterResetDir = await (
+      await adminGet(
+        new Request('https://gatework-app.vercel.app/api/admin', { headers: { cookie: adminUser.cookie } }),
+        { sqlClient: sql, adminEmails: adminEmail }
+      )
+    ).json();
+    const wipedRow = afterResetDir.users.find(u => u.email === 'regular.hunter@gmail.com');
+    assert.equal(wipedRow.applicationsCount, 0);
+    assert.equal(wipedRow.hasResume, false);
+
+    // 6. Admin cannot delete own account (400), but can delete test user (200)
     const selfDel = await adminPost(
       new Request('https://gatework-app.vercel.app/api/admin', {
         method: 'POST',

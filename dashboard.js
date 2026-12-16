@@ -3936,6 +3936,96 @@ byId('sl-sandbox-trigger-ladder')?.addEventListener('click', () => {
   adminDialog?.close();
   openProgressionDialog();
 });
+byId('sl-sandbox-reset-all')?.addEventListener('click', async () => {
+  if (!account?.isAdmin?.()) return;
+  const me = account.getUser?.();
+  if (!me?.id) return;
+  const ok = await slConfirm({
+    tag: 'ARCHITECT ADMIN · FULL ACCOUNT WIPE',
+    title: 'Reset Everything in Your Account?',
+    message: 'This wipes ALL cloud & local data on your account: Résumé, Quest Log pipeline, Outreach logs, Saved Searches, Hidden/Muted jobs, Player Name, Bound Class, Evolutions, Ability Stats, and Sandbox XP.',
+    detail: 'Your Admin login stays active. You will restart completely fresh at LV.1 (0 XP) so you can test the full awakening journey.',
+    confirmText: '☢ Reset Everything',
+    cancelText: 'Cancel',
+    tone: 'danger',
+  });
+  if (!ok) return;
+
+  try {
+    const resp = await fetch('/api/admin', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reset-workspace', targetUserId: me.id }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.ok) {
+      showToast(data?.error || 'Could not reset cloud workspace.');
+      return;
+    }
+
+    applyingCloudState = true;
+    try {
+      tracker.replaceAll([], { silent: true });
+      tracker.setOutreachAndGoal?.([], 15);
+      tracker.resetGuestIdentity?.();
+      tracker.adminUnlockIdentity?.({ sync: false, resetPrompts: true });
+
+      resumeText = '';
+      if (resumeField) resumeField.value = '';
+      profile = resumeProfile('');
+      resumeProfiles = {
+        active: 0,
+        slots: [
+          { name: 'Primary Résumé', text: '' },
+          { name: 'AI / Annotation', text: '' },
+          { name: 'Tech / Support', text: '' },
+        ],
+      };
+      resumeVault = [];
+      savedSearches = [];
+      hiddenIds = new Set();
+      mutedCompanies = new Set();
+      recentJobs = [];
+      sessionXpEarned = 0;
+      const sXpEl = byId('sl-session-xp');
+      if (sXpEl) sXpEl.textContent = 'SESSION: +0 XP';
+
+      try {
+        localStorage.removeItem(resumeKey);
+        localStorage.removeItem(resumeProfilesKey);
+        localStorage.removeItem(resumeVaultKey);
+        localStorage.removeItem(savedSearchesKey);
+        localStorage.removeItem(hiddenJobsKey);
+        localStorage.removeItem(mutedCompaniesKey);
+        localStorage.removeItem(recentJobsKey);
+        localStorage.removeItem(filtersKey);
+        localStorage.removeItem('job-radar-gemini-key');
+        sessionStorage.removeItem('gatework-admin-sandbox-xp');
+      } catch {}
+
+      applyAccent('emerald', { silent: true });
+      renderResumeProfiles();
+      renderResumeVault();
+      renderSavedSearches();
+      renderRecentJobs();
+      updateResumeMeta();
+      updatePipelineStats();
+      updateSaveButton();
+      resetResults();
+    } finally {
+      applyingCloudState = false;
+    }
+
+    syncSandboxPanel();
+    adminDialog?.close();
+    triggerShockwave('#f43f5e');
+    triggerSystemAlert('ACCOUNT RESET COMPLETE', 'FRESH LV.1 HUNTER · ALL DATA CLEARED', 'SYSTEM REINITIALIZED', { arise: true });
+    showToast('Everything in your account has been reset to a fresh LV.1 start');
+  } catch {
+    showToast('Network error while resetting account.');
+  }
+});
 function openKeybindDialog() {
   if (!keysDialog) return;
   if (keysDialog.open) {

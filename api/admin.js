@@ -246,6 +246,11 @@ export async function POST(request, { sqlClient = null, adminEmails = process.en
       return jsonResponse({ ok: true, updated: true, hunterProfile: nextHp });
     }
 
+    if (action === 'reset-workspace') {
+      await sql`DELETE FROM jr_user_state WHERE user_id = ${targetUserId}`;
+      return jsonResponse({ ok: true, reset: true });
+    }
+
     if (action === 'revoke-sessions') {
       if (targetUserId === user.id) {
         await sql`DELETE FROM jr_sessions WHERE user_id = ${targetUserId} AND token_hash <> ${user.tokenHash}`;

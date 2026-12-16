@@ -4401,6 +4401,45 @@ body.sl-focus-mode .workbench {
   cursor: pointer;
 }
 
+.sl-sandbox-section.sl-sandbox-danger {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.09), rgba(15, 23, 42, 0.55));
+}
+
+[data-theme="light"] .sl-sandbox-section.sl-sandbox-danger {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.08), #ffffff);
+}
+
+.sl-sandbox-danger-btn {
+  padding: 9px 16px;
+  border-radius: 5px;
+  border: 1.5px solid #f43f5e;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(159, 18, 57, 0.32));
+  color: #ffe4e6;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 0 20px -6px rgba(244, 63, 94, 0.65);
+}
+
+.sl-sandbox-danger-btn:hover {
+  background: linear-gradient(135deg, #f43f5e, #be123c);
+  color: #ffffff;
+}
+
+[data-theme="light"] .sl-sandbox-danger-btn {
+  color: #be123c;
+  background: rgba(244, 63, 94, 0.12);
+}
+
+[data-theme="light"] .sl-sandbox-danger-btn:hover {
+  color: #ffffff;
+  background: #e11d48;
+}
+
 .sl-admin-foot-note {
   font-family: var(--font-mono);
   font-size: 0.68rem;
