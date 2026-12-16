@@ -339,6 +339,18 @@ const tracker = initTracker({
     triggerSystemAlert('SHADOW EXTRACTED', `${job.company || job.title} (${status}) · PROMOTED TO SHADOW ARMY`, 'A R I S E', { arise: true });
     spawnXpPopup('⚡ SHADOW GENERAL', { gold: true });
   },
+  onStatChange: ({ action, stat, amount }) => {
+    if (action === 'spend') {
+      playSystemChime('quest');
+      spawnXpPopup(`+${amount} ${stat}`);
+    } else if (action === 'auto') {
+      playSystemChime('levelup');
+      spawnXpPopup(`⚡ ${stat} BUILD (+${amount})`, { gold: true });
+      triggerShockwave('#fbbf24');
+    } else if (action === 'refund' || action === 'reset') {
+      playSystemChime('ping');
+    }
+  },
 });
 
 function getLocalStateSnapshot() {
@@ -363,6 +375,7 @@ function getLocalStateSnapshot() {
       hiddenIds: [...hiddenIds],
       outreach: tracker.getOutreach?.() || [],
       weeklyGoal: tracker.getWeeklyGoal?.() || 15,
+      hunterProfile: tracker.getHunterState?.() || null,
       geminiKey: (() => { try { return localStorage.getItem('job-radar-gemini-key') || ''; } catch { return ''; } })(),
     },
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
@@ -431,6 +444,9 @@ function applyCloudWorkspaceState(cloud) {
       }
       if (Array.isArray(cloud.filters.outreach) || typeof cloud.filters.weeklyGoal === 'number') {
         tracker.setOutreachAndGoal?.(cloud.filters.outreach, cloud.filters.weeklyGoal);
+      }
+      if (cloud.filters.hunterProfile && typeof cloud.filters.hunterProfile === 'object') {
+        tracker.setHunterState?.(cloud.filters.hunterProfile, { silent: true });
       }
       renderSavedSearches();
     }

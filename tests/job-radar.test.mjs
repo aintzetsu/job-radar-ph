@@ -26,7 +26,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { buildOutreachTemplates, computeRankProgress, computeWeeklyGoalAndStreak } from '../gamify.js';
+import { allocateClassBuild, buildOutreachTemplates, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak } from '../gamify.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -331,8 +331,34 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   });
   // 2*10 + 1*15 + 1*30 + 3*5 = 80 XP -> Tracker (min 75)
   assert.equal(rankStats.xp, 80);
+  assert.equal(rankStats.statBonusXp, 0);
   assert.equal(rankStats.rank.name, 'Tracker');
   assert.equal(rankStats.nextRank.name, 'Pathfinder');
+
+  const bonuses = computeStatBonuses({ STR: 10, AGI: 6, INT: 3, PER: 3, VIT: 6 });
+  assert.equal(bonuses.appliedXpMult, 0.2);
+  assert.equal(bonuses.streakXpPerDay, 2);
+  assert.equal(bonuses.interviewXpBonus, 2);
+  assert.equal(bonuses.outreachXpBonus, 2);
+  assert.equal(bonuses.hpShield, 2);
+  assert.equal(bonuses.fatiguePerAction, 6);
+
+  const boostedRank = computeRankProgress({
+    entries: [
+      { status: 'Applied', appliedAt: '2026-11-25' },
+      { status: 'Interviewing', appliedAt: '2026-11-24' },
+    ],
+    outreach: [{ date: '2026-11-23' }],
+    streakDays: goalStats.streakDays,
+    statAlloc: { STR: 10, AGI: 6, INT: 3, PER: 3, VIT: 6 },
+  });
+  // Base 80 + STR(+4) + AGI(+6) + INT(+2) + PER(+2) = 94 XP
+  assert.equal(boostedRank.statBonusXp, 14);
+  assert.equal(boostedRank.xp, 94);
+
+  const built = allocateClassBuild('MAGE', 9, { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 });
+  assert.equal(built.INT + built.PER + built.VIT + built.AGI + built.STR, 9);
+  assert.ok(built.INT >= built.STR, 'MAGE auto-build should prioritize INT over STR');
   assert.equal(buildOutreachTemplates('Ana', 'Acme', 'QA').length, 3);
 
   const audit = auditResume('Juan Dela Cruz\njuan@example.com\nSummary\nExperience\nSkills\n• Executed 98% QA accuracy across 500+ tasks.\n• Audited and resolved 120+ tickets.');

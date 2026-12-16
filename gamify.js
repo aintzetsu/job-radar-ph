@@ -248,13 +248,114 @@ export function computeWeeklyGoalAndStreak({ entries = [], outreach = [], weekly
   return { thisWeekCount, weeklyGoal: goal, goalPct, streakDays };
 }
 
-export function computeRankProgress({ entries = [], outreach = [], streakDays = 0 }) {
+export const STAT_KEYS = ['STR', 'AGI', 'INT', 'PER', 'VIT'];
+
+export const STAT_META = {
+  STR: {
+    name: 'Strength · Raid Power',
+    source: 'Applied quests',
+    shortPerk: '+Applied XP',
+    describe: alloc => `+${alloc * 2}% Applied Quest XP bonus`,
+    nextHint: alloc => `Next +10% tier at +${Math.ceil((alloc + 1) / 5) * 5} alloc`,
+  },
+  AGI: {
+    name: 'Agility · Streak Velocity',
+    source: 'Daily streak',
+    shortPerk: '+Streak XP',
+    describe: alloc => `+${Math.floor(alloc / 3)} bonus XP per active streak day`,
+    nextHint: alloc => `Next +1 XP/day at +${Math.floor(alloc / 3) * 3 + 3} alloc`,
+  },
+  INT: {
+    name: 'Intelligence · Boss Precision',
+    source: 'Interview rate',
+    shortPerk: '+Boss XP',
+    describe: alloc => `+${Math.floor(alloc / 3) * 2} bonus XP per Interview quest`,
+    nextHint: alloc => `Next +2 XP/boss at +${Math.floor(alloc / 3) * 3 + 3} alloc`,
+  },
+  PER: {
+    name: 'Perception · Outreach Intel',
+    source: 'Outreach logs',
+    shortPerk: '+Outreach XP',
+    describe: alloc => `+${Math.floor(alloc / 3) * 2} bonus XP per Outreach action`,
+    nextHint: alloc => `Next +2 XP/log at +${Math.floor(alloc / 3) * 3 + 3} alloc`,
+  },
+  VIT: {
+    name: 'Vitality · Iron Endurance',
+    source: 'Total tracked',
+    shortPerk: 'HP Shield',
+    describe: alloc => `Shields ${Math.floor(alloc / 3)} overdue alert(s) · ${Math.max(4, 9 - Math.floor(alloc / 2))}% Fatigue/action`,
+    nextHint: alloc => `Next HP Shield at +${Math.floor(alloc / 3) * 3 + 3} alloc`,
+  },
+};
+
+export const CLASS_STAT_BUILDS = {
+  ASSASSIN: ['AGI', 'PER', 'STR', 'INT', 'VIT'],
+  MAGE: ['INT', 'PER', 'VIT', 'AGI', 'STR'],
+  FIGHTER: ['STR', 'VIT', 'AGI', 'PER', 'INT'],
+  TANK: ['VIT', 'STR', 'PER', 'AGI', 'INT'],
+  HEALER: ['PER', 'VIT', 'INT', 'AGI', 'STR'],
+  'SHADOW MONARCH': ['INT', 'STR', 'AGI', 'PER', 'VIT'],
+};
+
+export function normalizeStatAlloc(raw = {}) {
+  const out = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
+  if (!raw || typeof raw !== 'object') return out;
+  for (const k of STAT_KEYS) {
+    out[k] = Math.max(0, Math.min(99, Math.floor(Number(raw[k]) || 0)));
+  }
+  return out;
+}
+
+export function computeStatBonuses(statAlloc = {}) {
+  const s = normalizeStatAlloc(statAlloc);
+  return {
+    appliedXpMult: s.STR * 0.02,
+    streakXpPerDay: Math.floor(s.AGI / 3),
+    interviewXpBonus: Math.floor(s.INT / 3) * 2,
+    outreachXpBonus: Math.floor(s.PER / 3) * 2,
+    hpShield: Math.floor(s.VIT / 3),
+    fatiguePerAction: Math.max(4, 9 - Math.floor(s.VIT / 2)),
+  };
+}
+
+export function allocateClassBuild(hunterClass = 'ASSASSIN', availPts = 0, currentAlloc = {}) {
+  const out = normalizeStatAlloc(currentAlloc);
+  let left = Math.max(0, Math.floor(Number(availPts) || 0));
+  const order = CLASS_STAT_BUILDS[hunterClass] || CLASS_STAT_BUILDS.ASSASSIN;
+  const weights = [3, 2, 2, 1, 1];
+  let safety = 0;
+  while (left > 0 && safety < 500) {
+    safety += 1;
+    let progressed = false;
+    for (let i = 0; i < order.length && left > 0; i++) {
+      const k = order[i];
+      const take = Math.min(left, weights[i], 99 - out[k]);
+      if (take > 0) {
+        out[k] += take;
+        left -= take;
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
+  }
+  return out;
+}
+
+export function computeRankProgress({ entries = [], outreach = [], streakDays = 0, statAlloc = null }) {
   const applied = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
   const interviews = entries.filter(e => e.status === 'Interviewing').length;
   const offers = entries.filter(e => e.status === 'Offer').length;
   const outreachCount = outreach.length;
+  const totalInterviews = interviews + offers;
 
-  const xp = applied * 10 + outreachCount * 15 + interviews * 30 + offers * 50 + streakDays * 5;
+  const baseXp = applied * 10 + outreachCount * 15 + interviews * 30 + offers * 50 + streakDays * 5;
+  const statBonuses = computeStatBonuses(statAlloc);
+  const statBonusXp =
+    Math.round(applied * 10 * statBonuses.appliedXpMult) +
+    streakDays * statBonuses.streakXpPerDay +
+    totalInterviews * statBonuses.interviewXpBonus +
+    outreachCount * statBonuses.outreachXpBonus;
+  const xp = baseXp + statBonusXp;
 
   let currentIdx = 0;
   for (let i = 0; i < RANKS.length; i++) {
@@ -269,6 +370,9 @@ export function computeRankProgress({ entries = [], outreach = [], streakDays = 
 
   return {
     xp,
+    baseXp,
+    statBonusXp,
+    statBonuses,
     rank,
     nextRank,
     pct,

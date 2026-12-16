@@ -1,5 +1,5 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
-import { buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeWeeklyGoalAndStreak, getClassRanks, getClassTitles, HUNTER_CLASSES, RANKS } from './gamify.js';
+import { allocateClassBuild, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRanks, getClassTitles, HUNTER_CLASSES, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -101,12 +101,14 @@ function downloadIcsReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onExtractShadow, onChooseClass }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onExtractShadow, onChooseClass, onStatChange }) {
   let entries = [];
   let lastHunterLevel = null;
   let penaltyTimer = null;
   let outreach = [];
   let weeklyGoal = 15;
+  let selectedStatKey = 'STR';
+  let flashStatKey = '';
   let canPersist = true;
   let stageFilter = 'All';
   let searchQuery = '';
@@ -821,7 +823,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function renderRankAndGoal() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
@@ -920,66 +922,155 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
     lastHunterLevel = hunterLevel;
 
-    // Canonical Solo Leveling HP, MP & Fatigue Bars
+    // Canonical Solo Leveling HP, MP & Fatigue Bars (VIT reduces overdue HP penalty & daily fatigue)
+    const bonuses = rankStats.statBonuses || computeStatBonuses(statAlloc);
     const dueNow = countsByStage().due;
-    const hpPct = Math.max(20, 100 - dueNow * 14);
+    const effectiveDue = Math.max(0, dueNow - bonuses.hpShield);
+    const hpPct = Math.max(20, 100 - effectiveDue * 14);
     const mpPct = Math.min(100, Math.max(15, Math.round((goalStats.thisWeekCount / Math.max(1, weeklyGoal)) * 100) + 15));
     const todayActions = entries.filter(e => e.appliedAt === today() || e.savedAt === today()).length + outreach.filter(o => o.date === today()).length;
-    const fatiguePct = Math.min(100, todayActions * 9);
+    const fatiguePct = Math.min(100, todayActions * bonuses.fatiguePerAction);
     const vitalsBar = element('div', 'sl-vitals-bar');
     vitalsBar.innerHTML = `
-      <div class="sl-vital-item is-hp">
-        <span>HP <b>${hpPct}%</b></span>
+      <div class="sl-vital-item is-hp" title="${bonuses.hpShield ? `VIT Shield: ${bonuses.hpShield} overdue alert(s) absorbed` : 'Overdue follow-ups lower HP (-14% each). Allocate VIT to shield!'}">
+        <span>HP <b>${hpPct}%</b>${bonuses.hpShield ? `<small class="sl-vital-shield">🛡${bonuses.hpShield}</small>` : ''}</span>
         <div class="sl-vital-track"><div class="sl-vital-fill" style="width:${hpPct}%"></div></div>
       </div>
       <div class="sl-vital-item is-mp">
         <span>MP <b>${mpPct}%</b></span>
         <div class="sl-vital-track"><div class="sl-vital-fill" style="width:${mpPct}%"></div></div>
       </div>
-      <div class="sl-vital-fatigue">FATIGUE: <b>${fatiguePct}%</b></div>
+      <div class="sl-vital-fatigue" title="${bonuses.fatiguePerAction}% fatigue per today action (lowered by VIT)">FATIGUE: <b>${fatiguePct}%</b></div>
     `;
 
     const statMatrixWrap = element('div', 'sl-stat-matrix-wrap');
     const statPtsBar = element('div', 'sl-stat-pts-bar');
-    statPtsBar.append(element('span', 'sl-stat-pts-lbl', `ABILITY POINTS: ${availStatPts}`));
+    const ptsLbl = element('span', `sl-stat-pts-lbl${availStatPts > 0 ? ' is-available' : ''}`, `ABILITY POINTS: ${availStatPts}`);
+    statPtsBar.append(ptsLbl);
+    const ptsActions = element('div', 'sl-stat-pts-actions');
+    if (availStatPts > 0) {
+      const autoBtn = element('button', 'sl-stat-auto-btn', '⚡ Auto-Build');
+      autoBtn.type = 'button';
+      autoBtn.title = `Auto-allocate ${availStatPts} point(s) tuned for ${hunterClass}`;
+      autoBtn.addEventListener('click', () => {
+        if (availStatPts <= 0) return;
+        const spent = availStatPts;
+        statAlloc = allocateClassBuild(hunterClass, availStatPts, statAlloc);
+        flashStatKey = 'ALL';
+        saveStatAlloc();
+        renderRankAndGoal();
+        onStatChange?.({ action: 'auto', stat: hunterClass, amount: spent, statAlloc: { ...statAlloc } });
+        onChange?.(snapshot());
+      });
+      ptsActions.append(autoBtn);
+    }
     if (spentStatPts > 0) {
       const resetPtsBtn = element('button', 'sl-stat-reset-btn', '↺ Reset');
       resetPtsBtn.type = 'button';
+      resetPtsBtn.title = 'Refund all allocated Ability Points';
       resetPtsBtn.addEventListener('click', () => {
         statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
+        flashStatKey = '';
         saveStatAlloc();
         renderRankAndGoal();
+        onStatChange?.({ action: 'reset', stat: selectedStatKey, amount: 0, statAlloc: { ...statAlloc } });
+        onChange?.(snapshot());
       });
-      statPtsBar.append(resetPtsBtn);
+      ptsActions.append(resetPtsBtn);
     }
+    statPtsBar.append(ptsActions);
+
+    const statInspector = element('div', 'sl-stat-inspector');
+    const updateInspector = () => {
+      const meta = STAT_META[selectedStatKey] || STAT_META.STR;
+      const alloc = statAlloc[selectedStatKey] || 0;
+      const entry = statsList.find(s => s[0] === selectedStatKey) || statsList[0];
+      const baseVal = entry[2] - alloc;
+      statInspector.replaceChildren(
+        element('span', 'sl-stat-insp-name', `${selectedStatKey} · ${meta.name}`),
+        element('span', 'sl-stat-insp-formula', `Base ${baseVal} (${meta.source})${alloc ? ` + ${alloc} alloc` : ''}`),
+        element('span', 'sl-stat-insp-perk', `${meta.describe(alloc)} · ${meta.nextHint(alloc)}`)
+      );
+    };
 
     const statMatrix = element('div', 'sl-stat-grid');
     for (const [abbr, label, val] of statsList) {
-      const cell = element('div', 'sl-stat-cell');
-      cell.title = `${label} attribute${statAlloc[abbr] ? ` (+${statAlloc[abbr]} allocated)` : ''}`;
-      cell.append(element('span', 'sl-stat-k', abbr), element('strong', 'sl-stat-v', String(val)));
-      if (availStatPts > 0) {
-        const plusBtn = element('button', 'sl-stat-plus', '+');
-        plusBtn.type = 'button';
-        plusBtn.title = `Allocate +1 Ability Point to ${abbr}`;
-        plusBtn.setAttribute('aria-label', `Add point to ${abbr}`);
-        plusBtn.addEventListener('click', () => {
-          if (availStatPts <= 0) return;
-          statAlloc[abbr] = (statAlloc[abbr] || 0) + 1;
-          saveStatAlloc();
+      const alloc = statAlloc[abbr] || 0;
+      const meta = STAT_META[abbr];
+      const isSelected = selectedStatKey === abbr;
+      const isFlash = flashStatKey === abbr || flashStatKey === 'ALL';
+      const cell = element('div', `sl-stat-cell${isSelected ? ' is-selected' : ''}${isFlash ? ' is-flash' : ''}`);
+      cell.tabIndex = 0;
+      cell.title = `${meta.name} (${label}${alloc ? `, +${alloc} allocated` : ''}) — ${meta.describe(alloc)}`;
+      cell.addEventListener('click', e => {
+        if (e.target.closest('button')) return;
+        selectedStatKey = abbr;
+        flashStatKey = '';
+        renderRankAndGoal();
+      });
+      cell.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectedStatKey = abbr;
+          flashStatKey = '';
           renderRankAndGoal();
-        });
-        cell.append(plusBtn);
-      }
+        }
+      });
+
+      const head = element('div', 'sl-stat-head');
+      head.append(element('span', 'sl-stat-k', abbr));
+      if (alloc > 0) head.append(element('span', 'sl-stat-alloc', `+${alloc}`));
+
+      const foot = element('div', 'sl-stat-foot');
+      foot.append(element('strong', 'sl-stat-v', String(val)));
+
+      const ctrls = element('div', 'sl-stat-ctrls');
+      const minusBtn = element('button', 'sl-stat-step sl-stat-minus', '−');
+      minusBtn.type = 'button';
+      minusBtn.disabled = alloc <= 0;
+      minusBtn.title = alloc > 0 ? `Refund 1 point from ${abbr}` : `No allocated ${abbr} points to refund`;
+      minusBtn.setAttribute('aria-label', `Remove point from ${abbr}`);
+      minusBtn.addEventListener('click', () => {
+        if ((statAlloc[abbr] || 0) <= 0) return;
+        selectedStatKey = abbr;
+        statAlloc[abbr] -= 1;
+        flashStatKey = abbr;
+        saveStatAlloc();
+        renderRankAndGoal();
+        onStatChange?.({ action: 'refund', stat: abbr, amount: -1, value: val - 1, statAlloc: { ...statAlloc } });
+        onChange?.(snapshot());
+      });
+
+      const plusBtn = element('button', 'sl-stat-step sl-stat-plus', '+');
+      plusBtn.type = 'button';
+      plusBtn.disabled = availStatPts <= 0;
+      plusBtn.title = availStatPts > 0 ? `Allocate +1 Ability Point to ${abbr}` : 'Earn more XP to level up for Ability Points';
+      plusBtn.setAttribute('aria-label', `Add point to ${abbr}`);
+      plusBtn.addEventListener('click', () => {
+        if (availStatPts <= 0) return;
+        selectedStatKey = abbr;
+        statAlloc[abbr] = (statAlloc[abbr] || 0) + 1;
+        flashStatKey = abbr;
+        saveStatAlloc();
+        renderRankAndGoal();
+        onStatChange?.({ action: 'spend', stat: abbr, amount: 1, value: val + 1, statAlloc: { ...statAlloc } });
+        onChange?.(snapshot());
+      });
+
+      ctrls.append(minusBtn, plusBtn);
+      foot.append(ctrls);
+      cell.append(head, foot);
       statMatrix.append(cell);
     }
-    statMatrixWrap.append(statPtsBar, statMatrix);
+    updateInspector();
+    statMatrixWrap.append(statPtsBar, statMatrix, statInspector);
+    flashStatKey = '';
 
-    // Live 5-axis Neon Radar Pentagon SVG
+    // Live 5-axis Interactive Neon Radar Pentagon SVG
     const radarWrap = element('div', 'sl-radar-wrap');
-    const cx = 64;
-    const cy = 64;
-    const maxR = 44;
+    const cx = 72;
+    const cy = 72;
+    const maxR = 46;
     const polar = (idx, pct) => {
       const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
       const r = (maxR * pct) / 100;
@@ -999,14 +1090,31 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       .join('');
     const dataPts = statsList.map((s, i) => polar(i, s[3]));
     const dataPoly = `<polygon class="sl-radar-shape" points="${dataPts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}" />`;
-    const dots = dataPts.map(([x, y]) => `<circle class="sl-radar-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.7" />`).join('');
-    const labels = statsList
-      .map((s, i) => {
-        const [x, y] = polar(i, 126);
-        return `<text class="sl-radar-label" x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle">${s[0]}</text>`;
+    const dots = dataPts
+      .map(([x, y], i) => {
+        const abbr = statsList[i][0];
+        const active = abbr === selectedStatKey ? ' is-active' : '';
+        return `<circle class="sl-radar-dot${active}" data-stat="${abbr}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${abbr === selectedStatKey ? '3.8' : '2.7'}" />`;
       })
       .join('');
-    radarWrap.innerHTML = `<svg viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Hunter attribute radar chart">${ringPolys}${axesLines}${dataPoly}${dots}${labels}</svg>`;
+    const labels = statsList
+      .map((s, i) => {
+        const [x, y] = polar(i, 128);
+        const active = s[0] === selectedStatKey ? ' is-active' : '';
+        return `<text class="sl-radar-label${active}" data-stat="${s[0]}" x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle">${s[0]}</text>`;
+      })
+      .join('');
+    radarWrap.innerHTML = `<svg viewBox="0 0 144 144" width="144" height="144" role="img" aria-label="Hunter attribute radar chart">${ringPolys}${axesLines}${dataPoly}${dots}${labels}</svg>`;
+    radarWrap.querySelectorAll('[data-stat]').forEach(node => {
+      node.addEventListener('click', () => {
+        const key = node.getAttribute('data-stat');
+        if (STAT_KEYS.includes(key)) {
+          selectedStatKey = key;
+          flashStatKey = '';
+          renderRankAndGoal();
+        }
+      });
+    });
 
     const statVisualRow = element('div', 'sl-stat-visual-row');
     statVisualRow.append(radarWrap, statMatrixWrap);
@@ -1100,6 +1208,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       ['Interviews', (st.interviews || 0) * 30],
       ['Offers', (st.offers || 0) * 50],
       ['Streak', (st.streakDays || 0) * 5],
+      ...(rankStats.statBonusXp > 0 ? [['Stats', rankStats.statBonusXp]] : []),
     ]) {
       xpBreak.append(element('span', `sl-xp-chip${val > 0 ? ' has-xp' : ''}`, `${lbl} +${val}`));
     }
@@ -1958,7 +2067,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getCounts: countsByStage,
     getGamification() {
       const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
-      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
       const classRanks = getClassRanks(hunterClass);
       const curIdx = Math.max(0, RANKS.findIndex(r => r.name === base.rank.name));
       return {
@@ -1968,8 +2077,48 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         hunterClass,
         classLocked,
         nameLocked,
+        statAlloc: { ...statAlloc },
         ...goalStats,
       };
+    },
+    getHunterState() {
+      return {
+        statAlloc: { ...statAlloc },
+        hunterName,
+        nameLocked,
+        hunterGuild,
+        hunterClass,
+        classLocked,
+      };
+    },
+    setHunterState(nextState, { silent = true } = {}) {
+      if (!nextState || typeof nextState !== 'object') return;
+      if (nextState.statAlloc && typeof nextState.statAlloc === 'object') {
+        statAlloc = normalizeStatAlloc(nextState.statAlloc);
+        saveStatAlloc();
+      }
+      if (typeof nextState.hunterName === 'string' && nextState.hunterName.trim()) {
+        hunterName = nextState.hunterName.trim().toUpperCase().slice(0, 24);
+        nameLocked = Boolean(nextState.nameLocked);
+        try {
+          localStorage.setItem('gatework-hunter-name', hunterName);
+          if (nameLocked) localStorage.setItem('gatework-name-locked', '1');
+        } catch {}
+      }
+      if (typeof nextState.hunterGuild === 'string') {
+        hunterGuild = nextState.hunterGuild.slice(0, 32);
+        try { localStorage.setItem('gatework-hunter-guild', hunterGuild); } catch {}
+      }
+      if (typeof nextState.hunterClass === 'string' && HUNTER_CLASSES.includes(nextState.hunterClass)) {
+        hunterClass = nextState.hunterClass;
+        classLocked = Boolean(nextState.classLocked);
+        try {
+          localStorage.setItem('gatework-hunter-class', hunterClass);
+          if (classLocked) localStorage.setItem('gatework-class-locked', '1');
+        } catch {}
+      }
+      renderRankAndGoal();
+      if (!silent) onChange?.(snapshot());
     },
     getOutreach: () => outreach.map(o => ({ ...o })),
     getWeeklyGoal: () => weeklyGoal,
