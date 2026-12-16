@@ -387,29 +387,36 @@
 }
 
 /* Signature Eclipse Theme Switch */
+/* ===== Solo Leveling Dual-Realm Mana Gate Theme Toggle ===== */
 #theme-toggle {
-  --eclipse-travel: 42px;
-  --orbit-time: 650ms;
-  --orbit-ease: cubic-bezier(0.55, 0.06, 0.25, 1);
+  --gate-travel: 38px;
   position: relative;
   flex: none;
-  width: 92px;
-  height: 44px;
-  padding: 4px;
+  width: 78px;
+  height: 36px;
+  padding: 3px;
   line-height: 1;
-  border-radius: 999px;
-  border: 1px solid var(--line-subtle);
-  background: var(--panel);
+  border-radius: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--mint) 68%, transparent);
+  background: rgba(4, 10, 26, 0.94);
+  box-shadow: 0 0 18px -6px color-mix(in srgb, var(--mint) 70%, transparent);
   isolation: isolate;
+  cursor: pointer;
+}
+
+[data-theme="light"] #theme-toggle {
+  background: #ffffff;
+  border-color: color-mix(in srgb, var(--mint) 55%, #94a3b8);
+  box-shadow: 0 4px 14px -6px rgba(37, 99, 235, 0.32);
 }
 
 #theme-toggle:hover {
-  filter: none;
   border-color: var(--mint);
+  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--mint) 90%, transparent);
 }
 
 #theme-toggle:active .theme-sky {
-  scale: 0.96;
+  transform: scale(0.96);
 }
 
 .theme-sky {
@@ -418,183 +425,151 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 25px;
-  background: radial-gradient(circle at 25% 50%, #ffe4948f, transparent 55%), linear-gradient(150deg, #4ca5e3, #c0e8ff);
-  box-shadow: inset 0 1px 4px #12385670;
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, rgba(37, 99, 235, 0.14), rgba(245, 158, 11, 0.14)),
+    linear-gradient(135deg, #e0f2fe, #f8fafc);
+  box-shadow: inset 0 0 10px rgba(37, 99, 235, 0.18);
 }
 
 .theme-sky::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 78% 58%, #422d4b, #18233a 44%, #111a2d 78%);
+  background:
+    radial-gradient(circle at 76% 50%, rgba(168, 85, 247, 0.45), transparent 56%),
+    linear-gradient(135deg, #050b1c 0%, #0d1633 55%, #1b0e36 100%);
   opacity: 0;
 }
 
+/* Micro Realm Labels inside track */
 .theme-clouds {
   position: absolute;
-  width: 18px;
-  height: 16px;
-  right: 12px;
-  bottom: -5px;
-  border-radius: 50%;
-  background: #fff;
-  opacity: 0.95;
-  box-shadow: -12px 3px 0 -1px #f5fbff, 10px -2px 0 2px #f5fbff, 23px -6px 0 4px #f5fbff, 20px -10px 0 8px #e0f3ff;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #1d4ed8;
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.theme-clouds::before {
+  content: "DAY";
 }
 
 .theme-stars {
   position: absolute;
-  z-index: 1;
-  left: 12px;
-  top: 9px;
-  width: 2px;
-  height: 2px;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #7dd3fc;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
   opacity: 0;
-  border-radius: 50%;
-  color: #eff8ff;
-  background: currentColor;
-  box-shadow: 4px 14px 0 currentColor, 12px -5px 0 currentColor, 15px 7px 0 1px currentColor, 25px 14px 0 currentColor, 33px -4px 0 currentColor, 52px 12px 0 currentColor;
-}
-
-.theme-stars::before,
-.theme-stars::after {
-  content: "";
-  position: absolute;
+  pointer-events: none;
 }
 
 .theme-stars::before {
-  width: 10px;
-  height: 10px;
-  left: 7px;
-  top: -3px;
-  background: #fffada;
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  content: "DARK";
 }
 
-.theme-stars::after {
-  width: 16px;
-  height: 1px;
-  left: 16px;
-  top: 1px;
-  opacity: 0;
-  border-radius: 100%;
-  background: linear-gradient(90deg, #eff8ff, transparent);
-}
-
-.theme-sun,
-.theme-moon {
-  position: absolute;
-  display: block;
-  z-index: 2;
-  border-radius: 50%;
-}
-
+/* Sliding Holographic Mana Gate Core (Diamond Prism) */
 .theme-sun {
-  width: 27px;
-  height: 27px;
-  top: 4px;
-  left: 7px;
-  background: radial-gradient(circle at 35% 30%, #fffbd2 3%, #ffe777 32%, #ffbf38 68%, #f69726);
-  box-shadow: 0 0 0 4px #fff4b94d, 0 1px 8px #a36b2b83;
-}
-
-.theme-sun::before,
-.theme-sun::after {
-  content: "";
   position: absolute;
-  pointer-events: none;
-  border-radius: 50%;
+  z-index: 2;
+  top: 3px;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #38bdf8, #2563eb 55%, #f59e0b);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.65);
+  display: grid;
+  place-items: center;
 }
 
 .theme-sun::before {
-  inset: -7px;
-  background: repeating-conic-gradient(from 9deg, #fff5be 0deg 8deg, transparent 9deg 35deg, #fff5be 36deg);
-  mask-image: radial-gradient(circle, transparent 52%, #000 55% 61%, transparent 71%);
-  opacity: 0.95;
+  content: "";
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: #ffffff;
+  box-shadow: 0 0 8px #ffffff;
 }
 
-.theme-sun::after {
-  inset: -5px;
-  background: conic-gradient(from 10deg, transparent, #ffdc7970 16%, #fff6c2 23%, transparent 29% 48%, #ffc96f 60%, transparent 69% 90%, #ffe09d60);
-  mask-image: radial-gradient(circle, transparent 45%, #000 49%, transparent 70%);
+/* Dark Mode Shadow Core overlay */
+.theme-moon {
+  position: absolute;
+  z-index: 3;
+  top: 3px;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #090d1f 0%, #3b0764 55%, #7c3aed 100%);
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.9), inset 0 0 8px rgba(56, 189, 248, 0.7);
+  opacity: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.theme-moon::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1.5px solid #38bdf8;
+  background: #c084fc;
+  box-shadow: 0 0 10px #38bdf8;
+}
+
+.theme-animated .theme-sky {
+  transition: transform 150ms ease;
+}
+
+.theme-animated .theme-sky::before,
+.theme-animated .theme-clouds,
+.theme-animated .theme-stars {
+  transition: opacity 280ms ease;
+}
+
+.theme-animated .theme-sun,
+.theme-animated .theme-moon {
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+
+[data-theme="dark"] .theme-sky::before,
+[data-theme="dark"] .theme-stars {
+  opacity: 1;
+}
+
+[data-theme="dark"] .theme-clouds {
   opacity: 0;
 }
 
-.theme-moon {
-  width: 23px;
-  height: 23px;
-  top: 6px;
-  left: 9px;
-  z-index: 3;
-  transform: translate(86px, -5px);
-  background:
-    radial-gradient(circle at 64% 32%, #425067 0 9%, transparent 11%),
-    radial-gradient(circle at 39% 67%, #29364c 0 13%, transparent 15%),
-    radial-gradient(circle at 64% 74%, #303c50 0 7%, transparent 9%),
-    radial-gradient(circle at 65% 23%, #29364b, #131b2d 62%);
-  box-shadow: inset 0 0 1px 1px #181621;
-}
-
-.theme-animated .theme-sky { transition: scale 180ms ease; }
-.theme-animated .theme-sky::before,
-.theme-animated :is(.theme-clouds, .theme-stars) { transition: opacity 450ms ease, transform var(--orbit-time) var(--orbit-ease); }
-.theme-animated .theme-sun { transition: transform var(--orbit-time) var(--orbit-ease), box-shadow 480ms ease; }
-.theme-animated .theme-sun::before,
-.theme-animated .theme-sun::after { transition: opacity 480ms ease; }
-.theme-animated .theme-moon { transition: transform var(--orbit-time) var(--orbit-ease) 75ms; }
-
-[data-theme="dark"] .theme-sky::before,
-[data-theme="dark"] .theme-stars { opacity: 1; }
-[data-theme="dark"] .theme-clouds { transform: translate(16px, 14px); opacity: 0; }
 [data-theme="dark"] .theme-sun {
-  transform: translateX(var(--eclipse-travel));
-  box-shadow: 0 0 3px 1px #fff2b8, 0 0 10px 2px #ffc8759c, 0 0 17px 4px #ff984f44;
-}
-[data-theme="dark"] .theme-sun::before { opacity: 0; }
-[data-theme="dark"] .theme-sun::after { opacity: 1; }
-[data-theme="dark"] .theme-moon { transform: translateX(var(--eclipse-travel)); }
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-theme="light"] .theme-sun::before { animation: solar-rays 8s linear infinite; }
-  [data-theme="light"] .theme-clouds { animation: clouds-drift 5s ease-in-out infinite alternate; }
-  [data-theme="dark"] .theme-sun::after { animation: corona-shimmer 4s ease-in-out infinite alternate; }
-  [data-theme="dark"] .theme-stars::before { animation: star-twinkle 2.8s ease-in-out infinite; }
-  [data-theme="dark"] .theme-stars::after { animation: shooting-star 7s ease-out infinite; }
+  transform: translateX(var(--gate-travel));
+  opacity: 0;
 }
 
-@keyframes solar-rays {
-  from { transform: rotate(0turn) scale(0.94); }
-  50% { transform: rotate(0.5turn) scale(1.08); }
-  to { transform: rotate(1turn) scale(0.94); }
-}
-
-@keyframes clouds-drift {
-  from { translate: 0 0; }
-  to { translate: -4px 2px; }
-}
-
-@keyframes corona-shimmer {
-  from { transform: rotate(-14deg) scale(0.96); }
-  to { transform: rotate(35deg) scale(1.12); }
-}
-
-@keyframes star-twinkle {
-  0%, 100% { opacity: 0.5; scale: 0.72; }
-  50% { opacity: 1; scale: 1.15; }
-}
-
-@keyframes shooting-star {
-  0%, 77% { opacity: 0; transform: translate(8px, -3px) rotate(-24deg); }
-  81% { opacity: 0.9; }
-  88%, 100% { opacity: 0; transform: translate(-19px, 10px) rotate(-24deg); }
+[data-theme="dark"] .theme-moon {
+  transform: translateX(var(--gate-travel));
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #theme-toggle:active .theme-sky { scale: 1; }
+  #theme-toggle:active .theme-sky { transform: none; }
   .theme-animated .theme-sky::before,
-  .theme-animated .theme-sun::before,
-  .theme-animated .theme-sun::after,
   .theme-animated :is(.theme-sky, .theme-clouds, .theme-stars, .theme-sun, .theme-moon) {
     transition: none;
   }

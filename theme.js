@@ -12,7 +12,8 @@
       root.dataset.theme = theme;
       const dark = theme === 'dark';
       toggle.setAttribute('aria-pressed', String(dark));
-      toggle.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+      toggle.setAttribute('aria-label', dark ? 'Shadow Realm dark mode' : "Ruler's Light mode");
+      toggle.title = dark ? "Shadow Realm active — Switch to Ruler's Light mode" : "Ruler's Light active — Switch to Shadow Realm dark mode";
     }
 
     function setTheme(theme, { silent = false } = {}) {
