@@ -533,6 +533,8 @@ function updatePipelineStats() {
   const active = applied + (counts.Interviewing || 0) + (counts.Offer || 0);
   const navCount = byId('nav-tracker-count');
   if (navCount) navCount.textContent = String(total);
+  const navApplied = byId('nav-applied-count');
+  if (navApplied) navApplied.textContent = String(applied);
   const statPipeline = byId('stat-pipeline');
   const statPipelineSub = byId('stat-pipeline-sub');
   if (statPipeline) statPipeline.textContent = total === 1 ? '1 saved' : `${total} saved`;
