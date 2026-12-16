@@ -2319,3 +2319,20 @@
   font-weight: 700;
   color: var(--evo-color, var(--muted));
 }
+
+.sl-evo-branch.is-mystery .sl-evo-name {
+  letter-spacing: 0.14em;
+  opacity: 0.78;
+}
+
+.tracker-ladder-toggle.is-evolved-ladder {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 52%, transparent);
+  background: color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 7%, transparent);
+  box-shadow: 0 0 22px -10px color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 72%, transparent);
+}
+
+.tracker-ladder-toggle.is-evolved-ladder summary {
+  color: var(--class-color, var(--mint, #38bdf8));
+}

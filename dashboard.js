@@ -345,6 +345,7 @@ const tracker = initTracker({
   onOpenProgression: progData => openProgressionDialog(progData),
   onChooseClass: currentCls => openClassDialog(currentCls),
   onOpenEvolve: payload => openEvolveDialog(payload),
+  onEvolutionReady: payload => openEvolveDialog(payload, { surprise: true }),
   onRequestSignIn: () => byId('account-btn')?.click(),
   onExtractShadow: (job, status) => {
     const rm = getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
@@ -2550,10 +2551,7 @@ function openClassDialog(currentCls) {
         card.className = `sl-class-card${pendingClassChoice === cls ? ' is-picked' : ''}`;
         card.style.setProperty('--cls-color', info.color);
         const branchChips = branches
-          .map(b => {
-            const bInfo = CLASS_PROFILES[b.target] || {};
-            return `<span class="sl-branch-mini"><b>${b.stat}</b> → ${bInfo.crest || ''} ${b.target}</span>`;
-          })
+          .map(b => `<span class="sl-branch-mini"><b>${b.stat}</b> → ❓ ???</span>`)
           .join('');
         card.innerHTML = `
           <span class="sl-class-card-head"><span>${info.crest}</span><span>${cls}</span></span>
@@ -2570,7 +2568,7 @@ function openClassDialog(currentCls) {
     );
     if (pendingClassChoice) {
       const branches = CLASS_EVOLUTIONS[pendingClassChoice] || [];
-      const branchSummary = branches.map(b => `${b.stat} → ${b.target}`).join(' · ');
+      const statHints = branches.map(b => b.stat).join(' / ');
       if (classWarnTitle) {
         classWarnTitle.textContent = signedIn
           ? '[ ! ] PERMANENT BASE CLASS BINDING'
@@ -2578,8 +2576,8 @@ function openClassDialog(currentCls) {
       }
       if (classWarnText) {
         classWarnText.textContent = signedIn
-          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. At LV.3 (50 XP), your top build stat evolves you into: ${branchSummary}.`
-          : `Evolves at LV.3 (50 XP) based on your dominant stat build: ${branchSummary}. Switch freely as a guest, or sign in to bind.`;
+          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. At LV.3 (50 XP), your dominant ${statHints} build will trigger a surprise Hidden Job Change Quest!`
+          : `At LV.3 (50 XP), your dominant ${statHints} build triggers a surprise Hidden Ascension! Switch freely as a guest, or sign in to bind.`;
       }
       if (classConfirmBtn) {
         classConfirmBtn.disabled = false;
@@ -2606,15 +2604,24 @@ const evolveConfirmBtn = byId('sl-evolve-confirm');
 const evolveBaseBtn = byId('sl-evolve-base-btn');
 let pendingEvolutionTarget = '';
 
-function openEvolveDialog(payload) {
+function openEvolveDialog(payload, { surprise = false } = {}) {
   if (!evolveDialog || !evolveGrid) return;
+  if (surprise && document.querySelector('dialog[open]')) return;
   const evo = payload || tracker.getEvolutionPayload?.();
   if (!evo) return;
   const baseInfo = CLASS_PROFILES[evo.baseClass] || CLASS_PROFILES.ASSASSIN;
   pendingEvolutionTarget = evo.unlocked && !evo.isEvolved ? evo.recommendedBranch.target : '';
 
+  const titleEl = byId('sl-evolve-title');
+  if (titleEl) {
+    titleEl.textContent = evo.isEvolved
+      ? 'ASCENDED CLASS · EVOLUTION RECORD'
+      : surprise || evo.unlocked
+        ? 'HIDDEN JOB CHANGE QUEST TRIGGERED!'
+        : 'HIDDEN ASCENSION CHAMBER';
+  }
   if (evolveBadgeEl) {
-    evolveBadgeEl.textContent = evo.isEvolved ? 'ASCENDED ✦' : evo.unlocked ? 'READY TO EVOLVE' : `${evo.xp}/${evo.minXp} XP`;
+    evolveBadgeEl.textContent = evo.isEvolved ? 'ASCENDED ✦' : evo.unlocked ? 'SEAL BROKEN ⚡' : `${evo.xp}/${evo.minXp} XP`;
   }
   if (evolveBaseBtn) {
     evolveBaseBtn.hidden = Boolean(tracker.isClassLocked?.());
@@ -2622,8 +2629,8 @@ function openEvolveDialog(payload) {
   if (evolveStatusEl) {
     const pct = Math.min(100, Math.round((evo.xp / evo.minXp) * 100));
     evolveStatusEl.innerHTML = evo.isEvolved
-      ? `<div class="sl-evo-banner is-done"><strong>${baseInfo.crest} ${evo.baseClass} ▸ ${CLASS_PROFILES[evo.currentClass]?.crest || ''} ${evo.currentClass}</strong><span>Ascension complete — your evolved ladder, roster, surge & titles are active.</span></div>`
-      : `<div class="sl-evo-banner"><strong>${baseInfo.crest} BASE CLASS: ${evo.baseClass}</strong><span>${evo.unlocked ? `LV.3 reached (${evo.xp} XP) — your dominant <b>${evo.recommendedBranch.stat}</b> build unlocks <b>${evo.recommendedBranch.target}</b>!` : `Reach LV.3 (${evo.minXp} XP) to awaken your evolution — ${evo.xpNeeded} XP remaining.`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
+      ? `<div class="sl-evo-banner is-done"><strong>${baseInfo.crest} ${evo.baseClass} ▸ ${CLASS_PROFILES[evo.currentClass]?.crest || ''} ${evo.currentClass}</strong><span>Ascension unlocked — your 12-Tier Awakening Ladder, Roster, Surge &amp; 7 Titles have permanently transformed!</span></div>`
+      : `<div class="sl-evo-banner"><strong>${baseInfo.crest} BASE CLASS: ${evo.baseClass}</strong><span>${evo.unlocked ? `LV.3 achieved (${evo.xp} XP)! Your dominant <b>${evo.recommendedBranch.stat}</b> build has broken the seal on a <b>HIDDEN CLASS</b> — click below to reveal &amp; awaken it!` : `Reach LV.3 (${evo.minXp} XP) to break the seal — ${evo.xpNeeded} XP remaining. Your dominant build stat secretly decides which hidden class awakens!`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
   }
 
   evolveGrid.replaceChildren(
@@ -2636,28 +2643,42 @@ function openEvolveDialog(payload) {
       const isBuildMatch = !evo.isEvolved && br.isMatch;
       const card = document.createElement('div');
       card.className = `sl-evolve-card${isCurrent ? ' is-ascended' : isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
-      card.style.setProperty('--cls-color', info.color || '#38bdf8');
-      const stateLabel = isCurrent
-        ? '✦ ASCENDED'
-        : isReadyBranch
-          ? '★ BUILD MATCH · READY'
+      card.style.setProperty('--cls-color', isCurrent ? (info.color || '#38bdf8') : baseInfo.color || '#38bdf8');
+      if (isCurrent) {
+        card.innerHTML = `
+          <div class="sl-evolve-card-top">
+            <span class="sl-evolve-stat-pill">${br.stat} BUILD</span>
+            <span class="sl-evolve-state">✦ AWAKENED</span>
+          </div>
+          <div class="sl-class-card-head"><span>${info.crest || ''}</span><span>${br.target}</span></div>
+          <p>${br.blurb}</p>
+          <div class="sl-evolve-meta">
+            <small>ROSTER: ${rm.rosterTitle}</small>
+            <small>SURGE: ${rm.surgeLabel}</small>
+            <small>APEX: ${topTier}</small>
+            <small>12-TIER LADDER: TRANSFORMED ✓</small>
+          </div>
+        `;
+      } else {
+        const stateLabel = isReadyBranch
+          ? '★ SEAL BROKEN · READY'
           : isBuildMatch
-            ? `★ BUILD MATCH · +${evo.xpNeeded} XP`
-            : `🔒 RAISE ${br.stat} (+${br.neededPoints} PTS)`;
-      card.innerHTML = `
-        <div class="sl-evolve-card-top">
-          <span class="sl-evolve-stat-pill">${br.stat} BUILD</span>
-          <span class="sl-evolve-state">${stateLabel}</span>
-        </div>
-        <div class="sl-class-card-head"><span>${info.crest || ''}</span><span>${br.target}</span></div>
-        <p>${br.blurb}</p>
-        <div class="sl-evolve-meta">
-          <small>ROSTER: ${rm.rosterTitle}</small>
-          <small>SURGE: ${rm.surgeLabel}</small>
-          <small>APEX: ${topTier}</small>
-          <small>YOUR ${br.stat}: ${br.totalValue} (+${br.allocValue} allocated)</small>
-        </div>
-      `;
+            ? `★ RESONATING · +${evo.xpNeeded} XP`
+            : `🔒 SEALED · +${br.neededPoints} ${br.stat}`;
+        card.innerHTML = `
+          <div class="sl-evolve-card-top">
+            <span class="sl-evolve-stat-pill">${br.stat} PATH</span>
+            <span class="sl-evolve-state">${stateLabel}</span>
+          </div>
+          <div class="sl-class-card-head"><span>❓</span><span>HIDDEN ASCENSION</span></div>
+          <p>${isReadyBranch ? `Strong ${br.stat} mana resonance detected! Break the seal to reveal your evolved class &amp; unlock its transformed 12-Tier Awakening Ladder.` : `A secret ${evo.baseClass} evolution bound to the ${br.stat} stat. Hidden until awakened.`}</p>
+          <div class="sl-evolve-meta">
+            <small>CLASS NAME: ???</small>
+            <small>LADDER &amp; ROSTER: ???</small>
+            <small>YOUR ${br.stat}: ${br.totalValue} (+${br.allocValue} allocated)</small>
+          </div>
+        `;
+      }
       return card;
     })
   );
@@ -2665,26 +2686,26 @@ function openEvolveDialog(payload) {
   if (evolveHintEl) {
     evolveHintEl.textContent = evo.isEvolved
       ? evo.signedIn
-        ? 'Your Ascension is bound to your signed-in account.'
-        : 'Guest mode: click "Switch Base Class" if you want to try another class tree.'
-      : `Strict Build Evolution: invest your Ability Points (+ / ↺ Reset) in your Status Window to raise INT, VIT, AGI, STR, or PER and steer which branch unlocks.`;
+        ? 'Your Ascended Class & transformed 12-Tier Awakening Ladder are bound to your account.'
+        : 'Guest mode: click "Switch Base Class" to explore other hidden evolution paths.'
+      : `Tip: Use + / ↺ Reset on Ability Points in your Status Window before breaking the seal if you want to resonate with a different stat path!`;
   }
 
   if (evolveConfirmBtn) {
     if (evo.isEvolved) {
       evolveConfirmBtn.disabled = true;
-      evolveConfirmBtn.textContent = `✦ Ascended as ${evo.currentClass}`;
+      evolveConfirmBtn.textContent = `✦ Awakened: ${evo.currentClass}`;
     } else if (evo.unlocked) {
-      const recInfo = CLASS_PROFILES[evo.recommendedBranch.target] || {};
       evolveConfirmBtn.disabled = false;
-      evolveConfirmBtn.textContent = `⚡ Evolve into ${recInfo.crest || ''} ${evo.recommendedBranch.target}`;
+      evolveConfirmBtn.textContent = `⚡ Break ${evo.recommendedBranch.stat} Seal & Reveal Class`;
     } else {
       evolveConfirmBtn.disabled = true;
       evolveConfirmBtn.textContent = `🔒 Unlocks at LV.3 (${evo.xp}/${evo.minXp} XP)`;
     }
   }
 
-  playSystemChime('quest');
+  playSystemChime(surprise ? 'levelup' : 'quest');
+  if (surprise) triggerShockwave(baseInfo.color || '#38bdf8');
   evolveDialog.showModal();
 }
 
@@ -2700,28 +2721,30 @@ evolveConfirmBtn?.addEventListener('click', () => {
   if (!pendingEvolutionTarget) return;
   const signedIn = Boolean(account?.isSignedIn?.());
   if (signedIn) {
-    const ok = window.confirm(`[ ! ] PERMANENT CLASS EVOLUTION\n\nEvolve into "${pendingEvolutionTarget}"?\nThis Ascension is permanent on your signed-in account.`);
+    const ok = window.confirm(`[ ! ] PERMANENT HIDDEN ASCENSION\n\nBreak the seal and permanently evolve your Hunter Class?\nYour new evolved class & 12-Tier Awakening Ladder will be bound to your account.`);
     if (!ok) return;
   }
   const res = tracker.evolveClass?.(pendingEvolutionTarget);
   if (res?.ok) {
-    evolveDialog?.close();
     updatePipelineStats();
     const info = CLASS_PROFILES[res.hunterClass] || {};
     const rm = getClassRosterMeta(res.hunterClass);
     applyAccent(rm.accent);
     activeSurgeColor = info.color || rm.color || '#a855f7';
-    manaSurgeUntil = Date.now() + 3000;
+    manaSurgeUntil = Date.now() + 3200;
     triggerShockwave(activeSurgeColor);
     setTimeout(() => triggerShockwave('#38bdf8'), 200);
+    // Re-render modal briefly with the big REVEAL, then celebrate!
+    evolveDialog?.close();
     triggerSystemAlert(
-      `EVOLVED: ${res.hunterClass}`,
-      `${res.baseClass} ▸ ${res.hunterClass} · NEW LADDER, ROSTER & SURGE UNLOCKED`,
-      'CLASS ASCENSION',
+      `${info.crest || '⚡'} ${res.hunterClass}`,
+      `${res.baseClass} ▸ ${res.hunterClass} · 12-TIER AWAKENING LADDER TRANSFORMED!`,
+      'HIDDEN CLASS AWAKENED',
       { arise: true }
     );
     playSystemChime('levelup');
-    spawnXpPopup(`⚡ ${res.hunterClass}`, { gold: true });
+    spawnXpPopup(`✦ ${res.hunterClass}`, { gold: true });
+    setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1550);
   } else if (res?.reason) {
     showToast(res.reason);
   }
@@ -2904,8 +2927,13 @@ function openProgressionDialog(progData) {
   const { hunterClass, classProfile, classRanks, currentRankIdx, xp, hunterLevel, titlesDefs } = data;
   const accent = classProfile?.color || '#38bdf8';
   ladderDialog.style.setProperty('--ladder-color', accent);
+  const baseCls = getBaseClass(hunterClass);
   const titleEl = byId('sl-ladder-title');
-  if (titleEl) titleEl.textContent = `${classProfile?.crest || '⚔'} ${hunterClass} · LADDER & TITLES`;
+  if (titleEl) {
+    titleEl.textContent = baseCls !== hunterClass
+      ? `${classProfile?.crest || '⚔'} ${baseCls} ▸ ${hunterClass} · ASCENDED LADDER`
+      : `${classProfile?.crest || '⚔'} ${hunterClass} · LADDER & TITLES`;
+  }
   const unlockedCount = titlesDefs.filter(t => t.unlocked).length;
   const badgeEl = byId('sl-ladder-badge');
   if (badgeEl) badgeEl.textContent = `LV.${hunterLevel} · ${xp} XP · ${unlockedCount}/${titlesDefs.length} TITLES`;

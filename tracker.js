@@ -103,9 +103,11 @@ function downloadIcsReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onOpenEvolve, onStatChange, onRequestSignIn, isSignedIn = () => false }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onOpenEvolve, onEvolutionReady, onStatChange, onRequestSignIn, isSignedIn = () => false }) {
   let entries = [];
   let lastHunterLevel = null;
+  let lastEvoUnlocked = null;
+  let justEvolvedOpenLadder = false;
   let penaltyTimer = null;
   let outreach = [];
   let weeklyGoal = 15;
@@ -1262,10 +1264,16 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
 
     const ladderWrap = document.createElement('details');
-    ladderWrap.className = 'tracker-ladder-toggle';
+    ladderWrap.className = `tracker-ladder-toggle${evolvedNow ? ' is-evolved-ladder' : ''}`;
+    if (justEvolvedOpenLadder) {
+      ladderWrap.open = true;
+      justEvolvedOpenLadder = false;
+    }
     const unlockedRankCount = classRanks.filter(r => rankStats.xp >= r.minXp).length;
     const ladderSummary = document.createElement('summary');
-    ladderSummary.textContent = `${classProfile.crest} ${hunterClass} Awakening Ladder (${unlockedRankCount}/${classRanks.length} Tiers)`;
+    ladderSummary.textContent = evolvedNow
+      ? `${classProfile.crest} ${hunterClass} ASCENDED LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
+      : `${classProfile.crest} ${hunterClass} Awakening Ladder (${unlockedRankCount}/${classRanks.length} Tiers)`;
 
     const ladderProg = element('div', 'sl-ladder-prog');
     const ladderProgFill = element('div', 'sl-ladder-prog-fill');
@@ -1355,16 +1363,16 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       })()
     );
 
-    // Live Build-Driven Evolution Path HUD
+    // Live Build-Driven Evolution Path HUD (Mystery/Surprise until evolved!)
     const statsMap = Object.fromEntries(statsList.map(([k, , val]) => [k, val]));
     const evoStatus = getEvolutionStatus({ hunterClass, xp: rankStats.xp, statAlloc, statsMap });
     const evoCard = element('div', `sl-evo-card${evoStatus.isEvolved ? ' is-ascended' : evoStatus.unlocked ? ' is-ready' : ''}`);
     const evoHead = element('div', 'sl-evo-head');
     if (evoStatus.isEvolved) {
       evoHead.append(
-        element('span', 'sl-evo-title', `✦ ASCENDED PATH · ${evoStatus.baseClass} ▸ ${hunterClass}`),
+        element('span', 'sl-evo-title', `✦ ASCENDED PATH · ${evoStatus.baseClass} ▸ ${classProfile.crest} ${hunterClass}`),
         (() => {
-          const b = element('button', 'tracker-button sl-evo-btn', 'View Tree');
+          const b = element('button', 'tracker-button sl-evo-btn', 'View Ascension');
           b.type = 'button';
           b.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
           return b;
@@ -1372,18 +1380,17 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       );
     } else {
       const rec = evoStatus.recommendedBranch;
-      const recInfo = CLASS_PROFILES[rec.target] || {};
       const statusPillText = evoStatus.unlocked
-        ? `⚡ EVOLVE → ${recInfo.crest || ''} ${rec.target}`
-        : `LV.3 (${evoStatus.minXp} XP) · +${evoStatus.xpNeeded} XP`;
+        ? '⚡ HIDDEN AWAKENING READY!'
+        : `🔒 LV.3 (${evoStatus.minXp} XP) · +${evoStatus.xpNeeded} XP`;
       const evoBtn = element('button', `tracker-button sl-evo-btn${evoStatus.unlocked ? ' is-pulse' : ''}`, statusPillText);
       evoBtn.type = 'button';
       evoBtn.title = evoStatus.unlocked
-        ? `Your dominant ${rec.stat} build unlocked ${rec.target}! Click to evolve.`
-        : `Reach ${evoStatus.minXp} XP (LV.3) to evolve. Click to preview all 3 ${evoStatus.baseClass} branches.`;
+        ? `Your ${rec.stat} resonance broke the seal! Click to reveal & awaken your hidden class.`
+        : `Reach ${evoStatus.minXp} XP (LV.3) to trigger a Hidden Job Change surprise based on your stat build.`;
       evoBtn.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
       evoHead.append(
-        element('span', 'sl-evo-title', `⚡ EVOLUTION TREE · ${evoStatus.baseClass}`),
+        element('span', 'sl-evo-title', `🔒 HIDDEN ASCENSION · ${evoStatus.baseClass}`),
         evoBtn
       );
     }
@@ -1393,16 +1400,38 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       const isCurrentEvo = hunterClass === br.target;
       const chip = element(
         'button',
-        `sl-evo-branch${isCurrentEvo ? ' is-active' : br.isMatch && !evoStatus.isEvolved ? ' is-match' : ''}`
+        `sl-evo-branch${isCurrentEvo ? ' is-active' : br.isMatch && !evoStatus.isEvolved ? ' is-match' : ' is-mystery'}`
       );
       chip.type = 'button';
-      chip.style.setProperty('--evo-color', bInfo.color || '#38bdf8');
-      chip.title = `${br.label} — ${br.blurb}`;
-      chip.innerHTML = `<span class="sl-evo-stat">${br.stat}</span><span class="sl-evo-name">${bInfo.crest || ''} ${br.target}</span><span class="sl-evo-flag">${isCurrentEvo ? 'ACTIVE' : br.isMatch && !evoStatus.isEvolved ? '★ BUILD' : `+${br.neededPoints} ${br.stat}`}</span>`;
+      chip.style.setProperty('--evo-color', isCurrentEvo ? (bInfo.color || '#38bdf8') : 'var(--class-color, #38bdf8)');
+      chip.title = isCurrentEvo
+        ? `${br.target} — Ascended from ${br.stat} build`
+        : `Hidden ${br.stat} Ascension — reach LV.3 (50 XP) with ${br.stat} as your dominant build stat to reveal!`;
+      const displayName = isCurrentEvo ? `${bInfo.crest || ''} ${br.target}` : '❓ ???';
+      const flagText = isCurrentEvo ? 'ASCENDED' : br.isMatch && !evoStatus.isEvolved ? '★ RESONATING' : `+${br.neededPoints} ${br.stat}`;
+      chip.innerHTML = `<span class="sl-evo-stat">${br.stat}</span><span class="sl-evo-name">${displayName}</span><span class="sl-evo-flag">${flagText}</span>`;
       chip.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
       evoBranches.append(chip);
     }
     evoCard.append(evoHead, evoBranches);
+
+    // Trigger automatic surprise evolution popup the moment LV.3 (50 XP) is achieved!
+    if (!evoStatus.isEvolved) {
+      if (evoStatus.unlocked && lastEvoUnlocked === false) {
+        setTimeout(() => onEvolutionReady?.(buildEvolutionPayload()), 250);
+      } else if (evoStatus.unlocked && lastEvoUnlocked === null) {
+        try {
+          const promptKey = `gatework-evo-prompted-${evoStatus.baseClass}`;
+          if (!sessionStorage.getItem(promptKey)) {
+            sessionStorage.setItem(promptKey, '1');
+            setTimeout(() => onEvolutionReady?.(buildEvolutionPayload()), 1100);
+          }
+        } catch {}
+      }
+      lastEvoUnlocked = evoStatus.unlocked;
+    } else {
+      lastEvoUnlocked = true;
+    }
 
     rankInfo.append(
       identityRow,
@@ -2412,11 +2441,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         return { ok: false, reason: `Your build currently unlocks ${match?.target || 'another branch'}` };
       }
       hunterClass = targetClass;
+      justEvolvedOpenLadder = true;
       try {
         localStorage.setItem('gatework-hunter-class', hunterClass);
       } catch {}
-      feedback.textContent = `CLASS EVOLVED! ${evo.baseClass} ascended into ${hunterClass}!`;
-      renderRankAndGoal();
+      feedback.textContent = `HIDDEN CLASS AWAKENED! ${evo.baseClass} evolved into ${hunterClass} — your 12-Tier Awakening Ladder has transformed!`;
+      render();
       onChange?.(snapshot());
       return { ok: true, baseClass: evo.baseClass, hunterClass };
     },
