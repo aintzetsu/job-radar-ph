@@ -1868,8 +1868,40 @@ export const RANKS = [
   { name: 'Vanguard', slTitle: 'Guild Master', grade: 'A+', minXp: 950, badge: '💎', color: '#8b5cf6', perk: 'Ahjin Guild discipline & elite follow-ups', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 18 3 22 9 12 21 2 9 6 3"/><line x1="2" y1="9" x2="22" y2="9"/></svg>' },
   { name: 'Commander', slTitle: 'S-Rank Awakened', grade: 'S', minXp: 1300, badge: '⚔️', color: '#ec4899', perk: 'Jeju Island S-Rank Raid tier authority', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>' },
   { name: 'Grandmaster', slTitle: 'National Level Hunter', grade: 'NAT', minXp: 1800, badge: '👑', color: '#fbbf24', perk: 'Ruler-vessel offer strategist', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></svg>' },
-  { name: 'Apex Legend', slTitle: 'Shadow Monarch', grade: 'MON', minXp: 2500, badge: '🏆', color: '#c084fc', perk: 'ARISE — Unstoppable offer-closing Sovereign', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>' },
+  { name: 'Apex Legend', slTitle: 'Shadow Monarch', grade: 'MON', minXp: 2500, badge: '👑', color: '#c084fc', perk: 'ARISE — Unstoppable offer-closing Sovereign', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 8l6-3-2.5 11h-13L3 5l6 3 3-6Z"/><path d="M5.5 20h13"/><polygon points="12,10 14,13 12,16 10,13" fill="currentColor" stroke="none"/></svg>' },
 ];
+
+/** Bespoke Solo Leveling SVG Class Crest (reacts to Base Class, LV.20 Evolution & LV.50 Strongest Mythic Form). */
+export function getClassCrestSvg({ baseClass = 'ASSASSIN', hunterClass = 'ASSASSIN', evolved = false, mythic = false } = {}) {
+  const base = BASE_CLASSES.includes(baseClass) ? baseClass : getBaseClass(hunterClass);
+  const outerRing = mythic
+    ? '<polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.9"/><polygon points="32,8 52,19.5 52,44.5 32,56 12,44.5 12,19.5" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity="0.65"/><path d="M23 11 27 16 32 9 37 16 41 11 39 19H25Z" fill="currentColor" opacity="0.95"/>'
+    : evolved
+      ? '<polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.8"/><circle cx="32" cy="32" r="23" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4" opacity="0.5"/>'
+      : '<polygon points="32,5 55,18.5 55,45.5 32,59 9,45.5 9,18.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.55"/>';
+
+  const coreByBase = {
+    // Crossed Kasaka's Fangs (twin curved assassin daggers)
+    ASSASSIN: '<path d="M19 45 43 19l3 3-20 23-4 2-3-2Z" fill="currentColor" opacity="0.95"/><path d="M45 45 21 19l-3 3 20 23 4 2 3-2Z" fill="currentColor" opacity="0.72"/><polygon points="32,27 36,32 32,37 28,32" fill="#ffffff"/>',
+    // Arcane Hexagram & Mana Star
+    MAGE: '<polygon points="32,16 45,39 19,39" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="32,48 45,25 19,25" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="32" cy="32" r="4.5" fill="#ffffff"/>',
+    // Crossed Greatswords & Vanguard Crest
+    FIGHTER: '<path d="M18 46 44 18M44 18l-6 1M44 18l-1 6M46 46 20 18M20 18l6 1M20 18l1 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M22 40 28 46M42 40 36 46" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="32" cy="32" r="3.5" fill="#ffffff"/>',
+    // Citadel Aegis Tower Shield with Runic Core
+    TANK: '<path d="M32 16 46 21v11c0 8.5-6 14.5-14 17-8-2.5-14-8.5-14-17V21l14-5Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2.2"/><path d="M32 22v19M24 30h16" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>',
+    // Radiant Winged Sanctuary Halo & Staff
+    HEALER: '<path d="M32 18v28M23 28h18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17 31c4-6 9-8 15-8s11 2 15 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="32" cy="28" r="4" fill="#ffffff"/>',
+    // Sovereign Longbow & Target Crosshair
+    RANGER: '<circle cx="32" cy="32" r="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15v8M32 41v8M15 32h8M41 32h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><polygon points="32,27 37,32 32,37 27,32" fill="#ffffff"/>',
+  };
+
+  // Special Shadow Monarch Sovereign Sigil (Crown + Shadow Eye + Twin Fangs)
+  const core = hunterClass === 'SHADOW MONARCH'
+    ? '<path d="M20 44 32 18l12 26-12-6-12 6Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M21 31c4-4 18-4 22 0-4 4-18 4-22 0Z" fill="#ffffff" opacity="0.95"/><circle cx="32" cy="31" r="2.6" fill="#030712"/>'
+    : (coreByBase[base] || coreByBase.ASSASSIN);
+
+  return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">${outerRing}${core}</svg>`;
+}
 
 export function computeStreakDays(dates, todayStr) {
   const valid = new Set(dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || '')));

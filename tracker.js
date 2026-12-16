@@ -1,7 +1,7 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -923,10 +923,19 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     rankCard.style.setProperty('--class-color', classProfile.color);
     const guildInfo = getEffectiveGuild();
 
+    const baseClass = getBaseClass(hunterClass);
+    const evolvedNow = isEvolvedClass(hunterClass);
+    const mythicForm = evolvedNow && mythicAscended ? getMythicEvolution(hunterClass) : null;
+    const crestColor = mythicForm?.color || classProfile.color || rankStats.rank.color || '#38bdf8';
+
     const left = element('div', 'tracker-rank-col');
-    const crest = element('div', 'tracker-rank-crest');
-    crest.innerHTML = rankStats.rank.icon;
-    crest.style.background = `linear-gradient(135deg, ${rankStats.rank.color}, var(--mint, #a8f57e))`;
+    const crest = document.createElement('button');
+    crest.type = 'button';
+    crest.className = `tracker-rank-crest${mythicForm ? ' is-mythic' : evolvedNow ? ' is-evolved' : ''}`;
+    crest.style.setProperty('--crest-color', crestColor);
+    crest.title = `${mythicForm ? `LV.50 MYTHIC · ${mythicForm.name}` : evolvedNow ? `LV.20 ASCENDED · ${hunterClass}` : `BASE CLASS · ${hunterClass}`} [${rankStats.rank.grade || 'E'}] — Click to inspect Hunter License`;
+    crest.innerHTML = `${getClassCrestSvg({ baseClass, hunterClass, evolved: evolvedNow, mythic: Boolean(mythicForm) })}<span class="sl-crest-grade">${rankStats.rank.grade || 'E'}</span>`;
+    crest.addEventListener('click', () => onOpenLicense?.(buildHunterProfilePayload()));
     const rankInfo = element('div', 'tracker-rank-info');
     const rankHead = element('div', 'tracker-rank-head');
     const hunterLevel = Math.max(1, Math.floor(rankStats.xp / 25) + 1);
@@ -954,9 +963,6 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         : 'Guest mode: change Player Name anytime (sign in to bind)';
     nameBtn.addEventListener('click', promptLockCallsign);
 
-    const baseClass = getBaseClass(hunterClass);
-    const evolvedNow = isEvolvedClass(hunterClass);
-    const mythicForm = evolvedNow && mythicAscended ? getMythicEvolution(hunterClass) : null;
     rankCard.classList.toggle('is-mythic-card', Boolean(mythicForm));
     if (mythicForm?.color) rankCard.style.setProperty('--class-color', mythicForm.color);
     const activeCrest = mythicForm?.crest || classProfile.crest;

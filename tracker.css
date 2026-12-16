@@ -196,21 +196,79 @@
 }
 
 .tracker-rank-crest {
+  position: relative;
   flex: none;
-  width: 54px;
-  height: 54px;
-  border-radius: 12px;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border-radius: 6px;
   display: grid;
   place-items: center;
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: linear-gradient(135deg, var(--mint, #38bdf8) 0%, var(--mint-2, #818cf8) 100%);
-  box-shadow: 0 0 24px -4px color-mix(in srgb, var(--mint) 70%, transparent);
+  cursor: pointer;
+  color: var(--crest-color, var(--mint, #38bdf8));
+  border: 1.5px solid color-mix(in srgb, var(--crest-color, var(--mint)) 78%, transparent);
+  background:
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--crest-color, var(--mint)) 24%, transparent), rgba(4, 10, 26, 0.96) 72%);
+  box-shadow:
+    0 0 26px -6px color-mix(in srgb, var(--crest-color, var(--mint)) 75%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--crest-color, var(--mint)) 24%, transparent);
+  transition: transform 160ms ease, box-shadow 180ms ease;
+}
+
+.tracker-rank-crest:hover {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow:
+    0 0 32px -4px color-mix(in srgb, var(--crest-color, var(--mint)) 95%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--crest-color, var(--mint)) 36%, transparent);
+}
+
+.tracker-rank-crest.is-evolved {
+  border-color: var(--crest-color, #a855f7);
+  box-shadow:
+    0 0 30px -4px color-mix(in srgb, var(--crest-color, #a855f7) 85%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--crest-color, #a855f7) 32%, transparent);
+}
+
+.tracker-rank-crest.is-mythic {
+  border-color: #fbbf24;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(251, 191, 36, 0.34), color-mix(in srgb, var(--crest-color, #c084fc) 20%, rgba(6, 10, 26, 0.98)) 74%);
+  box-shadow:
+    0 0 36px -2px rgba(251, 191, 36, 0.85),
+    inset 0 0 24px rgba(251, 191, 36, 0.34);
+}
+
+[data-theme="light"] .tracker-rank-crest {
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--crest-color, var(--mint)) 18%, #ffffff), #f1f5f9 78%);
 }
 
 .tracker-rank-crest svg {
-  width: 28px;
-  height: 28px;
+  width: 48px;
+  height: 48px;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--crest-color, var(--mint)) 70%, transparent));
+}
+
+.sl-crest-grade {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--crest-color, var(--mint));
+  background: #030712;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--crest-color, var(--mint)) 80%, transparent);
+}
+
+.tracker-rank-crest.is-mythic .sl-crest-grade {
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+  color: #030712;
 }
 
 .tracker-ladder-step {
