@@ -626,7 +626,8 @@ test('HTML bindings, expanded feeds, and RSS parser remain intact', async () => 
 });
 
 test('getClassRosterMeta returns unique class-specific rosters and isolates Shadow Army to Shadow Monarch', () => {
-  assert.equal(HUNTER_CLASSES.length, 12);
+  assert.equal(HUNTER_CLASSES.length, 18);
+  const validAccents = new Set(['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar']);
   const titles = new Set();
   for (const cls of HUNTER_CLASSES) {
     const profile = CLASS_PROFILES[cls];
@@ -641,6 +642,7 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
     assert.equal(meta.offerTiers.length, 2, `${cls} should define 2 offer tiers`);
     assert.equal(meta.interviewTiers.length, 2, `${cls} should define 2 interview tiers`);
     assert.ok(meta.appliedTier && meta.actionLabel && meta.actionLog && meta.surgeLabel && meta.color, `${cls} missing labels or color`);
+    assert.ok(validAccents.has(meta.accent), `${cls} has unsupported accent ${meta.accent}`);
     assert.ok(!titles.has(meta.rosterTitle), `${cls} duplicated roster title ${meta.rosterTitle}`);
     titles.add(meta.rosterTitle);
     if (cls === 'SHADOW MONARCH') {
@@ -656,6 +658,7 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
   }
   assert.equal(getClassRosterMeta('MAGE').rosterTitle, 'ARCANE GRIMOIRE');
   assert.equal(getClassRosterMeta('FROST MONARCH').rosterTitle, 'GLACIAL LEGION');
+  assert.equal(getClassRosterMeta('ORACLE').rosterTitle, 'PROPHECY CODEX');
   assert.equal(getClassRosterMeta('UNKNOWN_CLASS').rosterTitle, getClassRosterMeta('ASSASSIN').rosterTitle);
 });
 

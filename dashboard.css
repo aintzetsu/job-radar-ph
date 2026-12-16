@@ -3559,7 +3559,7 @@ body.sl-focus-mode .workbench {
 
 /* Permanent 1-Time Job Change Class Dialog */
 .sl-class-dialog {
-  width: min(820px, calc(100vw - 24px));
+  width: min(880px, calc(100vw - 24px));
 }
 
 .sl-class-body {
