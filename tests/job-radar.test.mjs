@@ -611,6 +611,12 @@ test('HTML bindings, expanded feeds, and RSS parser remain intact', async () => 
     'job-results',
     'job-detail',
     'application-tracker',
+    'account-tile-hunter',
+    'account-tile-stats',
+    'sl-class-signin',
+    'sl-lic-seal',
+    'sl-lic-export',
+    'sl-ladder-dialog',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Expected index.html to contain id="${id}"`);
   }
@@ -714,4 +720,17 @@ test('sanitizeUserState and mergeUserState preserve and bind hunterProfile class
   assert.equal(boundMerged.filters.hunterProfile.hunterClass, 'TANK');
   assert.equal(boundMerged.filters.hunterProfile.classLocked, true);
   assert.equal(boundMerged.filters.hunterProfile.statAlloc.VIT, 7);
+});
+
+test('computeRankProgress applies INT XP bonus consistently when statAlloc is provided', () => {
+  const sampleEntries = [
+    { status: 'Applied', savedAt: '2026-12-01', appliedAt: '2026-12-01' },
+    { status: 'Interviewing', savedAt: '2026-12-02', appliedAt: '2026-12-02' },
+    { status: 'Offer', savedAt: '2026-12-03', appliedAt: '2026-12-03' },
+  ];
+  const base = computeRankProgress({ entries: sampleEntries, outreach: [], streakDays: 2, statAlloc: { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 } });
+  const boosted = computeRankProgress({ entries: sampleEntries, outreach: [], streakDays: 2, statAlloc: { STR: 0, AGI: 0, INT: 10, PER: 0, VIT: 0 } });
+  assert.ok(boosted.xp > base.xp, 'Allocated INT points should increase total XP for license & rank calculation');
+  assert.ok(boosted.statBonusXp > 0);
+  assert.ok(boosted.statBonuses.interviewXpBonus > 0);
 });

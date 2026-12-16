@@ -295,14 +295,14 @@
   background: color-mix(in srgb, var(--mint, #38bdf8) 10%, rgba(2, 8, 22, 0.65));
 }
 .sl-stat-cell.is-selected {
-  border-color: var(--mint, #38bdf8);
-  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--mint, #38bdf8) 70%, transparent), inset 0 0 10px color-mix(in srgb, var(--mint, #38bdf8) 14%, transparent);
+  border-color: var(--class-color, var(--mint, #38bdf8));
+  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 70%, transparent), inset 0 0 10px color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 14%, transparent);
 }
 .sl-stat-cell.is-flash {
   animation: slStatFlash 0.55s ease-out;
 }
 @keyframes slStatFlash {
-  0% { transform: scale(1.04); box-shadow: 0 0 22px color-mix(in srgb, var(--mint, #38bdf8) 90%, transparent); }
+  0% { transform: scale(1.04); box-shadow: 0 0 22px color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 90%, transparent); }
   100% { transform: scale(1); }
 }
 [data-theme="light"] .sl-stat-cell {
@@ -1216,32 +1216,32 @@
   display: grid;
   place-items: center;
   border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--mint, #38bdf8) 32%, transparent);
-  background: radial-gradient(circle at center, color-mix(in srgb, var(--mint, #38bdf8) 14%, transparent), rgba(2, 8, 22, 0.4) 76%);
+  border: 1px solid color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 36%, transparent);
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 16%, transparent), rgba(2, 8, 22, 0.42) 76%);
 }
 
 .sl-radar-grid {
   fill: none;
-  stroke: color-mix(in srgb, var(--mint, #38bdf8) 24%, transparent);
+  stroke: color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 26%, transparent);
   stroke-width: 0.9;
 }
 
 .sl-radar-axis {
-  stroke: color-mix(in srgb, var(--mint, #38bdf8) 22%, transparent);
+  stroke: color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 24%, transparent);
   stroke-width: 0.8;
 }
 
 .sl-radar-shape {
-  fill: color-mix(in srgb, var(--mint, #38bdf8) 28%, transparent);
-  stroke: var(--mint, #38bdf8);
+  fill: color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 28%, transparent);
+  stroke: var(--class-color, var(--mint, #38bdf8));
   stroke-width: 1.8;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mint, #38bdf8) 70%, transparent));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 72%, transparent));
   transition: all 0.22s ease;
 }
 
 .sl-radar-dot {
   fill: #ffffff;
-  stroke: var(--mint, #38bdf8);
+  stroke: var(--class-color, var(--mint, #38bdf8));
   stroke-width: 1.5;
   cursor: pointer;
   transition: r 0.15s ease, fill 0.15s ease;
@@ -1263,7 +1263,7 @@
 }
 
 .sl-radar-label.is-active {
-  fill: var(--mint, #38bdf8);
+  fill: var(--class-color, var(--mint, #38bdf8));
 }
 
 /* Hunter Titles & Medals */
@@ -1291,10 +1291,10 @@
 .sl-title-chip.is-unlocked {
   opacity: 1;
   border-style: solid;
-  border-color: color-mix(in srgb, var(--mint, #38bdf8) 56%, transparent);
-  background: color-mix(in srgb, var(--mint, #38bdf8) 13%, transparent);
+  border-color: color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 58%, transparent);
+  background: color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 14%, transparent);
   color: var(--ink, #eef6ff);
-  box-shadow: 0 0 12px -4px color-mix(in srgb, var(--mint, #38bdf8) 65%, transparent);
+  box-shadow: 0 0 12px -4px color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 68%, transparent);
 }
 
 /* Class-Specific Active Roster */
@@ -1889,21 +1889,60 @@
 }
 
 .sl-bind-pill {
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-family: var(--font-mono, monospace);
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  border: 1px solid color-mix(in srgb, var(--muted, #94a3b8) 38%, transparent);
+  border: 1px solid color-mix(in srgb, var(--muted, #94a3b8) 42%, transparent);
   background: color-mix(in srgb, var(--muted, #94a3b8) 10%, transparent);
   color: var(--muted, #9fb2ad);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.sl-bind-pill:hover {
+  border-color: var(--mint, #38bdf8);
+  color: var(--ink, #eef6ff);
+  background: color-mix(in srgb, var(--mint, #38bdf8) 12%, transparent);
 }
 
 .sl-bind-pill.is-bound {
   border-color: rgba(56, 189, 248, 0.55);
   background: rgba(56, 189, 248, 0.14);
   color: #7dd3fc;
+}
+
+.sl-ladder-btn {
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--class-color, #38bdf8) 48%, transparent);
+  background: color-mix(in srgb, var(--class-color, #38bdf8) 14%, transparent);
+  color: var(--ink, #eef6ff);
+  cursor: pointer;
+}
+
+.sl-ladder-btn:hover {
+  border-color: var(--class-color, #38bdf8);
+}
+
+.sl-snooze-btn {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.tracker-mini-card.is-extracted {
+  border-color: color-mix(in srgb, var(--roster-color, #a855f7) 65%, transparent);
+  box-shadow: 0 0 16px -6px color-mix(in srgb, var(--roster-color, #a855f7) 65%, transparent);
+}
+
+.tracker-mini-date.is-due {
+  color: #fb7185;
+  font-weight: 700;
 }
 
 .sl-stat-pts-actions {
@@ -1959,9 +1998,9 @@
 .sl-stat-step {
   padding: 0 5px;
   border-radius: 3px;
-  border: 1px solid color-mix(in srgb, var(--mint, #38bdf8) 65%, transparent);
-  background: color-mix(in srgb, var(--mint, #38bdf8) 16%, transparent);
-  color: var(--mint, #38bdf8);
+  border: 1px solid color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 65%, transparent);
+  background: color-mix(in srgb, var(--class-color, var(--mint, #38bdf8)) 16%, transparent);
+  color: var(--class-color, var(--mint, #38bdf8));
   font-family: var(--font-mono, monospace);
   font-size: 0.72rem;
   font-weight: 800;

@@ -333,7 +333,9 @@ const tracker = initTracker({
     triggerShockwave('#38bdf8');
   },
   onOpenLicense: profileData => openHunterLicense(profileData),
+  onOpenProgression: progData => openProgressionDialog(progData),
   onChooseClass: currentCls => openClassDialog(currentCls),
+  onRequestSignIn: () => byId('account-btn')?.click(),
   onExtractShadow: (job, status) => {
     const rm = getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
     const tierLabel = rm.offerTiers?.[0] || rm.interviewTiers?.[0] || 'PROMOTED';
@@ -2508,6 +2510,8 @@ function openClassDialog(currentCls) {
   }
   pendingClassChoice = currentCls && HUNTER_CLASSES.includes(currentCls) ? currentCls : '';
   const renderGrid = () => {
+    const classSignInBtn = byId('sl-class-signin');
+    if (classSignInBtn) classSignInBtn.hidden = signedIn;
     if (classBadge) classBadge.textContent = signedIn ? 'ACCOUNT BIND' : 'GUEST · ANYTIME';
     if (classWarnBox) classWarnBox.classList.toggle('is-guest', !signedIn);
     classGrid.replaceChildren(
@@ -2562,6 +2566,10 @@ function openClassDialog(currentCls) {
 }
 
 byId('sl-class-cancel')?.addEventListener('click', () => classDialog?.close());
+byId('sl-class-signin')?.addEventListener('click', () => {
+  classDialog?.close();
+  byId('account-btn')?.click();
+});
 classDialog?.addEventListener('click', e => {
   if (e.target === classDialog) classDialog.close();
 });
@@ -2602,20 +2610,110 @@ document.addEventListener('click', e => {
 const licenseDialog = byId('sl-license-dialog');
 const licenseCard = byId('sl-license-card');
 let lastLicenseText = '';
+let lastLicenseData = null;
+
+function exportLicensePng(data) {
+  if (!data) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 880;
+  canvas.height = 500;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const accent = data.color || '#38bdf8';
+
+  const bg = ctx.createLinearGradient(0, 0, 880, 500);
+  bg.addColorStop(0, '#071124');
+  bg.addColorStop(1, '#020612');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 880, 500);
+
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(18, 18, 844, 464);
+
+  ctx.fillStyle = accent;
+  ctx.font = '700 18px monospace';
+  ctx.fillText('HUNTERS ASSOCIATION · GATEWORK', 48, 64);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#93c5fd';
+  ctx.fillText(`ID #GW-${data.idHash}`, 832, 64);
+  ctx.textAlign = 'left';
+
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect?.(48, 100, 98, 98, 14);
+  if (!ctx.roundRect) ctx.rect(48, 100, 98, 98);
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = accent;
+  ctx.font = '800 44px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(String(data.grade || 'E').slice(0, 3), 97, 165);
+  ctx.textAlign = 'left';
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 34px sans-serif';
+  ctx.fillText(String(data.name || 'HUNTER').slice(0, 22), 170, 134);
+  ctx.fillStyle = accent;
+  ctx.font = '700 22px sans-serif';
+  ctx.fillText(String(data.title || 'Hunter').slice(0, 36), 170, 168);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 16px monospace';
+  ctx.fillText(`GUILD: ${data.guild} · CLASS: ${data.hunterClass}`, 170, 198);
+
+  const stats = Array.isArray(data.stats) ? data.stats : [];
+  stats.forEach(([k, v], idx) => {
+    const x = 48 + idx * 158;
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.fillRect(x, 244, 144, 96);
+    ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, 244, 144, 96);
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = '700 15px monospace';
+    ctx.fillText(k, x + 16, 276);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 32px sans-serif';
+    ctx.fillText(String(v), x + 16, 320);
+  });
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '700 18px monospace';
+  ctx.fillText(`LV.${data.level} · ${Number(data.xp || 0).toLocaleString()} XP · STREAK ${data.streak}d`, 48, 396);
+  ctx.fillStyle = accent;
+  ctx.font = '700 16px monospace';
+  const sealText = `${data.bound ? 'ACCOUNT BOUND' : 'GUEST PREVIEW'} · ${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0}`;
+  ctx.fillText(sealText, 48, 434);
+
+  const link = document.createElement('a');
+  const slug = String(data.name || 'hunter').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  link.href = canvas.toDataURL('image/png');
+  link.download = `gatework-license-${slug || 'hunter'}.png`;
+  link.click();
+}
 
 function openHunterLicense(profileData) {
   if (!licenseDialog) return;
   const data = profileData || tracker.getHunterProfile?.();
   if (!data) return;
   const idHash = Math.abs([...`${data.name}${data.guild}`].reduce((a, c) => ((a << 5) - a + c.charCodeAt(0)) | 0, 1024)) % 9000 + 1000;
+  lastLicenseData = { ...data, idHash };
   byId('sl-lic-id').textContent = `ID #GW-${idHash}`;
   const gradeEl = byId('sl-lic-grade');
   gradeEl.textContent = data.grade;
   gradeEl.style.setProperty('--lic-color', data.color || '#38bdf8');
+  licenseCard?.style.setProperty('--lic-color', data.color || '#38bdf8');
   byId('sl-lic-name').textContent = data.name;
   byId('sl-lic-rank').textContent = data.title;
-  byId('sl-lic-guild').textContent = `GUILD: ${data.guild} · CLASS: ${data.hunterClass}`;
+  byId('sl-lic-guild').textContent = `GUILD: ${data.guild} · CLASS: ${data.hunterClass}${data.classLocked ? ' 🔒' : ''}`;
   byId('sl-lic-xp').textContent = `LV.${data.level} · ${data.xp.toLocaleString()} XP · 🔥 ${data.streak}d`;
+  const sealEl = byId('sl-lic-seal');
+  if (sealEl) {
+    sealEl.textContent = `${data.bound ? '✓ ACCOUNT BOUND' : 'GUEST PREVIEW'} · ${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0}`;
+  }
   const statsBox = byId('sl-lic-stats');
   statsBox.replaceChildren(
     ...data.stats.map(([k, v]) => {
@@ -2624,10 +2722,83 @@ function openHunterLicense(profileData) {
       return cell;
     })
   );
-  lastLicenseText = `HUNTERS ASSOCIATION · GATEWORK LICENSE #GW-${idHash}\nHUNTER: ${data.name} [${data.grade}] ${data.title}\nGUILD: ${data.guild} · CLASS: ${data.hunterClass}\nLV.${data.level} · ${data.xp} XP · ${data.stats.map(([k, v]) => `${k}:${v}`).join(' ')}`;
+  lastLicenseText = `HUNTERS ASSOCIATION · GATEWORK LICENSE #GW-${idHash}\nHUNTER: ${data.name} [${data.grade}] ${data.title}\nGUILD: ${data.guild} · CLASS: ${data.hunterClass}\nLV.${data.level} · ${data.xp} XP · ${data.stats.map(([k, v]) => `${k}:${v}`).join(' ')}\n${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0} · ${data.bound ? 'ACCOUNT BOUND' : 'GUEST PREVIEW'}`;
   playSystemChime('quest');
   licenseDialog.showModal();
 }
+
+byId('sl-lic-export')?.addEventListener('click', () => {
+  if (!lastLicenseData) return;
+  exportLicensePng(lastLicenseData);
+  showToast('Downloaded Hunter License PNG card');
+});
+
+// 12-Tier Class Awakening Ladder & 7 Titles Inspector Modal
+const ladderDialog = byId('sl-ladder-dialog');
+function openProgressionDialog(progData) {
+  if (!ladderDialog) return;
+  const data = progData || tracker.getProgression?.();
+  if (!data) return;
+  const { hunterClass, classProfile, classRanks, currentRankIdx, xp, hunterLevel, titlesDefs } = data;
+  const accent = classProfile?.color || '#38bdf8';
+  ladderDialog.style.setProperty('--ladder-color', accent);
+  const titleEl = byId('sl-ladder-title');
+  if (titleEl) titleEl.textContent = `${classProfile?.crest || '⚔'} ${hunterClass} · LADDER & TITLES`;
+  const unlockedCount = titlesDefs.filter(t => t.unlocked).length;
+  const badgeEl = byId('sl-ladder-badge');
+  if (badgeEl) badgeEl.textContent = `LV.${hunterLevel} · ${xp} XP · ${unlockedCount}/${titlesDefs.length} TITLES`;
+  const metaEl = byId('sl-ladder-head-meta');
+  if (metaEl) metaEl.textContent = `${classProfile?.tagline || ''} — Total XP includes Quest XP + allocated Stat bonuses.`;
+
+  const listEl = byId('sl-ladder-list');
+  if (listEl) {
+    listEl.replaceChildren(
+      ...classRanks.map((tier, idx) => {
+        const isCurrent = idx === currentRankIdx;
+        const isDone = idx < currentRankIdx;
+        const row = document.createElement('div');
+        row.className = `sl-ladder-tier${isCurrent ? ' is-current' : isDone ? ' is-done' : ''}`;
+        const needed = Math.max(0, tier.minXp - xp);
+        const stateText = isCurrent ? '◈ CURRENT' : isDone ? '✓ UNLOCKED' : `+${needed} XP`;
+        row.innerHTML = `
+          <span class="sl-ladder-grade" style="background:${tier.color}">${tier.grade || 'E'}</span>
+          <div class="sl-ladder-tier-copy">
+            <strong>${tier.icon} ${tier.slTitle || tier.name}</strong>
+            <small>${tier.minXp.toLocaleString()} XP required</small>
+          </div>
+          <span class="sl-ladder-state">${stateText}</span>
+        `;
+        return row;
+      })
+    );
+  }
+
+  const titlesEl = byId('sl-ladder-titles');
+  if (titlesEl) {
+    titlesEl.replaceChildren(
+      ...titlesDefs.map(t => {
+        const row = document.createElement('div');
+        row.className = `sl-ladder-title-row${t.unlocked ? ' is-unlocked' : ''}`;
+        row.innerHTML = `
+          <span class="sl-ladder-title-ico">${t.icon}</span>
+          <div class="sl-ladder-tier-copy">
+            <strong>${t.name}</strong>
+            <small>${t.req}</small>
+          </div>
+          <span class="sl-ladder-state">${t.unlocked ? '✓ UNLOCKED' : '🔒 LOCKED'}</span>
+        `;
+        return row;
+      })
+    );
+  }
+
+  playSystemChime('quest');
+  ladderDialog.showModal();
+}
+byId('sl-ladder-close')?.addEventListener('click', () => ladderDialog?.close());
+ladderDialog?.addEventListener('click', e => {
+  if (e.target === ladderDialog) ladderDialog.close();
+});
 
 licenseCard?.addEventListener('pointermove', e => {
   const rect = licenseCard.getBoundingClientRect();
@@ -2817,6 +2988,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '↻ Scan All 500+ Live Dungeon Gates', hint: 'Refresh', run: () => byId('refresh-jobs')?.click() },
     { group: 'SYSTEM ACTIONS', label: sfxEnabled ? '🔇 Mute System HUD Sound Effects' : '🔊 Enable System HUD Sound Effects', hint: 'SFX', run: () => byId('sfx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🪪 Inspect 3D Hunter Association License', hint: 'L', run: () => openHunterLicense() },
+    { group: 'SYSTEM ACTIONS', label: '📜 Inspect 12-Tier Class Ladder & 7 Titles', hint: 'Progress', run: () => openProgressionDialog() },
     { group: 'SYSTEM ACTIONS', label: '🎲 Enter Instant Random Dungeon', hint: 'D', run: () => byId('sl-instant-dungeon')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⛶ Toggle Raid Focus Mode (Full Workbench)', hint: 'F', run: () => byId('sl-focus-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⊞ Toggle Compact / Cozy Gate Density', hint: 'View', run: () => byId('sl-density-toggle')?.click() },

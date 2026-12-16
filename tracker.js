@@ -101,7 +101,7 @@ function downloadIcsReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onExtractShadow, onChooseClass, onStatChange, isSignedIn = () => false }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onStatChange, onRequestSignIn, isSignedIn = () => false }) {
   let entries = [];
   let lastHunterLevel = null;
   let penaltyTimer = null;
@@ -313,7 +313,25 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     render();
     recordChange(`Cleared ${closedCount} Closed quest${closedCount === 1 ? '' : 's'}.`);
   });
-  quickToggles.append(starFilterBtn, dueFilterBtn, clearClosedBtn);
+  const snoozeDueBtn = element('button', 'tracker-button sl-snooze-btn', '⏰ Snooze Due (+3d)');
+  snoozeDueBtn.type = 'button';
+  snoozeDueBtn.hidden = true;
+  snoozeDueBtn.title = 'Push all overdue follow-up dates forward by +3 days';
+  snoozeDueBtn.addEventListener('click', () => {
+    const currentDay = today();
+    const targetDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    let moved = 0;
+    for (const entry of entries) {
+      if (entry.status !== 'Closed' && entry.followUp && entry.followUp <= currentDay) {
+        entry.followUp = targetDate;
+        moved += 1;
+      }
+    }
+    if (!moved) return;
+    render();
+    recordChange(`Snoozed ${moved} overdue follow-up${moved === 1 ? '' : 's'} to ${targetDate}.`);
+  });
+  quickToggles.append(starFilterBtn, dueFilterBtn, snoozeDueBtn, clearClosedBtn);
 
   const toolbar = element('div', 'tracker-toolbar');
   toolbar.append(searchWrap, sortSelect, stageBar, quickToggles);
@@ -849,6 +867,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const rankStats = { ...baseRankStats, rank: classRank, nextRank: classNextRank };
     const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
     const rosterMeta = getClassRosterMeta(hunterClass);
+    rankCard.style.setProperty('--class-color', classProfile.color);
     const guildInfo = getEffectiveGuild();
 
     const left = element('div', 'tracker-rank-col');
@@ -927,7 +946,23 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     licenseBtn.type = 'button';
     licenseBtn.title = 'Inspect your Holographic Hunter Association License (l)';
     licenseBtn.addEventListener('click', () => onOpenLicense?.(buildHunterProfilePayload()));
-    identityRow.append(nameBtn, classBtn, guildBtn, licenseBtn);
+
+    const appliedPre = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
+    const interviewPre = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
+    const offerPre = entries.filter(e => e.status === 'Offer').length;
+    const titlesPre = getClassTitles(hunterClass, {
+      entriesCount: entries.length,
+      appliedCount: appliedPre,
+      interviewCount: interviewPre,
+      offerCount: offerPre,
+      streakDays: goalStats.streakDays,
+    });
+    const unlockedTitleCount = titlesPre.filter(t => t.unlocked).length;
+    const ladderBtn = element('button', 'sl-ladder-btn', `📜 Ladder · ${unlockedTitleCount}/${titlesPre.length}`);
+    ladderBtn.type = 'button';
+    ladderBtn.title = `Inspect ${hunterClass} 12-Tier Awakening Ladder & 7 Class Titles`;
+    ladderBtn.addEventListener('click', () => onOpenProgression?.(buildProgressionPayload()));
+    identityRow.append(nameBtn, classBtn, guildBtn, licenseBtn, ladderBtn);
 
     rankHead.append(
       gradeEl,
@@ -987,13 +1022,15 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const ptsLeft = element('div', 'sl-stat-pts-left');
     const ptsLbl = element('span', `sl-stat-pts-lbl${availStatPts > 0 ? ' is-available' : ''}`, `ABILITY POINTS: ${availStatPts}`);
     const bindPill = element(
-      'span',
+      'button',
       `sl-bind-pill${signedIn ? ' is-bound' : ''}`,
-      signedIn ? '☁ ACCOUNT BOUND' : 'GUEST · FREE SWITCH'
+      signedIn ? '☁ ACCOUNT BOUND' : 'GUEST · SIGN IN TO BIND'
     );
+    bindPill.type = 'button';
     bindPill.title = signedIn
-      ? 'Class, Player, and Ability Stats are bound & synced to your signed-in account'
-      : 'Guest mode: switch Class & Player anytime; sign in to bind Class, Player & Stats to an account';
+      ? 'Class, Player, and Ability Stats are bound & synced to your signed-in account (click to inspect account)'
+      : 'Guest mode: switch Class & Player anytime — click to sign in and bind them to an account';
+    bindPill.addEventListener('click', () => onRequestSignIn?.());
     ptsLeft.append(ptsLbl, bindPill);
     statPtsBar.append(ptsLeft);
     const ptsActions = element('div', 'sl-stat-pts-actions');
@@ -1117,6 +1154,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
     // Live 5-axis Interactive Neon Radar Pentagon SVG
     const radarWrap = element('div', 'sl-radar-wrap');
+    radarWrap.style.setProperty('--class-color', classProfile.color);
     const cx = 72;
     const cy = 72;
     const maxR = 46;
@@ -1413,25 +1451,37 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildHunterProfilePayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
+    const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
+    const rosterMeta = getClassRosterMeta(hunterClass);
     const guildInfo = getEffectiveGuild();
     const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
     const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
+    const offerCount = entries.filter(e => e.status === 'Offer').length;
     const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
     const hunterLevel = Math.max(1, Math.floor(baseRankStats.xp / 25) + 1);
+    const activeUnits = Math.min(6, offerCount + (interviewCount - offerCount) + Math.min(4, Math.max(0, appliedCount - interviewCount)));
     return {
       name: hunterName,
       guild: guildInfo.name,
       hunterClass,
+      crest: classProfile.crest,
+      classColor: classProfile.color,
       level: hunterLevel,
       grade: classRank.grade || 'E',
       title: classRank.slTitle || classRank.name,
-      color: classRank.color,
+      color: classProfile.color || classRank.color,
       xp: baseRankStats.xp,
       streak: goalStats.streakDays,
+      rosterTitle: rosterMeta.rosterTitle,
+      unitPlural: rosterMeta.unitPlural,
+      activeUnits,
+      bound: hasSignedAccount(),
+      classLocked: isEffectiveClassLocked(),
+      nameLocked: isEffectiveNameLocked(),
       stats: [
         ['STR', appliedCount * 5 + 10 + statAlloc.STR],
         ['AGI', goalStats.streakDays * 10 + 10 + statAlloc.AGI],
@@ -1439,6 +1489,33 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         ['PER', outreach.length * 8 + 10 + statAlloc.PER],
         ['VIT', entries.length * 4 + 10 + statAlloc.VIT],
       ],
+    };
+  }
+
+  function buildProgressionPayload() {
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
+    const classRanks = getClassRanks(hunterClass);
+    const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
+    const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
+    const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
+    const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
+    const offerCount = entries.filter(e => e.status === 'Offer').length;
+    const titlesDefs = getClassTitles(hunterClass, {
+      entriesCount: entries.length,
+      appliedCount,
+      interviewCount,
+      offerCount,
+      streakDays: goalStats.streakDays,
+    });
+    return {
+      hunterClass,
+      classProfile,
+      classRanks,
+      currentRankIdx: curRankIdx,
+      xp: baseRankStats.xp,
+      hunterLevel: Math.max(1, Math.floor(baseRankStats.xp / 25) + 1),
+      titlesDefs,
     };
   }
 
@@ -1846,7 +1923,29 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     funnelBar.replaceChildren(track, legend);
   }
 
+  function getFilteredEntries({ ignoreStage = false } = {}) {
+    const currentDay = today();
+    const out = entries.filter(e => {
+      if (!ignoreStage && stageFilter !== 'All' && e.status !== stageFilter) return false;
+      if (starredOnly && !e.starred) return false;
+      if (dueOnly && !(e.status !== 'Closed' && e.followUp && e.followUp <= currentDay)) return false;
+      if (activeDateFilter && e.appliedAt !== activeDateFilter && e.savedAt !== activeDateFilter) return false;
+      return matchesSearch(e);
+    });
+    if (sortBy === 'priority') {
+      out.sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
+    } else if (sortBy === 'due') {
+      out.sort((a, b) => (a.followUp || '9999-12-31').localeCompare(b.followUp || '9999-12-31'));
+    } else if (sortBy === 'company') {
+      out.sort((a, b) => (a.job.company || '').localeCompare(b.job.company || ''));
+    }
+    return out;
+  }
+
   function renderBoard() {
+    const rosterMeta = getClassRosterMeta(hunterClass);
+    const boardFiltered = getFilteredEntries({ ignoreStage: true });
+    const currentDay = today();
     const stageTitles = {
       Saved: '◈ Saved Gates',
       Applied: '⚔ Active Raids',
@@ -1875,17 +1974,19 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
           recordChange(`${moved.job.title} moved to ${stage}.`);
           render();
         });
-        const colEntries = entries.filter(e => e.status === stage);
+        const colEntries = boardFiltered.filter(e => e.status === stage);
         const colHead = element('div', 'tracker-col-head');
         colHead.append(element('strong', '', stageTitles[stage] || stage), element('span', 'tracker-col-badge', String(colEntries.length)));
         col.append(colHead);
 
         const cards = element('div', 'tracker-col-cards');
         if (!colEntries.length) {
-          cards.append(element('p', 'tracker-col-empty', 'Drop quest here'));
+          cards.append(element('p', 'tracker-col-empty', boardFiltered.length ? 'No matches in stage' : 'Drop quest here'));
         } else {
           for (const entry of colEntries) {
-            const card = element('article', `tracker-mini-card${entry.starred ? ' is-starred' : ''}`);
+            const isDue = entry.status !== 'Closed' && entry.followUp && entry.followUp <= currentDay;
+            const card = element('article', `tracker-mini-card${entry.starred ? ' is-starred' : ''}${entry.extracted ? ' is-extracted' : ''}${isDue ? ' is-due' : ''}`);
+            card.style.setProperty('--roster-color', rosterMeta.color);
             card.draggable = true;
             card.addEventListener('dragstart', e => {
               card.classList.add('is-dragging');
@@ -1893,7 +1994,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
             });
             card.addEventListener('dragend', () => card.classList.remove('is-dragging'));
             card.append(element('strong', '', `${entry.starred ? '★ ' : ''}${entry.job.title}`), element('small', '', entry.job.company));
-            if (entry.followUp) card.append(element('span', 'tracker-mini-date', `Follow-up: ${entry.followUp}`));
+            if (entry.followUp) card.append(element('span', `tracker-mini-date${isDue ? ' is-due' : ''}`, `${isDue ? '⚠ Due: ' : 'Follow-up: '}${entry.followUp}`));
             const row = element('div', 'tracker-mini-actions');
             const moveSel = document.createElement('select');
             moveSel.setAttribute('aria-label', `Move ${entry.job.title} stage`);
@@ -1944,22 +2045,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     boardBtn.setAttribute('aria-pressed', String(viewMode === 'board'));
     outreachBtn.setAttribute('aria-pressed', String(viewMode === 'outreach'));
 
-    clearClosedBtn.hidden = (countsByStage().Closed || 0) === 0;
     const currentDay = today();
-    const filtered = entries.filter(e => {
-      if (stageFilter !== 'All' && e.status !== stageFilter) return false;
-      if (starredOnly && !e.starred) return false;
-      if (dueOnly && !(e.status !== 'Closed' && e.followUp && e.followUp <= currentDay)) return false;
-      if (activeDateFilter && e.appliedAt !== activeDateFilter && e.savedAt !== activeDateFilter) return false;
-      return matchesSearch(e);
-    });
-    if (sortBy === 'priority') {
-      filtered.sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
-    } else if (sortBy === 'due') {
-      filtered.sort((a, b) => (a.followUp || '9999-12-31').localeCompare(b.followUp || '9999-12-31'));
-    } else if (sortBy === 'company') {
-      filtered.sort((a, b) => (a.job.company || '').localeCompare(b.job.company || ''));
-    }
+    const dueCount = entries.filter(e => e.status !== 'Closed' && e.followUp && e.followUp <= currentDay).length;
+    clearClosedBtn.hidden = (countsByStage().Closed || 0) === 0;
+    snoozeDueBtn.hidden = dueCount === 0;
+    if (dueCount > 0) snoozeDueBtn.textContent = `⏰ Snooze Due (${dueCount}) +3d`;
+    const filtered = getFilteredEntries();
 
     if (viewMode === 'outreach') {
       list.hidden = true;
@@ -2000,7 +2091,6 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value.trim();
-    if (viewMode === 'board' && searchQuery) viewMode = 'list';
     render();
   });
 
@@ -2230,5 +2320,6 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     isNameLocked: () => isEffectiveNameLocked(),
     getHunterClass: () => hunterClass,
     getHunterProfile: buildHunterProfilePayload,
+    getProgression: buildProgressionPayload,
   };
 }

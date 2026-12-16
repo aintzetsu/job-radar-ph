@@ -427,6 +427,11 @@
             <span>Synced pipeline</span>
             <strong id="account-tile-pipeline">0 saved roles</strong>
           </div>
+          <div class="account-sync-tile wide">
+            <span>Hunter Identity &amp; Stats</span>
+            <strong id="account-tile-hunter">ASSASSIN · HUNTER</strong>
+            <small id="account-tile-stats" class="account-tile-sub">Base Stats · Guest Mode</small>
+          </div>
         </div>
         <form id="account-name-form" class="account-name-row">
           <label class="account-field">
@@ -509,6 +514,7 @@
         </div>
       </div>
       <div class="sl-console-foot sl-class-foot">
+        <button type="button" id="sl-class-signin" class="sl-class-signin-btn">🔑 Sign in to Bind</button>
         <button type="button" id="sl-class-cancel">Cancel</button>
         <button type="button" id="sl-class-confirm" class="primary" disabled>⚡ Apply Hunter Class</button>
       </div>
@@ -533,12 +539,38 @@
         <div id="sl-lic-stats" class="sl-license-stats"></div>
         <div class="sl-license-foot">
           <span id="sl-lic-xp">LV.1 · 0 XP</span>
-          <span>AUTHORIZED FOR S-RANK RAIDS</span>
+          <span id="sl-lic-seal">AUTHORIZED FOR S-RANK RAIDS</span>
         </div>
       </div>
       <div class="sl-license-actions">
+        <button type="button" id="sl-lic-export">🖼 Download PNG Card</button>
         <button type="button" id="sl-lic-copy" class="primary">📋 Copy License Text</button>
         <button type="button" id="sl-lic-close">Close</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="sl-ladder-dialog" class="sl-console-dialog sl-ladder-dialog" aria-labelledby="sl-ladder-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
+        <strong id="sl-ladder-title">CLASS AWAKENING LADDER &amp; TITLES</strong>
+        <kbd id="sl-ladder-badge">12 TIERS</kbd>
+      </div>
+      <div class="sl-ladder-body">
+        <p id="sl-ladder-head-meta" class="sl-ladder-meta"></p>
+        <div class="sl-ladder-cols">
+          <section class="sl-ladder-sec" aria-label="12-Tier Class Ladder">
+            <h3 class="sl-ladder-subhead">12-TIER CLASS PATH</h3>
+            <div id="sl-ladder-list" class="sl-ladder-list"></div>
+          </section>
+          <section class="sl-ladder-sec" aria-label="Unlockable Class Titles">
+            <h3 class="sl-ladder-subhead">7 CLASS TITLES</h3>
+            <div id="sl-ladder-titles" class="sl-ladder-titles"></div>
+          </section>
+        </div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <button type="button" id="sl-ladder-close" class="primary">Close</button>
       </div>
     </div>
   </dialog>

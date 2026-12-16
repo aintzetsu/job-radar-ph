@@ -217,6 +217,16 @@
   font-size: 0.9rem;
 }
 
+.account-sync-tile.wide {
+  grid-column: 1 / -1;
+}
+
+.account-tile-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
 .account-name-row {
   display: grid;
   grid-template-columns: 1fr auto;

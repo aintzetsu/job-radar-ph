@@ -43,6 +43,8 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
   const syncTimestampEl = document.getElementById('account-sync-time');
   const tileResumeEl = document.getElementById('account-tile-resume');
   const tilePipelineEl = document.getElementById('account-tile-pipeline');
+  const tileHunterEl = document.getElementById('account-tile-hunter');
+  const tileStatsEl = document.getElementById('account-tile-stats');
   const displayNameForm = document.getElementById('account-name-form');
   const displayNameInput = document.getElementById('account-display-name');
   const syncNowBtn = document.getElementById('account-sync-now');
@@ -98,6 +100,18 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     if (tilePipelineEl) {
       const count = Array.isArray(local.applications) ? local.applications.length : 0;
       tilePipelineEl.textContent = count === 1 ? '1 saved role' : `${count} saved roles`;
+    }
+    const hp = local.filters?.hunterProfile;
+    if (tileHunterEl) {
+      const cls = hp?.hunterClass || 'ASSASSIN';
+      const name = hp?.hunterName || 'HUNTER';
+      const lockIcon = hp?.classLocked ? ' 🔒' : ' (Unbound)';
+      tileHunterEl.textContent = `${cls} · ${name}${lockIcon}`;
+    }
+    if (tileStatsEl) {
+      const sa = hp?.statAlloc || {};
+      const spent = ['STR', 'AGI', 'INT', 'PER', 'VIT'].map(k => `${k} +${Number(sa[k]) || 0}`).join(' · ');
+      tileStatsEl.textContent = spent;
     }
     if (syncTimestampEl) {
       syncTimestampEl.textContent = state.syncState === 'syncing'
