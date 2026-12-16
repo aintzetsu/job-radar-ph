@@ -623,6 +623,8 @@ test('HTML bindings, expanded feeds, and RSS parser remain intact', async () => 
 
   assert.match(dashboardCss, /appearance:\s*none;/);
   assert.match(dashboardCss, /select::picker-icon/);
+  assert.doesNotMatch(dashboardCss, /main,\s*\.topbar,\s*\.site-footer/);
+  assert.match(dashboardCss, /\.sl-ladder-tier-copy\s+svg/);
 });
 
 test('getClassRosterMeta returns unique class-specific rosters and isolates Shadow Army to Shadow Monarch', () => {

@@ -252,7 +252,10 @@ function openResume() {
 
 const application = initApplication({
   getResume: () => resumeText,
-  onMissingResume: openResume,
+  onMissingResume: () => {
+    openResume();
+    showToast('Add or paste your résumé first to generate a tailored application.');
+  },
   onGenerated: (job, draft) => {
     if (job && draft) tracker.attachSnapshot?.(job, draft);
   },
@@ -590,13 +593,13 @@ function syncTopbarSearch() {
   const topSearch = byId('topbar-search');
   if (!topSearch) return;
   if (activePageName === 'pipeline') {
-    topSearch.placeholder = 'Search saved pipeline… (/)';
+    topSearch.placeholder = 'Search pipeline…';
     topSearch.value = tracker.getSearch?.() || '';
   } else if (activePageName === 'boards') {
-    topSearch.placeholder = 'Filter job boards… (/)';
+    topSearch.placeholder = 'Filter boards…';
     topSearch.value = boardSearchQuery;
   } else {
-    topSearch.placeholder = 'Search roles & skills… (/)';
+    topSearch.placeholder = 'Search roles…';
     topSearch.value = role.value || '';
   }
 }
@@ -647,7 +650,12 @@ function applyAccent(accent = 'emerald', { silent = false } = {}) {
 }
 
 document.querySelectorAll('#accent-picker [data-accent]').forEach(btn => {
-  btn.addEventListener('click', () => applyAccent(btn.dataset.accent));
+  btn.addEventListener('click', () => {
+    applyAccent(btn.dataset.accent);
+    playSystemChime('ping');
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() || '#38bdf8';
+    triggerShockwave(accent, window.innerWidth / 2, 56, 0.28);
+  });
 });
 
 function appendHighlightedText(target, text, query) {
@@ -1991,7 +1999,17 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days) {
   let copy = 'No listings match these exact filters.';
   if (loading) copy = 'Checking employer feeds…';
   else if (failedFeeds === feeds.length) copy = 'Live feeds could not load right now. Try Refresh or add a posting directly.';
+  else if (gateRankFilter === 'SA' && !profile) copy = 'S/A-Rank filtering requires your résumé — upload it above or view all gates.';
   empty.append(element('p', copy));
+  if (!loading && gateRankFilter !== 'all') {
+    empty.append(button('Show all gates', () => {
+      gateRankFilter = 'all';
+      byId('gate-rank-pills')?.querySelectorAll('[data-gate-rank]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b.dataset.gateRank === 'all'));
+      });
+      resetResults();
+    }, 'primary'));
+  }
   if (!loading && days) empty.append(button('Search any time', () => { age.value = '0'; resetResults({ sync: true }); }));
   if (!loading && keyword) empty.append(button('Clear keyword', () => { role.value = ''; resetResults({ sync: true }); }));
   if (!loading && (source !== 'all' || workMode !== 'all')) {
@@ -2475,6 +2493,7 @@ let sessionXpEarned = 0;
 const lastVisitTs = Number(readLocal('gatework-last-visit', 0)) || 0;
 writeLocal('gatework-last-visit', Date.now());
 let manaSurgeUntil = 0;
+let activeSurgeColor = '#a855f7';
 let alertTimer;
 const shockwaves = [];
 const cursorTrails = [];
@@ -2770,7 +2789,7 @@ function openProgressionDialog(progData) {
         row.innerHTML = `
           <span class="sl-ladder-grade" style="background:${tier.color}">${tier.grade || 'E'}</span>
           <div class="sl-ladder-tier-copy">
-            <strong>${tier.icon} ${tier.slTitle || tier.name}</strong>
+            <strong><span class="sl-ladder-ico" aria-hidden="true">${tier.icon}</span><span>${tier.slTitle || tier.name}</span></strong>
             <small>${tier.minXp.toLocaleString()} XP required</small>
           </div>
           <span class="sl-ladder-state">${stateText}</span>
@@ -3003,7 +3022,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Hunter Class (Account)' : '⚔ Switch Hunter Class (Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
     { group: 'SYSTEM ACTIONS', label: '⌨ Open Hunter Keybind Matrix', hint: '?', run: () => openKeybindDialog() },
-    { group: 'SYSTEM ACTIONS', label: '👑 Filter S-RANK Gates Only (80%+ Match)', hint: 'S-Rank', run: () => { setActivePage('jobs'); byId('gate-rank-pills')?.querySelector('[data-gate-rank="S"]')?.click(); } },
+    { group: 'SYSTEM ACTIONS', label: '👑 Filter S/A-Rank Elite Gates (60%+ Match)', hint: 'S/A-Rank', run: () => { setActivePage('jobs'); byId('gate-rank-pills')?.querySelector('[data-gate-rank="SA"]')?.click(); } },
     { group: 'SYSTEM ACTIONS', label: '💰 Sort Live Gates by Highest Pay', hint: 'Loot', run: () => { setActivePage('jobs'); const s = byId('sort-jobs'); if (s) { s.value = 'pay'; resetResults({ sync: true }); } } },
     { group: 'HUNTER AURAS', label: '🔵 Aura: System Blue (Default)', hint: 'Aura', run: () => { applyAccent('emerald'); triggerShockwave('#38bdf8'); } },
     { group: 'HUNTER AURAS', label: '💠 Aura: Frost Core Cyan', hint: 'Aura', run: () => { applyAccent('cyan'); triggerShockwave('#00f0ff'); } },
@@ -3183,6 +3202,7 @@ byId('sl-arise-btn')?.addEventListener('click', () => {
   const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
   const rm = getClassRosterMeta(hClass);
   applyAccent(rm.accent);
+  activeSurgeColor = rm.color || '#a855f7';
   manaSurgeUntil = Date.now() + 2800;
   triggerShockwave(rm.color);
   setTimeout(() => triggerShockwave('#38bdf8'), 180);
@@ -3235,11 +3255,13 @@ document.addEventListener('click', e => {
   const rotate = () => {
     const g = tracker.getGamification?.();
     const top = currentMatches[0]?.job;
+    const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
+    const rm = getClassRosterMeta(hClass);
     const msgs = [
       `LIVE GATES: ${allJobs.length.toLocaleString()} roles indexed · ${currentMatches.length.toLocaleString()} match active filters`,
       g ? `HUNTER STATUS: [${g.rank.grade}] ${g.rank.slTitle || g.rank.name} · ${g.xp} XP · ${g.streakDays}-day active streak` : 'AWAKENING SYSTEM READY · Track quests to gain Hunter XP',
       top ? `PRIORITY TARGET DETECTED: ${top.title} at ${top.company}` : 'SCANNING EMPLOYER DUNGEON GATES…',
-      'SYSTEM SHORTCUTS: Ctrl+K Console · Shift+A ARISE · 1/2/3 Views · ? Keybind Matrix',
+      `SYSTEM SHORTCUTS: Ctrl+K Console · Shift+A ${rm.surgeTitle} · 1/2/3 Views · ? Keybind Matrix`,
     ];
     tickerText.textContent = msgs[idx % msgs.length];
     idx += 1;
@@ -3301,9 +3323,11 @@ document.addEventListener('pointermove', event => {
       ctx.clearRect(0, 0, w, h);
       const surging = Date.now() < manaSurgeUntil;
       const speedMul = surging ? 4.2 : 1;
-      const accent = surging ? '#c084fc' : (getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() || '#38bdf8');
-      const accent2 = surging ? '#7c3aed' : (getComputedStyle(document.documentElement).getPropertyValue('--mint-2').trim() || '#818cf8');
-      // Cursor mana trails during ARISE surge
+      const cssMint = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() || '#38bdf8';
+      const cssMint2 = getComputedStyle(document.documentElement).getPropertyValue('--mint-2').trim() || '#818cf8';
+      const accent = surging ? activeSurgeColor : cssMint;
+      const accent2 = surging ? cssMint : cssMint2;
+      // Cursor mana trails during class surge
       for (let t = cursorTrails.length - 1; t >= 0; t--) {
         const tr = cursorTrails[t];
         tr.a *= 0.89;
@@ -3314,9 +3338,9 @@ document.addEventListener('pointermove', event => {
         }
         ctx.beginPath();
         ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
-        ctx.fillStyle = '#e879f9';
+        ctx.fillStyle = activeSurgeColor;
         ctx.globalAlpha = tr.a;
-        ctx.shadowColor = '#a855f7';
+        ctx.shadowColor = activeSurgeColor;
         ctx.shadowBlur = 16;
         ctx.fill();
       }
@@ -3355,10 +3379,10 @@ document.addEventListener('pointermove', event => {
         ctx.shadowBlur = surging ? 22 : 12;
         ctx.fill();
       }
-      // Shadow lightning arcs linking close particles during ARISE surge
+      // Shadow lightning arcs linking close particles during class surge
       if (surging) {
         ctx.save();
-        ctx.strokeStyle = '#c084fc';
+        ctx.strokeStyle = activeSurgeColor;
         ctx.lineWidth = 1.1;
         for (let i = 0; i < particles.length; i += 2) {
           for (let j = i + 1; j < particles.length; j += 3) {

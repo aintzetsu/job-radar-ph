@@ -189,7 +189,7 @@
   box-shadow: 0 4px 24px -10px rgba(15, 23, 42, 0.08);
 }
 
-[data-theme="light"] :is(button, input, select, textarea):not(:where(#theme-toggle, .clear-input-btn)) {
+[data-theme="light"] :is(button, input, select, textarea):not(:where(#theme-toggle, .clear-input-btn, .accent-picker button)) {
   background-color: var(--light-control);
   border-color: var(--light-control-border);
   color: var(--ink);
@@ -283,8 +283,8 @@
 }
 
 [data-theme="light"] .tracker-rank-card {
-  background: linear-gradient(135deg, #eaf8e6 0%, #effaf7 55%, #ffffff 100%);
-  border-color: #b7d7bc;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--mint) 10%, #ffffff) 0%, color-mix(in srgb, var(--mint-2) 6%, #ffffff) 55%, #ffffff 100%);
+  border-color: color-mix(in srgb, var(--mint) 32%, transparent);
 }
 
 [data-theme="light"] .tracker-toolbar {

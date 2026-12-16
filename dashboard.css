@@ -1323,7 +1323,7 @@ textarea {
   gap: 8px;
   max-height: 68vh;
   overflow-y: auto;
-  padding-right: 4px;
+  padding-right: 10px;
 }
 
 .job-row {
@@ -1444,7 +1444,6 @@ textarea {
 }
 
 main,
-.topbar,
 .site-footer {
   position: relative;
   z-index: 2;
@@ -3588,6 +3587,8 @@ body.sl-focus-mode .workbench {
 
 .sl-class-card {
   display: grid;
+  align-content: start;
+  height: 100%;
   gap: 5px;
   padding: 11px 12px;
   text-align: left;
@@ -3785,8 +3786,21 @@ body.sl-focus-mode .workbench {
 }
 
 .sl-ladder-tier-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.82rem;
   color: var(--ink);
+}
+
+.sl-ladder-ico,
+.sl-ladder-tier-copy svg {
+  display: inline-flex;
+  align-items: center;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ladder-color, var(--mint));
 }
 
 .sl-ladder-tier-copy small {

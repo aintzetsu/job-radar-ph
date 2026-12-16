@@ -395,7 +395,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const tbody = document.createElement('tbody');
     const rowsData = [
       ['Company', ...picked.map(e => e.job.company || '—')],
-      ['Setup & Location', ...picked.map(e => `${isRemoteJob(e.job) ? 'Remote' : 'Onsite/Hybrid'} · ${e.job.location || '—'}`)],
+      ['Setup & Location', ...picked.map(e => {
+        const loc = (e.job.location || '').trim();
+        const remote = isRemoteJob(e.job);
+        if (!loc) return remote ? 'Remote' : 'Onsite/Hybrid';
+        if (remote && /\bremote\b/i.test(loc)) return loc;
+        return `${remote ? 'Remote' : 'Onsite/Hybrid'} · ${loc}`;
+      })],
       ['Est. Pay', ...picked.map(e => {
         const p = parseCompensationPhp(e.job.description);
         return p ? `${p.raw} (~₱${p.phpMonthly.toLocaleString()}/mo)` : 'Not listed';
@@ -1397,7 +1403,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     );
     const todayKey = today();
     const todayCleared =
-      entries.some(e => e.appliedAt === todayKey || e.savedAt === todayKey) ||
+      entries.some(e => e.appliedAt === todayKey) ||
       outreach.some(o => o.date === todayKey);
     const penaltyBox = element('div', `sl-penalty-box${todayCleared ? ' is-cleared' : ' is-danger'}`);
     const penaltyText = element('strong', 'sl-penalty-clock', '--:--:--');
@@ -1703,7 +1709,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     notesInput.className = 'tracker-notes-input';
     notesInput.maxLength = 400;
     notesInput.value = entry.notes || '';
-    notesInput.placeholder = 'Add recruiter contact, pay rate, or interview note…';
+    notesInput.placeholder = 'Notes: recruiter, pay, interview…';
     notesInput.setAttribute('aria-label', 'Application notes for ' + job.title);
     notesInput.addEventListener('change', () => {
       entry.notes = notesInput.value.trim();

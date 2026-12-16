@@ -43,7 +43,12 @@ function platforms(q, location, days) {
       'Kalibrr',
       'PH Startup & Tech',
       'Keyword search · tech, QA, and remote teams',
-      urlWith('https://www.kalibrr.com/job-board/te', { q: [keyword, remote || place === 'Philippines' ? '' : place].filter(Boolean).join(' ') }),
+      urlWith(
+        keyword
+          ? 'https://www.kalibrr.com/job-board/te/' + encodeURIComponent([keyword, remote || place === 'Philippines' ? '' : place].filter(Boolean).join(' ')) + '/1'
+          : 'https://www.kalibrr.com/job-board/1',
+        {}
+      ),
     ],
     [
       'OJ',
@@ -88,7 +93,7 @@ function platforms(q, location, days) {
       'Foundit PH',
       'Corporate & IT',
       'Keyword search across IT, ops, and analyst roles',
-      'https://www.foundit.com.ph/srp/results?' + new URLSearchParams({ query: keyword, locations: place }),
+      urlWith('https://www.foundit.com.ph/srp/results', { query: keyword, locations: place }),
     ],
     [
       'J',
