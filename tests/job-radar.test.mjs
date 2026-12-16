@@ -26,7 +26,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { allocateClassBuild, buildOutreachTemplates, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRosterMeta, HUNTER_CLASSES } from '../gamify.js';
+import { allocateClassBuild, buildOutreachTemplates, CLASS_PROFILES, CLASS_STAT_BUILDS, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRanks, getClassRosterMeta, HUNTER_CLASSES } from '../gamify.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -626,8 +626,16 @@ test('HTML bindings, expanded feeds, and RSS parser remain intact', async () => 
 });
 
 test('getClassRosterMeta returns unique class-specific rosters and isolates Shadow Army to Shadow Monarch', () => {
+  assert.equal(HUNTER_CLASSES.length, 12);
   const titles = new Set();
   for (const cls of HUNTER_CLASSES) {
+    const profile = CLASS_PROFILES[cls];
+    assert.ok(profile, `${cls} missing CLASS_PROFILES entry`);
+    assert.equal(profile.tiers.length, 12, `${cls} should define 12 rank tiers`);
+    assert.equal(profile.titles.length, 7, `${cls} should define 7 unlockable titles`);
+    assert.equal((CLASS_STAT_BUILDS[cls] || []).length, 5, `${cls} should define 5-stat build order`);
+    const ranks = getClassRanks(cls);
+    assert.equal(ranks.length, 12);
     const meta = getClassRosterMeta(cls);
     assert.ok(meta.rosterTitle && meta.unitPlural && meta.emptyText, `${cls} missing roster copy`);
     assert.equal(meta.offerTiers.length, 2, `${cls} should define 2 offer tiers`);
@@ -647,6 +655,7 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
     }
   }
   assert.equal(getClassRosterMeta('MAGE').rosterTitle, 'ARCANE GRIMOIRE');
+  assert.equal(getClassRosterMeta('FROST MONARCH').rosterTitle, 'GLACIAL LEGION');
   assert.equal(getClassRosterMeta('UNKNOWN_CLASS').rosterTitle, getClassRosterMeta('ASSASSIN').rosterTitle);
 });
 

@@ -436,7 +436,7 @@ function applyCloudWorkspaceState(cloud) {
         writeLocal(resumeVaultKey, resumeVault);
         renderResumeVault();
       }
-      if (['emerald', 'cyan', 'violet', 'amber', 'solar', 'jade'].includes(cloud.filters.accent)) {
+      if (['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar'].includes(cloud.filters.accent)) {
         applyAccent(cloud.filters.accent, { silent: true });
       }
       if (Array.isArray(cloud.filters.savedSearches)) {
