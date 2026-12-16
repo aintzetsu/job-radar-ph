@@ -2551,7 +2551,7 @@ function openClassDialog(currentCls) {
         card.className = `sl-class-card${pendingClassChoice === cls ? ' is-picked' : ''}`;
         card.style.setProperty('--cls-color', info.color);
         const branchChips = branches
-          .map(b => `<span class="sl-branch-mini"><b>${b.stat}</b> → ❓ ???</span>`)
+          .map(b => `<span class="sl-branch-mini"><b>${b.stat}</b> · ❓</span>`)
           .join('');
         card.innerHTML = `
           <span class="sl-class-card-head"><span>${info.crest}</span><span>${cls}</span></span>
@@ -3185,7 +3185,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '✦ Toggle System Visual FX (Max / Calm)', hint: 'FX', run: () => byId('sl-fx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Base Class (6 Main)' : '⚔ Switch Base Class (6 Main · Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
-    { group: 'SYSTEM ACTIONS', label: '⚡ Open Class Evolution Chamber (3 Build Branches)', hint: 'Evolve', run: () => openEvolveDialog() },
+    { group: 'SYSTEM ACTIONS', label: '⚡ Open Hidden Ascension Chamber (5 Build Branches)', hint: 'Evolve', run: () => openEvolveDialog() },
     { group: 'SYSTEM ACTIONS', label: '⌨ Open Hunter Keybind Matrix', hint: '?', run: () => openKeybindDialog() },
     { group: 'SYSTEM ACTIONS', label: '👑 Filter S/A-Rank Elite Gates (60%+ Match)', hint: 'S/A-Rank', run: () => { setActivePage('jobs'); byId('gate-rank-pills')?.querySelector('[data-gate-rank="SA"]')?.click(); } },
     { group: 'SYSTEM ACTIONS', label: '💰 Sort Live Gates by Highest Pay', hint: 'Loot', run: () => { setActivePage('jobs'); const s = byId('sort-jobs'); if (s) { s.value = 'pay'; resetResults({ sync: true }); } } },

@@ -629,7 +629,7 @@ test('HTML bindings, expanded feeds, and RSS parser remain intact', async () => 
 
 test('getClassRosterMeta returns unique class-specific rosters and isolates Shadow Army to Shadow Monarch', () => {
   assert.equal(BASE_CLASSES.length, 6);
-  assert.equal(HUNTER_CLASSES.length, 24);
+  assert.equal(HUNTER_CLASSES.length, 36);
   const validAccents = new Set(['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar']);
   const titles = new Set();
   for (const cls of HUNTER_CLASSES) {
@@ -663,14 +663,15 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
   assert.equal(getClassRosterMeta('FROST MONARCH').rosterTitle, 'GLACIAL LEGION');
   assert.equal(getClassRosterMeta('ORACLE').rosterTitle, 'PROPHECY CODEX');
   assert.equal(getClassRosterMeta('BEAST MONARCH').rosterTitle, 'ALPHA PACK');
+  assert.equal(getClassRosterMeta('CHRONOMANCER').rosterTitle, 'TEMPORAL NEXUS');
   assert.equal(getClassRosterMeta('UNKNOWN_CLASS').rosterTitle, getClassRosterMeta('ASSASSIN').rosterTitle);
 });
 
-test('Class Evolution Tree maps 6 base classes to 18 unique stat-driven evolutions at LV.3 (50 XP)', () => {
+test('Class Evolution Tree maps 6 base classes to 30 unique stat-driven evolutions (5 per class) at LV.3 (50 XP)', () => {
   const seenTargets = new Set();
   for (const base of BASE_CLASSES) {
     const branches = CLASS_EVOLUTIONS[base];
-    assert.equal(branches.length, 3, `${base} should define 3 evolution branches`);
+    assert.equal(branches.length, 5, `${base} should define 5 evolution branches (one per stat)`);
     const branchStats = new Set();
     for (const b of branches) {
       assert.ok(HUNTER_CLASSES.includes(b.target), `${b.target} missing from HUNTER_CLASSES`);
@@ -681,9 +682,10 @@ test('Class Evolution Tree maps 6 base classes to 18 unique stat-driven evolutio
       assert.equal(getBaseClass(b.target), base);
       assert.equal(isEvolvedClass(b.target), true);
     }
+    assert.equal(branchStats.size, 5, `${base} should cover all 5 stats (STR/AGI/INT/PER/VIT)`);
     assert.equal(isEvolvedClass(base), false);
   }
-  assert.equal(seenTargets.size, 18);
+  assert.equal(seenTargets.size, 30);
 
   const locked = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 30, statAlloc: { INT: 3 } });
   assert.equal(locked.unlocked, false);
@@ -694,8 +696,14 @@ test('Class Evolution Tree maps 6 base classes to 18 unique stat-driven evolutio
   assert.equal(frost.unlocked, true);
   assert.equal(frost.recommendedBranch.target, 'FROST MONARCH');
 
-  const samurai = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 75, statAlloc: { AGI: 4, INT: 1, VIT: 1 } });
-  assert.equal(samurai.recommendedBranch.target, 'SAMURAI');
+  const reaper = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 50, statAlloc: { STR: 6, INT: 1 } });
+  assert.equal(reaper.recommendedBranch.target, 'NIGHT REAPER');
+
+  const spy = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 50, statAlloc: { PER: 6, INT: 1 } });
+  assert.equal(spy.recommendedBranch.target, 'PHANTOM SPY');
+
+  const chrono = getEvolutionStatus({ hunterClass: 'MAGE', xp: 60, statAlloc: { AGI: 5, INT: 1 } });
+  assert.equal(chrono.recommendedBranch.target, 'CHRONOMANCER');
 });
 
 test('sanitizeUserState and mergeUserState preserve and bind hunterProfile class, player, and stats', () => {

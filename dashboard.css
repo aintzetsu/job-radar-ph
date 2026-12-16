@@ -3818,21 +3818,28 @@ body.sl-focus-mode .workbench {
 
 /* ===== BASE CLASS BRANCH PREVIEWS & CLASS EVOLUTION CHAMBER ===== */
 .sl-branch-preview {
-  display: grid;
-  gap: 4px;
-  margin-top: 4px;
-  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 7px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
 
 .sl-branch-mini {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(4, 10, 24, 0.45);
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   color: var(--ink);
-  opacity: 0.92;
+  opacity: 0.9;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+[data-theme="light"] .sl-branch-mini {
+  background: rgba(15, 23, 42, 0.04);
 }
 
 .sl-branch-mini b {
@@ -3840,7 +3847,7 @@ body.sl-focus-mode .workbench {
 }
 
 .sl-evolve-dialog {
-  width: min(860px, calc(100vw - 24px));
+  width: min(940px, calc(100vw - 24px));
 }
 
 .sl-evo-banner {
@@ -3885,7 +3892,7 @@ body.sl-focus-mode .workbench {
 
 .sl-evolve-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 10px;
 }
 
