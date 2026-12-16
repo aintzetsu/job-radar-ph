@@ -657,7 +657,7 @@ export function mountBossBattle(container, { job, questionsCount = 4, onBossDefe
     <div class="sl-boss-head">
       <div>
         <span class="sl-boss-tag">⚔ DUNGEON BOSS ENCOUNTER</span>
-        <strong class="sl-boss-name">BOSS: ${(job?.company || 'EMPLOYER').toUpperCase()} — ${(job?.title || 'INTERVIEW GATE').toUpperCase()}</strong>
+        <strong class="sl-boss-name"></strong>
       </div>
       <span class="sl-boss-hp-num" id="sl-boss-hp-num">HP 100%</span>
     </div>
@@ -668,6 +668,10 @@ export function mountBossBattle(container, { job, questionsCount = 4, onBossDefe
     </div>
     <div class="sl-boss-dmg-layer" id="sl-boss-dmg-layer" aria-hidden="true"></div>
   `;
+  const bossNameEl = box.querySelector('.sl-boss-name');
+  if (bossNameEl) {
+    bossNameEl.textContent = `BOSS: ${(job?.company || 'EMPLOYER').toUpperCase()} — ${(job?.title || 'INTERVIEW GATE').toUpperCase()}`;
+  }
   container.prepend(box);
 
   const hpNum = box.querySelector('#sl-boss-hp-num');
@@ -765,9 +769,19 @@ export function renderManaRadar(container, matches, { onSelectJob } = {}) {
   }
   container.hidden = false;
 
-  const blipsHtml = top
-    .map((m, idx) => {
-      const score = Math.round(m.resumeMatch?.score ?? Math.max(35, 84 - idx * 4));
+  const resolveScore = (m, idx) => {
+    if (typeof m.resumeMatch === 'number' && m.resumeMatch >= 10) {
+      return Math.min(98, Math.max(18, Math.round(m.resumeMatch * 2.1)));
+    }
+    if (typeof m.resumeMatch?.score === 'number' && m.resumeMatch.score > 0) {
+      return Math.round(m.resumeMatch.score);
+    }
+    return Math.max(35, 84 - idx * 4);
+  };
+
+  const scored = top.map((m, idx) => ({ item: m, score: resolveScore(m, idx), idx }));
+  const blipsHtml = scored
+    .map(({ item: m, score, idx }) => {
       const rank = score >= 80 ? 'S' : score >= 60 ? 'A' : 'B';
       // Higher match = closer to radar center!
       const radiusPct = Math.max(12, Math.min(44, 46 - ((score - 25) / 75) * 32));
@@ -778,11 +792,8 @@ export function renderManaRadar(container, matches, { onSelectJob } = {}) {
     })
     .join('');
 
-  const sCount = top.filter(m => (m.resumeMatch?.score ?? 0) >= 80).length;
-  const aCount = top.filter(m => {
-    const s = m.resumeMatch?.score ?? 0;
-    return s >= 60 && s < 80;
-  }).length;
+  const sCount = scored.filter(s => s.score >= 80).length;
+  const aCount = scored.filter(s => s.score >= 60 && s.score < 80).length;
 
   container.innerHTML = `
     <div class="sl-radar-dish" aria-label="Live Mana Gate Radar">
@@ -814,7 +825,8 @@ export function renderManaRadar(container, matches, { onSelectJob } = {}) {
     if (!item) return;
     btn.addEventListener('mouseenter', () => {
       if (readout) {
-        const sc = item.resumeMatch ? `${Math.round(item.resumeMatch.score)}% Match · ` : '';
+        const entry = scored[idx];
+        const sc = entry ? `${entry.score}% · ` : '';
         readout.textContent = `LOCKED: ${sc}${item.job.title} @ ${item.job.company || 'Employer'}`;
       }
     });

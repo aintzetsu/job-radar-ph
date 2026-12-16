@@ -141,7 +141,7 @@ if (!Array.isArray(resumeProfiles?.slots) || !resumeProfiles.slots.length) {
 let resumeVault = readLocal(resumeVaultKey, []);
 if (!Array.isArray(resumeVault)) resumeVault = [];
 let currentAccent = readLocal(accentKey, 'emerald');
-if (!['emerald', 'cyan', 'violet', 'amber'].includes(currentAccent)) currentAccent = 'emerald';
+if (!['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar', 'abyss', 'dragon', 'radiance'].includes(currentAccent)) currentAccent = 'emerald';
 document.documentElement.dataset.accent = currentAccent;
 
 let savedSearches = readLocal(savedSearchesKey, []);
@@ -537,6 +537,9 @@ function applyCloudWorkspaceState(cloud) {
       }
       if (cloud.filters.hunterProfile && typeof cloud.filters.hunterProfile === 'object') {
         tracker.setHunterState?.(cloud.filters.hunterProfile, { silent: true });
+        if (cloud.filters.hunterProfile.nameLocked || cloud.filters.hunterProfile.classLocked) {
+          try { localStorage.setItem(AWAKENED_INTRO_KEY, '1'); } catch {}
+        }
       }
       if (cloud.filters.soloSystem && typeof cloud.filters.soloSystem === 'object') {
         soloState = normalizeSoloState(cloud.filters.soloSystem);
@@ -711,6 +714,8 @@ function setActivePage(page = 'jobs') {
     history.replaceState(null, '', nextUrl);
   }
   syncTopbarSearch();
+  const mobileBar = byId('mobile-detail-bar');
+  if (mobileBar) mobileBar.hidden = target !== 'jobs' || !selectedJob;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -2619,7 +2624,14 @@ function openPrepDialog(job) {
         const aiCards = blocks.slice(0, 5).map(block => {
           const [head, ...rest] = block.split('\n');
           const card = element('div', '', 'prep-card');
-          card.append(element('span', 'AI Tailored', 'job-tag match'), element('strong', head.replace(/^\[([^\]]+)\]\s*/, '$1: ')), element('p', rest.join(' ')));
+          const strikeBtn = button('⚔ Strike Boss (Mastered)', () => {
+            if (strikeBtn.dataset.hit === '1') return;
+            strikeBtn.dataset.hit = '1';
+            strikeBtn.className = 'sl-boss-strike-btn is-mastered';
+            strikeBtn.textContent = '✓ MASTERED · CRITICAL HIT!';
+            bossCtrl?.dealHit('CRITICAL HIT!');
+          }, 'sl-boss-strike-btn');
+          card.append(element('span', 'AI Tailored', 'job-tag match'), element('strong', head.replace(/^\[([^\]]+)\]\s*/, '$1: ')), element('p', rest.join(' ')), strikeBtn);
           return card;
         });
         if (aiCards.length) {

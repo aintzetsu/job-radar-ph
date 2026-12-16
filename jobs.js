@@ -191,7 +191,6 @@ export const feeds = [
   { name: 'Figure', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/figure/jobs?content=true' },
   { name: 'Culture Amp', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/cultureamp/jobs?content=true' },
   { name: 'Attentive', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/attentive/jobs?content=true' },
-  { name: 'Nium', provider: 'lever', url: 'https://api.lever.co/v0/postings/nium?mode=json' },
   { name: 'Vonage', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/vonage/jobs?content=true' },
   { name: 'Algolia', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/algolia/jobs?content=true' },
   { name: 'Redis', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/redis' },
@@ -352,7 +351,6 @@ export const feeds = [
   { name: 'Unit', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/unit' },
   { name: 'Eclipse', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/eclipse/jobs?content=true' },
   { name: 'Bunny', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/bunny' },
-  { name: 'Zerion', provider: 'lever', url: 'https://api.lever.co/v0/postings/zerion?mode=json' },
   { name: 'Ankorstore', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/ankorstore' },
   { name: 'Charthop', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/charthop' },
   { name: 'Calm', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/calm/jobs?content=true' },
@@ -403,7 +401,6 @@ export const feeds = [
   { name: 'Kavak', provider: 'lever', url: 'https://api.lever.co/v0/postings/kavak?mode=json' },
   { name: 'Newton', provider: 'lever', url: 'https://api.lever.co/v0/postings/newton?mode=json' },
   { name: 'Tanium', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/tanium/jobs?content=true' },
-  { name: 'Meesho', provider: 'lever', url: 'https://api.lever.co/v0/postings/meesho?mode=json' },
   { name: 'BeyondTrust', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/beyondtrust/jobs?content=true' },
   { name: 'Ping Identity', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/pingidentity/jobs?content=true' },
   { name: 'Jamf', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/jamf/jobs?content=true' },
@@ -531,8 +528,14 @@ function htmlText(value) {
     .replace(/<li\b[^>]*>/gi, '• ')
     .replace(/<\/(?:div|p|li|ul|ol|h[1-6]|tr)>/gi, '\n');
   template.content.querySelectorAll('script,style,iframe,object,noscript').forEach(node => node.remove());
+  let decoded = template.content.textContent || '';
+  if (/&(?:nbsp|amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/i.test(decoded)) {
+    template.innerHTML = decoded;
+    decoded = template.content.textContent || decoded;
+  }
   return plain(
-    template.content.textContent
+    decoded
+      .replace(/\u00a0/g, ' ')
       .replace(/[^\S\n]+/g, ' ')
       .replace(/\n[ \t]+/g, '\n')
       .replace(/\n{3,}/g, '\n\n')

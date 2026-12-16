@@ -4395,9 +4395,21 @@ body.sl-focus-mode .workbench {
 .sl-sandbox-check {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.82rem;
   color: var(--ink);
+  cursor: pointer;
+}
+
+.sl-sandbox-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--mint);
   cursor: pointer;
 }
 
@@ -5738,6 +5750,8 @@ dialog::backdrop {
   font-size: 0.74rem;
   font-weight: 800;
   color: #fde047;
+  white-space: nowrap;
+  flex: none;
 }
 [data-theme="light"] .sl-shop-price {
   color: #b45309;
@@ -6011,4 +6025,30 @@ dialog::backdrop {
 
 [data-fx="calm"] .sl-radar-sweep {
   animation: none !important;
+}
+
+/* Light Mode Contrast & Mobile Overlap Polish */
+[data-theme="light"] .sl-evolve-stat-pill {
+  color: #030712;
+  background: color-mix(in srgb, var(--cls-color, var(--mint)) 32%, #e2e8f0);
+  border: 1px solid color-mix(in srgb, var(--cls-color, var(--mint)) 65%, #94a3b8);
+}
+
+[data-theme="light"] .sl-evolve-state {
+  color: #334155;
+}
+
+.sl-license-foot {
+  flex-wrap: wrap;
+}
+
+.sl-license-foot span {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .sl-scroll-top {
+    bottom: 84px !important;
+    right: 14px !important;
+  }
 }
