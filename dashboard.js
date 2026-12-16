@@ -174,6 +174,12 @@ let filtersTimer;
 let currentMatches = [];
 let applyingCloudState = false;
 let account = null;
+let typingUntil = 0;
+document.addEventListener('input', e => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+    typingUntil = Date.now() + 650;
+  }
+}, { capture: true, passive: true });
 let soloState = normalizeSoloState(readLocal(SOLO_STATE_KEY, null));
 const soloAudio = createSoloAudio({ isSfxEnabled: () => sfxEnabled });
 
@@ -2309,13 +2315,13 @@ async function refreshJobs() {
   let lastRenderAt = Date.now();
 
   const [directResponses, remoteResult] = await Promise.all([
-    allSettledBatched(activeFeeds, 56, async feed => {
+    allSettledBatched(activeFeeds, 36, async feed => {
       try {
         const items = await loadFeed(feed);
         cachedFeeds.set(feed.name, items);
         feedHealth[feed.name] = { fails: 0, lastFailAt: 0 };
         completedFeeds++;
-        if (!hadCached && Date.now() - lastRenderAt > 450) {
+        if (!hadCached && Date.now() >= typingUntil && Date.now() - lastRenderAt > 1400) {
           lastRenderAt = Date.now();
           allJobs = dedupeJobs([...cachedFeeds.values()].flat());
           status.textContent = `Syncing sources… (${completedFeeds}/${activeFeeds.length} feeds · ${allJobs.length} roles)`;
@@ -4706,8 +4712,8 @@ document.addEventListener('pointermove', event => {
       modalOpenCached = Boolean(document.querySelector('dialog[open]'));
       lastModalCheck = ts;
     }
-    const minInterval = surging ? 16 : 33; // 60fps during surges/shockwaves, smooth 30fps idle
-    if (!document.hidden && !modalOpenCached && document.documentElement.dataset.theme !== 'light' && !fxCalmMode && ts - lastFrameAt >= minInterval) {
+    const minInterval = surging ? 16 : 40; // 60fps during surges/shockwaves, featherlight 25fps idle
+    if (!document.hidden && !modalOpenCached && now >= typingUntil && document.documentElement.dataset.theme !== 'light' && !fxCalmMode && ts - lastFrameAt >= minInterval) {
       lastFrameAt = ts;
       if (ts - lastThemeCheck > 1500) {
         refreshPalette();

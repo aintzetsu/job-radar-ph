@@ -6,7 +6,6 @@
   border-radius: 20px;
   border: 1px solid var(--line-subtle, #2a393f);
   background: var(--panel, #151e22);
-  backdrop-filter: blur(12px);
   box-shadow: var(--shadow-card, 0 14px 36px -14px rgba(0, 0, 0, 0.45));
 }
 
@@ -554,7 +553,6 @@
   border-radius: 12px;
   border: 1px solid var(--line, rgba(56, 189, 248, 0.42));
   background: var(--panel, #081124);
-  backdrop-filter: blur(18px);
   box-shadow: var(--shadow-card);
 }
 .tracker-pulse-card::before {
@@ -2438,4 +2436,13 @@
 .sl-evo-card.is-mythic-evo {
   border-color: rgba(251, 191, 36, 0.72);
   box-shadow: 0 0 24px -8px rgba(251, 191, 36, 0.55);
+}
+
+.tracker-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
+}
+
+.pulse-heatmap-scroll {
+  contain: layout style;
 }
