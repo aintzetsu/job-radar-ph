@@ -3998,3 +3998,411 @@ body.sl-focus-mode .workbench {
 .sl-mythic-seal-card {
   grid-column: 1 / -1;
 }
+
+/* ===== Architect Admin Console & Experiment Lab ===== */
+.sl-admin-trigger {
+  border-color: rgba(251, 191, 36, 0.72) !important;
+  color: #fde047 !important;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(168, 85, 247, 0.18)) !important;
+  box-shadow: 0 0 18px -6px rgba(251, 191, 36, 0.65);
+  font-weight: 800;
+}
+
+[data-theme="light"] .sl-admin-trigger {
+  color: #92400e !important;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(168, 85, 247, 0.12)) !important;
+}
+
+.account-pill.is-admin {
+  border-color: rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 16px -6px rgba(251, 191, 36, 0.55);
+}
+
+.account-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.account-admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #030712;
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+}
+
+.sl-admin-account-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(168, 85, 247, 0.2));
+  color: #fde047;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+[data-theme="light"] .sl-admin-account-btn {
+  color: #92400e;
+}
+
+.sl-admin-dialog {
+  width: min(980px, 96vw);
+  max-height: 90vh;
+}
+
+.sl-admin-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+}
+
+.sl-admin-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+[data-theme="light"] .sl-admin-tabs {
+  background: rgba(241, 245, 249, 0.9);
+}
+
+.sl-admin-tab {
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.sl-admin-tab[aria-selected="true"] {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde047;
+}
+
+[data-theme="light"] .sl-admin-tab[aria-selected="true"] {
+  color: #92400e;
+  background: rgba(251, 191, 36, 0.22);
+}
+
+.sl-admin-panel {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: grid;
+  gap: 12px;
+}
+
+.sl-admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.sl-admin-kpi {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.55);
+  display: grid;
+  gap: 2px;
+}
+
+[data-theme="light"] .sl-admin-kpi {
+  background: #ffffff;
+}
+
+.sl-admin-kpi span {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.sl-admin-kpi strong {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  color: var(--ink);
+}
+
+.sl-admin-kpi small {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.sl-admin-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sl-admin-cls-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(56, 189, 248, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink);
+}
+
+.sl-admin-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.sl-admin-toolbar input {
+  flex: 1 1 260px;
+  min-width: 200px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft, rgba(15, 23, 42, 0.6));
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.sl-admin-status {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.sl-admin-status.is-error {
+  color: #f87171;
+}
+
+.sl-admin-users-list {
+  display: grid;
+  gap: 8px;
+}
+
+.sl-admin-user-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.55);
+  display: grid;
+  gap: 8px;
+}
+
+[data-theme="light"] .sl-admin-user-card {
+  background: #ffffff;
+}
+
+.sl-admin-user-card.is-self {
+  border-color: rgba(251, 191, 36, 0.62);
+}
+
+.sl-admin-user-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sl-admin-user-id {
+  display: grid;
+  gap: 2px;
+}
+
+.sl-admin-user-id strong {
+  font-size: 0.94rem;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sl-admin-user-id span {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--mint);
+}
+
+.sl-admin-user-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sl-admin-pill {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink);
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.sl-admin-pill.is-mythic {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde047;
+}
+
+[data-theme="light"] .sl-admin-pill.is-mythic {
+  color: #92400e;
+}
+
+.sl-admin-user-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: var(--muted);
+}
+
+.sl-admin-user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.sl-admin-user-actions button {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.sl-admin-user-actions button:hover:not(:disabled) {
+  border-color: var(--mint);
+}
+
+.sl-admin-user-actions button.is-danger {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+[data-theme="light"] .sl-admin-user-actions button.is-danger {
+  color: #b91c1c;
+}
+
+.sl-sandbox-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.12), rgba(56, 189, 248, 0.1));
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--ink);
+}
+
+.sl-sandbox-section {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  gap: 10px;
+}
+
+[data-theme="light"] .sl-sandbox-section {
+  background: #ffffff;
+}
+
+.sl-sandbox-section h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.sl-sandbox-note {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.sl-sandbox-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sl-sandbox-btn-row .mini-pill.is-highlight {
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #38bdf8;
+}
+
+.sl-sandbox-btn-row .mini-pill.is-gold {
+  border-color: rgba(251, 191, 36, 0.75);
+  color: #fde047;
+}
+
+[data-theme="light"] .sl-sandbox-btn-row .mini-pill.is-gold {
+  color: #92400e;
+}
+
+.sl-sandbox-custom-row,
+.sl-sandbox-class-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.sl-sandbox-custom-row input,
+.sl-sandbox-class-row select {
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft, rgba(15, 23, 42, 0.75));
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.sl-sandbox-class-row select {
+  flex: 1 1 280px;
+}
+
+.sl-sandbox-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sl-admin-foot-note {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--muted);
+}

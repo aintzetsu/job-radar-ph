@@ -2035,7 +2035,7 @@ export function allocateClassBuild(hunterClass = 'ASSASSIN', availPts = 0, curre
   return out;
 }
 
-export function computeRankProgress({ entries = [], outreach = [], streakDays = 0, statAlloc = null }) {
+export function computeRankProgress({ entries = [], outreach = [], streakDays = 0, statAlloc = null, bonusXp = 0 }) {
   const applied = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
   const interviews = entries.filter(e => e.status === 'Interviewing').length;
   const offers = entries.filter(e => e.status === 'Offer').length;
@@ -2049,7 +2049,8 @@ export function computeRankProgress({ entries = [], outreach = [], streakDays = 
     streakDays * statBonuses.streakXpPerDay +
     totalInterviews * statBonuses.interviewXpBonus +
     outreachCount * statBonuses.outreachXpBonus;
-  const xp = baseXp + statBonusXp;
+  const extraXp = Math.max(0, Math.floor(Number(bonusXp) || 0));
+  const xp = baseXp + statBonusXp + extraXp;
 
   let currentIdx = 0;
   for (let i = 0; i < RANKS.length; i++) {

@@ -109,6 +109,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   let lastEvoUnlocked = null;
   let lastMythicUnlocked = null;
   let justEvolvedOpenLadder = false;
+  let adminSandboxXp = 0;
+  try {
+    const savedSb = Number(sessionStorage.getItem('gatework-admin-sandbox-xp') || 0);
+    if (Number.isFinite(savedSb) && savedSb > 0) adminSandboxXp = Math.min(25000, Math.floor(savedSb));
+  } catch {}
   let penaltyTimer = null;
   let outreach = [];
   let weeklyGoal = 15;
@@ -872,7 +877,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function renderRankAndGoal() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
@@ -1584,7 +1589,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildEvolutionPayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
+    const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
     const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
     const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
@@ -1606,7 +1611,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildHunterProfilePayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
@@ -1649,7 +1654,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildProgressionPayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
@@ -2365,7 +2370,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getCounts: countsByStage,
     getGamification() {
       const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
+      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
       const classRanks = getClassRanks(hunterClass);
       const curIdx = Math.max(0, RANKS.findIndex(r => r.name === base.rank.name));
       return {
@@ -2441,8 +2446,10 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       hunterClass = 'ASSASSIN';
       classLocked = false;
       mythicAscended = false;
+      adminSandboxXp = 0;
       statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
       try {
+        sessionStorage.removeItem('gatework-admin-sandbox-xp');
         localStorage.removeItem('gatework-hunter-name');
         localStorage.removeItem('gatework-name-locked');
         localStorage.removeItem('gatework-hunter-guild');
@@ -2520,5 +2527,58 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getHunterClass: () => hunterClass,
     getHunterProfile: buildHunterProfilePayload,
     getProgression: buildProgressionPayload,
+    adminGetSandboxXp: () => adminSandboxXp,
+    adminSetSandboxXp(amount = 0) {
+      const next = Math.max(0, Math.min(25000, Math.floor(Number(amount) || 0)));
+      adminSandboxXp = next;
+      try {
+        if (next > 0) sessionStorage.setItem('gatework-admin-sandbox-xp', String(next));
+        else sessionStorage.removeItem('gatework-admin-sandbox-xp');
+      } catch {}
+      render();
+      return adminSandboxXp;
+    },
+    adminSetClass(nextClass, { mythic = false, sync = false } = {}) {
+      if (!HUNTER_CLASSES.includes(nextClass)) return { ok: false, reason: 'Invalid class' };
+      hunterClass = nextClass;
+      mythicAscended = Boolean(mythic && isEvolvedClass(nextClass));
+      justEvolvedOpenLadder = true;
+      try {
+        localStorage.setItem('gatework-hunter-class', hunterClass);
+        if (mythicAscended) localStorage.setItem('gatework-mythic-ascended', '1');
+        else localStorage.removeItem('gatework-mythic-ascended');
+      } catch {}
+      render();
+      if (sync) onChange?.(snapshot());
+      return { ok: true, hunterClass, mythicAscended };
+    },
+    adminUnlockIdentity({ sync = true, resetPrompts = true } = {}) {
+      nameLocked = false;
+      classLocked = false;
+      mythicAscended = false;
+      try {
+        localStorage.removeItem('gatework-name-locked');
+        localStorage.removeItem('gatework-class-locked');
+        localStorage.removeItem('gatework-mythic-ascended');
+        if (resetPrompts) {
+          for (const key of Object.keys(localStorage)) {
+            if (key.startsWith('gatework-evo20-prompted-') || key.startsWith('gatework-evo50-prompted-') || key.startsWith('gatework-evo-prompted-')) {
+              localStorage.removeItem(key);
+            }
+          }
+        }
+      } catch {}
+      lastEvoUnlocked = null;
+      lastMythicUnlocked = null;
+      render();
+      if (sync) onChange?.(snapshot());
+      return { ok: true };
+    },
+    adminResetSandbox() {
+      adminSandboxXp = 0;
+      try { sessionStorage.removeItem('gatework-admin-sandbox-xp'); } catch {}
+      render();
+      return { ok: true };
+    },
   };
 }

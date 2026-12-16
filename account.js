@@ -49,6 +49,8 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
   const displayNameInput = document.getElementById('account-display-name');
   const syncNowBtn = document.getElementById('account-sync-now');
   const logoutBtn = document.getElementById('account-logout');
+  const adminOpenBtn = document.getElementById('account-open-admin');
+  const adminRoleBadge = document.getElementById('account-admin-badge');
 
   const statusEl = document.getElementById('account-status-msg');
 
@@ -126,18 +128,23 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
 
   function updateControls(extra = {}) {
     const signedIn = Boolean(state.user);
+    const isAdmin = Boolean(state.user?.isAdmin);
     if (button) {
       button.classList.toggle('is-signed-in', signedIn);
-      button.setAttribute('aria-label', signedIn ? `Account: ${state.user.displayName}` : 'Sign in with Gmail OTP');
+      button.classList.toggle('is-admin', isAdmin);
+      button.setAttribute('aria-label', signedIn ? `Account: ${state.user.displayName}${isAdmin ? ' (Admin)' : ''}` : 'Sign in with Gmail OTP');
     }
     if (buttonLabel) {
       if (!signedIn) {
         buttonLabel.textContent = 'Sign in';
       } else {
-        const shortName = (state.user.displayName || state.user.email.split('@')[0]).slice(0, 16);
-        buttonLabel.textContent = state.syncState === 'syncing' ? `${shortName} · …` : shortName;
+        const shortName = (state.user.displayName || state.user.email.split('@')[0]).slice(0, 14);
+        const prefix = isAdmin ? '👑 ' : '';
+        buttonLabel.textContent = state.syncState === 'syncing' ? `${prefix}${shortName} · …` : `${prefix}${shortName}`;
       }
     }
+    if (adminOpenBtn) adminOpenBtn.hidden = !isAdmin;
+    if (adminRoleBadge) adminRoleBadge.hidden = !isAdmin;
 
     if (emailView) emailView.hidden = signedIn || Boolean(state.challengeId);
     if (otpView) otpView.hidden = signedIn || !state.challengeId;
@@ -470,6 +477,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
       }, 750);
     },
     isSignedIn: () => Boolean(state.user),
+    isAdmin: () => Boolean(state.user?.isAdmin),
     getUser: () => (state.user ? { ...state.user } : null),
   };
 }

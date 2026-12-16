@@ -33,6 +33,7 @@ import {
   generateOtpCode,
   hashOtpCode,
   hashSessionToken,
+  isAdminEmail,
   isSameOriginRequest,
   maskEmail,
   mergeUserState,
@@ -43,6 +44,7 @@ import {
 } from '../lib/server/auth-core.js';
 import { GET as authGet, POST as authPost } from '../api/auth.js';
 import { GET as syncGet, PUT as syncPut } from '../api/sync.js';
+import { GET as adminGet, POST as adminPost } from '../api/admin.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -113,11 +115,13 @@ function createMockSql() {
     if (query.startsWith('INSERT INTO jr_users')) {
       const [id, email, display_name] = values;
       let user = [...users.values()].find(u => u.email === email);
+      const nowIso = new Date().toISOString();
       if (!user) {
-        user = { id, email, display_name };
+        user = { id, email, display_name, created_at: nowIso, last_login_at: nowIso };
         users.set(id, user);
-      } else if (!user.display_name) {
-        user.display_name = display_name;
+      } else {
+        user.last_login_at = nowIso;
+        if (!user.display_name) user.display_name = display_name;
       }
       return [user];
     }
@@ -158,6 +162,54 @@ function createMockSql() {
         updated_at,
       });
       return [{ updated_at }];
+    }
+    if (query.includes('FROM jr_users u') && query.includes('LEFT JOIN jr_user_state st')) {
+      return [...users.values()].map(u => {
+        const st = states.get(u.id);
+        const activeSessions = [...sessions.values()].filter(s => s.user_id === u.id && s.expiresAtMs > Date.now()).length;
+        return {
+          id: u.id,
+          email: u.email,
+          display_name: u.display_name,
+          created_at: u.created_at,
+          last_login_at: u.last_login_at,
+          resume_text: st?.resume_text ?? '',
+          applications: st?.applications ?? [],
+          filters: st?.filters ?? {},
+          theme: st?.theme ?? 'dark',
+          updated_at: st?.updated_at ?? null,
+          active_sessions: activeSessions,
+        };
+      });
+    }
+    if (query.startsWith('UPDATE jr_user_state SET filters =')) {
+      const [filtersJson, userId] = values;
+      const st = states.get(userId);
+      if (st) {
+        st.filters = JSON.parse(filtersJson);
+        st.updated_at = new Date().toISOString();
+      }
+      return [];
+    }
+    if (query.startsWith('DELETE FROM jr_sessions WHERE user_id =')) {
+      const [userId, keepToken] = values;
+      for (const [k, s] of sessions.entries()) {
+        if (s.user_id === userId && (!keepToken || s.token_hash !== keepToken)) {
+          sessions.delete(k);
+        }
+      }
+      return [];
+    }
+    if (query.startsWith('DELETE FROM jr_users WHERE id =')) {
+      const userId = values[0];
+      const existing = users.get(userId);
+      if (!existing) return [];
+      users.delete(userId);
+      states.delete(userId);
+      for (const [k, s] of sessions.entries()) {
+        if (s.user_id === userId) sessions.delete(k);
+      }
+      return [{ id: existing.id, email: existing.email }];
     }
     throw new Error(`Unexpected mock SQL query: ${query}`);
   };
@@ -842,4 +894,138 @@ test('computeRankProgress applies INT XP bonus consistently when statAlloc is pr
   });
   assert.equal(phtAnchored.thisWeekCount, 2);
   assert.equal(phtAnchored.streakDays, 2);
+
+  // Sandbox bonusXp boosts XP cleanly for admin experimentation
+  const sandboxBoost = computeRankProgress({ entries: [], outreach: [], streakDays: 0, bonusXp: 1225 });
+  assert.equal(sandboxBoost.xp, 1225);
+});
+
+test('Admin RBAC & /api/admin enforce 401/403, list registered users, unlock profiles, and delete test accounts', async () => {
+  resetSchemaCacheForTests();
+  const sql = createMockSql();
+  const adminEmail = 'gaudicosmedisonjr@gmail.com';
+  const prevAdminEnv = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = adminEmail;
+
+  try {
+    assert.equal(isAdminEmail('gaudicosmedisonjr@gmail.com'), true);
+    assert.equal(isAdminEmail('GAUDICOSMEDISONJR@GMAIL.COM'), true);
+    assert.equal(isAdminEmail('random@gmail.com'), false);
+
+    // 1. Unauthenticated caller gets 401
+    const unauth = await adminGet(new Request('https://gatework-app.vercel.app/api/admin'), { sqlClient: sql, adminEmails: adminEmail });
+    assert.equal(unauth.status, 401);
+
+    // Helper to sign in a user via OTP
+    async function signInAs(email) {
+      const sent = [];
+      const reqResp = await authPost(
+        new Request('https://gatework-app.vercel.app/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app' },
+          body: JSON.stringify({ action: 'request-otp', email }),
+        }),
+        { sqlClient: sql, mailer: async m => sent.push(m) }
+      );
+      const { challengeId } = await reqResp.json();
+      const verResp = await authPost(
+        new Request('https://gatework-app.vercel.app/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app' },
+          body: JSON.stringify({ action: 'verify-otp', challengeId, code: sent[0].code }),
+        }),
+        { sqlClient: sql }
+      );
+      const body = await verResp.json();
+      const cookie = verResp.headers.get('set-cookie').split(';')[0];
+      return { user: body.user, cookie };
+    }
+
+    const normalUser = await signInAs('regular.hunter@gmail.com');
+    assert.equal(normalUser.user.isAdmin, false);
+
+    // Sync state for normal user
+    await syncPut(
+      new Request('https://gatework-app.vercel.app/api/sync', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie: normalUser.cookie },
+        body: JSON.stringify({
+          mode: 'replace',
+          state: {
+            resumeText: 'Regular Hunter Resume',
+            applications: [{ job: { id: 'j1', title: 'QA', company: 'RWS' }, status: 'Applied' }],
+            filters: {
+              hunterProfile: { hunterName: 'TESTER', nameLocked: true, hunterClass: 'SHADOW MONARCH', classLocked: true, mythicAscended: true },
+            },
+          },
+        }),
+      }),
+      { sqlClient: sql }
+    );
+
+    // 2. Non-admin gets 403
+    const forbidden = await adminGet(
+      new Request('https://gatework-app.vercel.app/api/admin', { headers: { cookie: normalUser.cookie } }),
+      { sqlClient: sql, adminEmails: adminEmail }
+    );
+    assert.equal(forbidden.status, 403);
+
+    // 3. Admin signs in and gets isAdmin: true + full registered user directory
+    const adminUser = await signInAs(adminEmail);
+    assert.equal(adminUser.user.isAdmin, true);
+
+    const dirResp = await adminGet(
+      new Request('https://gatework-app.vercel.app/api/admin', { headers: { cookie: adminUser.cookie } }),
+      { sqlClient: sql, adminEmails: adminEmail }
+    );
+    assert.equal(dirResp.status, 200);
+    const dirBody = await dirResp.json();
+    assert.equal(dirBody.summary.totalUsers, 2);
+    assert.equal(dirBody.summary.evolvedCount, 1);
+    assert.equal(dirBody.summary.mythicCount, 1);
+    const regRow = dirBody.users.find(u => u.email === 'regular.hunter@gmail.com');
+    assert.ok(regRow);
+    assert.equal(regRow.hunterClass, 'SHADOW MONARCH');
+    assert.equal(regRow.mythicAscended, true);
+    assert.equal(regRow.hasResume, true);
+
+    // 4. Admin can unlock profile & reset to base class
+    const unlockResp = await adminPost(
+      new Request('https://gatework-app.vercel.app/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app', cookie: adminUser.cookie },
+        body: JSON.stringify({ action: 'unlock-profile', targetUserId: normalUser.user.id, resetClassToBase: true, resetMythic: true }),
+      }),
+      { sqlClient: sql, adminEmails: adminEmail }
+    );
+    assert.equal(unlockResp.status, 200);
+    const unlockBody = await unlockResp.json();
+    assert.equal(unlockBody.hunterProfile.classLocked, false);
+    assert.equal(unlockBody.hunterProfile.hunterClass, 'ASSASSIN');
+    assert.equal(unlockBody.hunterProfile.mythicAscended, undefined);
+
+    // 5. Admin cannot delete own account (400), but can delete test user (200)
+    const selfDel = await adminPost(
+      new Request('https://gatework-app.vercel.app/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app', cookie: adminUser.cookie },
+        body: JSON.stringify({ action: 'delete-user', targetUserId: adminUser.user.id }),
+      }),
+      { sqlClient: sql, adminEmails: adminEmail }
+    );
+    assert.equal(selfDel.status, 400);
+
+    const delResp = await adminPost(
+      new Request('https://gatework-app.vercel.app/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app', cookie: adminUser.cookie },
+        body: JSON.stringify({ action: 'delete-user', targetUserId: normalUser.user.id }),
+      }),
+      { sqlClient: sql, adminEmails: adminEmail }
+    );
+    assert.equal(delResp.status, 200);
+  } finally {
+    if (prevAdminEnv === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = prevAdminEnv;
+  }
 });

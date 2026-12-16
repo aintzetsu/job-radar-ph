@@ -17,6 +17,7 @@ import {
   getSql,
   hashOtpCode,
   hashSessionToken,
+  isAdminEmail,
   isSameOriginRequest,
   isSecureRequest,
   jsonResponse,
@@ -44,7 +45,7 @@ export async function GET(request, { sqlClient = null } = {}) {
       ok: true,
       configured,
       authenticated: Boolean(user),
-      user: user ? { id: user.id, email: user.email, displayName: user.displayName } : null,
+      user: user ? { id: user.id, email: user.email, displayName: user.displayName, isAdmin: Boolean(user.isAdmin) } : null,
     });
   } catch (error) {
     console.error('[api/auth GET]', error);
@@ -250,6 +251,7 @@ export async function POST(
           id: userRow.id,
           email: userRow.email,
           displayName: userRow.display_name || defaultName,
+          isAdmin: isAdminEmail(userRow.email),
         },
       },
       200,
@@ -269,7 +271,7 @@ export async function POST(
     await sql`UPDATE jr_users SET display_name = ${displayName} WHERE id = ${user.id}`;
     return jsonResponse({
       ok: true,
-      user: { id: user.id, email: user.email, displayName },
+      user: { id: user.id, email: user.email, displayName, isAdmin: Boolean(user.isAdmin) },
     });
   }
 

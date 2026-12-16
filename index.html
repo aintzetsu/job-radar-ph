@@ -40,6 +40,7 @@
           </button>
         </div>
         <button type="button" id="sl-console-btn" class="mini-pill sl-console-trigger" title="Open System Console (Ctrl+K)">⌘K</button>
+        <button type="button" id="sl-admin-btn" class="mini-pill sl-admin-trigger" title="Open Architect Admin Console &amp; Experiment Lab" hidden>👑 Admin</button>
         <details class="sl-hud-menu" id="sl-hud-menu">
           <summary title="Hunter Aura, FX & Sound Settings" aria-label="Hunter Aura, FX & Sound Settings">
             <span class="sl-hud-swatch" aria-hidden="true"></span>
@@ -413,7 +414,10 @@
         <div class="account-profile-card">
           <div id="account-avatar" class="account-avatar">JR</div>
           <div class="account-profile-meta">
-            <strong id="account-user-name">User</strong>
+            <div class="account-name-line">
+              <strong id="account-user-name">User</strong>
+              <span id="account-admin-badge" class="account-admin-badge" hidden>👑 ADMIN</span>
+            </div>
             <span id="account-user-email">user@gmail.com</span>
             <span id="account-sync-time">Cloud sync active</span>
           </div>
@@ -440,6 +444,7 @@
           </label>
           <button type="submit">Save name</button>
         </form>
+        <button type="button" id="account-open-admin" class="sl-admin-account-btn" hidden>👑 Open Admin Console &amp; Experiment Lab</button>
         <div class="account-inline-actions">
           <button type="button" id="account-sync-now" class="primary">Sync now</button>
           <button type="button" id="account-logout">Sign out</button>
@@ -590,6 +595,82 @@
       </div>
       <div class="sl-console-foot sl-class-foot">
         <button type="button" id="sl-ladder-close" class="primary">Close</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="sl-admin-dialog" class="sl-console-dialog sl-admin-dialog" aria-labelledby="sl-admin-title">
+    <div class="sl-console-shell sl-admin-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>👑</span></span>
+        <strong id="sl-admin-title">ARCHITECT ADMIN CONSOLE · REGISTERED HUNTERS &amp; SANDBOX</strong>
+        <kbd id="sl-admin-badge">ADMIN ONLY</kbd>
+      </div>
+      <div class="sl-admin-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" id="sl-admin-tab-users" class="sl-admin-tab" role="tab" aria-selected="true" data-admin-tab="users">👥 Registered Hunters</button>
+        <button type="button" id="sl-admin-tab-sandbox" class="sl-admin-tab" role="tab" aria-selected="false" data-admin-tab="sandbox">🧪 Experiment Lab (Sandbox)</button>
+      </div>
+
+      <div id="sl-admin-panel-users" class="sl-admin-panel">
+        <div id="sl-admin-kpis" class="sl-admin-kpis"></div>
+        <div id="sl-admin-classes" class="sl-admin-classes"></div>
+        <div class="sl-admin-toolbar">
+          <input id="sl-admin-search" type="search" placeholder="Search registered email, display name, hunter callsign, class, or guild…" autocomplete="off">
+          <button type="button" id="sl-admin-refresh" class="mini-pill">↻ Refresh</button>
+          <button type="button" id="sl-admin-export" class="mini-pill">⬇ Export CSV</button>
+        </div>
+        <p id="sl-admin-status" class="sl-admin-status" role="status"></p>
+        <div id="sl-admin-users-list" class="sl-admin-users-list"></div>
+      </div>
+
+      <div id="sl-admin-panel-sandbox" class="sl-admin-panel" hidden>
+        <div id="sl-sandbox-banner" class="sl-sandbox-banner"></div>
+
+        <section class="sl-sandbox-section">
+          <h3>⚡ Instant Level &amp; XP Simulator (Session-Only Override)</h3>
+          <p class="sl-sandbox-note">Temporarily boosts your XP for this browser tab so you can test every Rank, Title, Ability Point pool, LV.20 Hidden Evolution, and LV.50 Strongest Mythic popup without creating fake job applications.</p>
+          <div class="sl-sandbox-btn-row" id="sl-sandbox-xp-presets">
+            <button type="button" class="mini-pill" data-sandbox-xp="0">LV.1 · 0 XP</button>
+            <button type="button" class="mini-pill" data-sandbox-xp="450">LV.19 · 450 XP</button>
+            <button type="button" class="mini-pill is-highlight" data-sandbox-xp="475">⚡ LV.20 · 475 XP (Stage 2)</button>
+            <button type="button" class="mini-pill" data-sandbox-xp="1200">LV.49 · 1,200 XP</button>
+            <button type="button" class="mini-pill is-gold" data-sandbox-xp="1225">👑 LV.50 · 1,225 XP (Mythic)</button>
+            <button type="button" class="mini-pill is-gold" data-sandbox-xp="2500">🏆 LV.101 · 2,500 XP (Monarch)</button>
+          </div>
+          <div class="sl-sandbox-custom-row">
+            <label>Custom Sandbox Bonus XP: <input id="sl-sandbox-xp-input" type="number" min="0" max="25000" step="25" value="0"></label>
+            <button type="button" id="sl-sandbox-xp-apply" class="primary">Apply XP Bonus</button>
+            <button type="button" id="sl-sandbox-xp-reset">↺ Restore Normal XP</button>
+          </div>
+        </section>
+
+        <section class="sl-sandbox-section">
+          <h3>⚔ Free Class &amp; LV.50 Mythic Form Switcher (All 36 Classes + 30 Mythics)</h3>
+          <p class="sl-sandbox-note">Test any Base Class, any LV.20 Evolved Class, and its LV.50 Strongest Mythic Form instantly. Choose Local Preview to experiment freely without overwriting your cloud save, or Apply &amp; Sync to persist.</p>
+          <div class="sl-sandbox-class-row">
+            <select id="sl-sandbox-class-select" aria-label="Select any hunter class"></select>
+            <label class="sl-sandbox-check"><input type="checkbox" id="sl-sandbox-mythic-toggle"> <span>👑 Activate LV.50 Strongest Mythic Form</span></label>
+          </div>
+          <div class="sl-sandbox-btn-row">
+            <button type="button" id="sl-sandbox-class-preview" class="primary">⚡ Switch Class (Local Preview)</button>
+            <button type="button" id="sl-sandbox-class-sync">☁ Switch &amp; Sync to Account</button>
+          </div>
+        </section>
+
+        <section class="sl-sandbox-section">
+          <h3>🔓 Identity Unlock &amp; Instant System Triggers</h3>
+          <div class="sl-sandbox-btn-row">
+            <button type="button" id="sl-sandbox-unlock-id" class="mini-pill">🔓 Unlock My Name &amp; Class + Reset Popup Flags</button>
+            <button type="button" id="sl-sandbox-trigger-evo" class="mini-pill">⚡ Open Evolution Chamber (Surprise FX)</button>
+            <button type="button" id="sl-sandbox-trigger-surge" class="mini-pill">✦ Trigger Current Class / Mythic Surge</button>
+            <button type="button" id="sl-sandbox-trigger-license" class="mini-pill">🪪 Inspect Hunter License</button>
+            <button type="button" id="sl-sandbox-trigger-ladder" class="mini-pill">📜 Inspect 12-Tier Ladder</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="sl-console-foot sl-class-foot">
+        <span class="sl-admin-foot-note">Server-verified Admin Console · Protected by HttpOnly session + ADMIN_EMAILS RBAC</span>
+        <button type="button" id="sl-admin-close" class="primary">Close</button>
       </div>
     </div>
   </dialog>

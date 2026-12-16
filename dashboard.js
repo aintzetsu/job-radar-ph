@@ -4,7 +4,7 @@ import { initResumeImport } from './resume-import.js';
 import { initApplication } from './application.js';
 import { initAccount } from './account.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getClassRosterMeta, HUNTER_CLASSES } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS } from './gamify.js';
 import {
   analyzeJobFit,
   analyzeJobFlags,
@@ -489,6 +489,12 @@ account = initAccount({
   getLocalState: getLocalStateSnapshot,
   applyCloudState: applyCloudWorkspaceState,
   onStatusChange: status => {
+    const isAdminNow = Boolean(status?.user?.isAdmin);
+    const adminBtn = byId('sl-admin-btn');
+    if (adminBtn) adminBtn.hidden = !isAdminNow;
+    if (!isAdminNow && tracker.adminGetSandboxXp?.() > 0) {
+      tracker.adminResetSandbox?.();
+    }
     if (status?.explicitLogout) {
       tracker.resetGuestIdentity?.();
     } else {
@@ -3291,6 +3297,9 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Base Class (6 Main)' : '⚔ Switch Base Class (6 Main · Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
     { group: 'SYSTEM ACTIONS', label: '⚡ Open Evolution Chamber (LV.20 → LV.50 Strongest)', hint: 'Evolve', run: () => openEvolveDialog() },
+    ...(account?.isAdmin?.()
+      ? [{ group: 'ADMIN ARCHITECT', label: '👑 Open Admin Console & Experiment Lab (Registered Users)', hint: 'Admin', run: () => openAdminConsole('users') }]
+      : []),
     { group: 'SYSTEM ACTIONS', label: '⌨ Open Hunter Keybind Matrix', hint: '?', run: () => openKeybindDialog() },
     { group: 'SYSTEM ACTIONS', label: '👑 Filter S/A-Rank Elite Gates (60%+ Match)', hint: 'S/A-Rank', run: () => { setActivePage('jobs'); byId('gate-rank-pills')?.querySelector('[data-gate-rank="SA"]')?.click(); } },
     { group: 'SYSTEM ACTIONS', label: '💰 Sort Live Gates by Highest Pay', hint: 'Loot', run: () => { setActivePage('jobs'); const s = byId('sort-jobs'); if (s) { s.value = 'pay'; resetResults({ sync: true }); } } },
@@ -3488,6 +3497,388 @@ byId('sl-arise-btn')?.addEventListener('click', () => {
 
 // Keybind Matrix Dialog (?)
 const keysDialog = byId('sl-keys-dialog');
+
+// ===== Architect Admin Console & Experiment Lab (Server-Verified Admin Only) =====
+const adminDialog = byId('sl-admin-dialog');
+const adminTabUsers = byId('sl-admin-tab-users');
+const adminTabSandbox = byId('sl-admin-tab-sandbox');
+const adminPanelUsers = byId('sl-admin-panel-users');
+const adminPanelSandbox = byId('sl-admin-panel-sandbox');
+const adminKpisEl = byId('sl-admin-kpis');
+const adminClassesEl = byId('sl-admin-classes');
+const adminUsersListEl = byId('sl-admin-users-list');
+const adminSearchInput = byId('sl-admin-search');
+const adminStatusEl = byId('sl-admin-status');
+const adminBadgeEl = byId('sl-admin-badge');
+const sandboxBannerEl = byId('sl-sandbox-banner');
+const sandboxXpInput = byId('sl-sandbox-xp-input');
+const sandboxClassSelect = byId('sl-sandbox-class-select');
+const sandboxMythicToggle = byId('sl-sandbox-mythic-toggle');
+let adminUsersCache = [];
+let adminSummaryCache = null;
+
+function formatAdminDate(iso) {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-PH', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Manila',
+  }).format(d);
+}
+
+function setAdminTab(tab = 'users') {
+  const showUsers = tab !== 'sandbox';
+  adminTabUsers?.setAttribute('aria-selected', String(showUsers));
+  adminTabSandbox?.setAttribute('aria-selected', String(!showUsers));
+  if (adminPanelUsers) adminPanelUsers.hidden = !showUsers;
+  if (adminPanelSandbox) adminPanelSandbox.hidden = showUsers;
+  if (!showUsers) syncSandboxPanel();
+}
+
+function populateSandboxClassSelect() {
+  if (!sandboxClassSelect || sandboxClassSelect.options.length > 0) return;
+  const baseGroup = document.createElement('optgroup');
+  baseGroup.label = 'Stage 1 · 6 Starting Base Classes';
+  for (const cls of BASE_CLASSES) {
+    const opt = document.createElement('option');
+    opt.value = cls;
+    opt.textContent = `${CLASS_PROFILES[cls]?.crest || '⚔'} ${cls} (Base)`;
+    baseGroup.append(opt);
+  }
+  sandboxClassSelect.append(baseGroup);
+  for (const base of BASE_CLASSES) {
+    const grp = document.createElement('optgroup');
+    grp.label = `${base} → 5 LV.20 Evolutions (+ LV.50 Mythic)`;
+    for (const br of CLASS_EVOLUTIONS[base] || []) {
+      const opt = document.createElement('option');
+      const mythic = MYTHIC_EVOLUTIONS[br.target];
+      opt.value = br.target;
+      opt.textContent = `${CLASS_PROFILES[br.target]?.crest || '✦'} ${br.target} [${br.stat}] → 👑 ${mythic?.name || ''}`;
+      grp.append(opt);
+    }
+    sandboxClassSelect.append(grp);
+  }
+}
+
+function syncSandboxPanel() {
+  populateSandboxClassSelect();
+  const bonus = tracker.adminGetSandboxXp?.() || 0;
+  const g = tracker.getGamification?.();
+  const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
+  const mythic = tracker.getMythicForm?.();
+  const lvl = g ? Math.max(1, Math.floor(g.xp / 25) + 1) : 1;
+  if (sandboxXpInput && document.activeElement !== sandboxXpInput) {
+    sandboxXpInput.value = String(bonus);
+  }
+  if (sandboxClassSelect && HUNTER_CLASSES.includes(hClass)) {
+    sandboxClassSelect.value = hClass;
+  }
+  if (sandboxMythicToggle) {
+    sandboxMythicToggle.checked = Boolean(mythic);
+    sandboxMythicToggle.disabled = !isEvolvedClass(sandboxClassSelect?.value || hClass);
+  }
+  if (sandboxBannerEl) {
+    sandboxBannerEl.textContent = `LIVE STATE: LV.${lvl} (${g?.xp ?? 0} XP · Sandbox Bonus: +${bonus} XP) · Class: ${mythic ? `${hClass} → 👑 ${mythic.name}` : hClass}`;
+  }
+}
+
+function renderAdminUsers() {
+  if (!adminUsersListEl) return;
+  const q = (adminSearchInput?.value || '').trim().toLowerCase();
+  const currentAdminId = account?.getUser?.()?.id || '';
+  const filtered = q
+    ? adminUsersCache.filter(u =>
+        `${u.email} ${u.displayName} ${u.hunterName} ${u.hunterClass} ${u.mythicName} ${u.hunterGuild}`.toLowerCase().includes(q)
+      )
+    : adminUsersCache;
+
+  if (!filtered.length) {
+    adminUsersListEl.replaceChildren(
+      element('p', adminUsersCache.length ? 'No registered hunters match that search.' : 'No registered accounts yet.', 'sl-admin-status')
+    );
+    return;
+  }
+
+  adminUsersListEl.replaceChildren(
+    ...filtered.map(u => {
+      const isSelf = u.id === currentAdminId;
+      const card = document.createElement('div');
+      card.className = `sl-admin-user-card${isSelf ? ' is-self' : ''}`;
+
+      const top = element('div', '', 'sl-admin-user-top');
+      const idBox = element('div', '', 'sl-admin-user-id');
+      const titleStrong = document.createElement('strong');
+      titleStrong.append(document.createTextNode(`${u.displayName} · PLAYER: ${u.hunterName}`));
+      if (u.isAdmin) titleStrong.append(element('span', '👑 ADMIN', 'account-admin-badge'));
+      if (isSelf) titleStrong.append(element('span', 'YOU', 'sl-admin-pill'));
+      idBox.append(titleStrong, element('span', u.email));
+
+      const badges = element('div', '', 'sl-admin-user-badges');
+      const classText = u.mythicAscended && u.mythicName
+        ? `👑 ${u.mythicName} (${u.hunterClass})`
+        : u.isEvolved
+          ? `✦ ${u.baseClass} ▸ ${u.hunterClass}`
+          : `⚔ ${u.hunterClass}`;
+      badges.append(
+        element('span', classText, `sl-admin-pill${u.mythicAscended ? ' is-mythic' : ''}`),
+        element('span', `LV.${u.level} [${u.rankGrade}] · ${u.xp} XP`, 'sl-admin-pill')
+      );
+      if (u.hunterGuild) badges.append(element('span', `🛡 ${u.hunterGuild}`, 'sl-admin-pill'));
+      top.append(idBox, badges);
+
+      const sc = u.stageCounts || {};
+      const meta = element('div', '', 'sl-admin-user-meta');
+      meta.append(
+        element('span', `Quests: ${u.applicationsCount} (Saved ${sc.Saved || 0} · Applied ${sc.Applied || 0} · Interview ${sc.Interviewing || 0} · Offer ${sc.Offer || 0})`),
+        element('span', `Résumé: ${u.hasResume ? `${u.resumeChars.toLocaleString()} chars` : 'None'}`),
+        element('span', `Sessions: ${u.activeSessions}`),
+        element('span', `Last login: ${formatAdminDate(u.lastLoginAt)}`),
+        element('span', `Joined: ${formatAdminDate(u.createdAt)}`)
+      );
+
+      const actions = element('div', '', 'sl-admin-user-actions');
+      const unlockBtn = button('🔓 Unlock Class & Name', () => runAdminAction('unlock-profile', u));
+      const resetBaseBtn = button('↺ Reset to Base Class', () => runAdminAction('unlock-profile', u, { resetClassToBase: true, resetMythic: true }));
+      const revokeBtn = button('⚡ Revoke Sessions', () => runAdminAction('revoke-sessions', u));
+      const deleteBtn = button('🗑 Delete Account', () => runAdminAction('delete-user', u));
+      deleteBtn.className = 'is-danger';
+      if (isSelf) {
+        deleteBtn.disabled = true;
+        deleteBtn.title = 'You cannot delete your own active admin account';
+      }
+      actions.append(unlockBtn, resetBaseBtn, revokeBtn, deleteBtn);
+
+      card.append(top, meta, actions);
+      return card;
+    })
+  );
+}
+
+async function runAdminAction(action, targetUser, extra = {}) {
+  if (!account?.isAdmin?.()) return;
+  if (action === 'delete-user') {
+    const ok = window.confirm(`Permanently delete registered account "${targetUser.email}" and all of their synced data?`);
+    if (!ok) return;
+  } else if (action === 'unlock-profile' && extra.resetClassToBase) {
+    const ok = window.confirm(`Unlock "${targetUser.email}" and reset their class back to ${targetUser.baseClass}?`);
+    if (!ok) return;
+  }
+  if (adminStatusEl) {
+    adminStatusEl.textContent = `Running ${action} for ${targetUser.email}…`;
+    adminStatusEl.className = 'sl-admin-status';
+  }
+  try {
+    const resp = await fetch('/api/admin', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, targetUserId: targetUser.id, ...extra }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.ok) {
+      if (adminStatusEl) {
+        adminStatusEl.textContent = data?.error || `Action failed (HTTP ${resp.status}).`;
+        adminStatusEl.className = 'sl-admin-status is-error';
+      }
+      return;
+    }
+    showToast(`Admin action "${action}" completed for ${targetUser.email}`);
+    if (action === 'unlock-profile' && targetUser.id === account?.getUser?.()?.id) {
+      tracker.adminUnlockIdentity?.({ sync: false, resetPrompts: true });
+      updatePipelineStats();
+    }
+    await loadAdminDirectory();
+  } catch {
+    if (adminStatusEl) {
+      adminStatusEl.textContent = 'Network error performing admin action.';
+      adminStatusEl.className = 'sl-admin-status is-error';
+    }
+  }
+}
+
+async function loadAdminDirectory() {
+  if (!account?.isAdmin?.()) return;
+  if (adminStatusEl) {
+    adminStatusEl.textContent = 'Loading registered hunters from Neon Postgres…';
+    adminStatusEl.className = 'sl-admin-status';
+  }
+  try {
+    const resp = await fetch('/api/admin', { credentials: 'same-origin' });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.ok) {
+      if (adminStatusEl) {
+        adminStatusEl.textContent = data?.error || `Unable to load directory (HTTP ${resp.status}).`;
+        adminStatusEl.className = 'sl-admin-status is-error';
+      }
+      return;
+    }
+    adminUsersCache = Array.isArray(data.users) ? data.users : [];
+    adminSummaryCache = data.summary || null;
+    if (adminBadgeEl) adminBadgeEl.textContent = `${adminUsersCache.length} REGISTERED`;
+    if (adminKpisEl && adminSummaryCache) {
+      const s = adminSummaryCache;
+      const cards = [
+        ['Total Hunters', String(s.totalUsers), `${s.active24h} active 24h · ${s.active7d} active 7d`],
+        ['Tracked Quests', String(s.totalApplications), `${s.totalApplied} applied · ${s.totalInterviews} interviews`],
+        ['Job Offers', String(s.totalOffers), 'Employer Guilds unlocked'],
+        ['Evolved / Mythic', `${s.evolvedCount} / ${s.mythicCount}`, 'LV.20 Evolved · LV.50 Mythic'],
+        ['Résumés Synced', String(s.usersWithResume), `${s.totalUsers ? Math.round((s.usersWithResume / s.totalUsers) * 100) : 0}% of accounts`],
+      ];
+      adminKpisEl.replaceChildren(
+        ...cards.map(([lbl, val, sub]) => {
+          const box = element('div', '', 'sl-admin-kpi');
+          box.append(element('span', lbl), element('strong', val), element('small', sub));
+          return box;
+        })
+      );
+    }
+    if (adminClassesEl && adminSummaryCache?.classBreakdown) {
+      const sorted = Object.entries(adminSummaryCache.classBreakdown).sort((a, b) => b[1] - a[1]);
+      adminClassesEl.replaceChildren(
+        ...sorted.map(([cls, count]) => element('span', `${CLASS_PROFILES[cls]?.crest || '⚔'} ${cls}: ${count}`, 'sl-admin-cls-chip'))
+      );
+    }
+    if (adminStatusEl) {
+      adminStatusEl.textContent = `Showing ${adminUsersCache.length} registered account${adminUsersCache.length === 1 ? '' : 's'} · Synced live from Postgres.`;
+    }
+    renderAdminUsers();
+  } catch {
+    if (adminStatusEl) {
+      adminStatusEl.textContent = 'Network error reaching /api/admin.';
+      adminStatusEl.className = 'sl-admin-status is-error';
+    }
+  }
+}
+
+function openAdminConsole(defaultTab = 'users') {
+  if (!adminDialog || !account?.isAdmin?.()) {
+    showToast('Admin privileges required.');
+    return;
+  }
+  setAdminTab(defaultTab);
+  syncSandboxPanel();
+  playSystemChime('quest');
+  if (!adminDialog.open) adminDialog.showModal();
+  if (defaultTab === 'users') loadAdminDirectory();
+}
+
+byId('sl-admin-btn')?.addEventListener('click', () => openAdminConsole('users'));
+byId('account-open-admin')?.addEventListener('click', () => {
+  byId('account-dialog')?.close();
+  openAdminConsole('users');
+});
+byId('sl-admin-close')?.addEventListener('click', () => adminDialog?.close());
+adminDialog?.addEventListener('click', e => {
+  if (e.target === adminDialog) adminDialog.close();
+});
+adminTabUsers?.addEventListener('click', () => {
+  setAdminTab('users');
+  loadAdminDirectory();
+});
+adminTabSandbox?.addEventListener('click', () => setAdminTab('sandbox'));
+adminSearchInput?.addEventListener('input', renderAdminUsers);
+byId('sl-admin-refresh')?.addEventListener('click', loadAdminDirectory);
+byId('sl-admin-export')?.addEventListener('click', () => {
+  if (!adminUsersCache.length) return;
+  const esc = v => `"${String(v ?? '').replace(/\r?\n/g, ' ').replaceAll('"', '""')}"`;
+  const header = ['Email', 'Display Name', 'Hunter Name', 'Class', 'Mythic Form', 'Level', 'XP', 'Guild', 'Total Quests', 'Applied', 'Interviewing', 'Offer', 'Has Resume', 'Last Login', 'Joined'].join(',');
+  const rows = adminUsersCache.map(u => [
+    u.email, u.displayName, u.hunterName, u.hunterClass, u.mythicName, u.level, u.xp, u.hunterGuild,
+    u.applicationsCount, u.stageCounts?.Applied || 0, u.stageCounts?.Interviewing || 0, u.stageCounts?.Offer || 0,
+    u.hasResume ? 'Yes' : 'No', u.lastLoginAt || '', u.createdAt || '',
+  ].map(esc).join(','));
+  const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `gatework-registered-hunters-${localIsoDate(0)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Exported ${adminUsersCache.length} registered hunters to CSV`);
+});
+
+byId('sl-sandbox-xp-presets')?.querySelectorAll('[data-sandbox-xp]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!account?.isAdmin?.()) return;
+    const xpVal = Number(btn.dataset.sandboxXp || 0);
+    tracker.adminSetSandboxXp?.(xpVal);
+    updatePipelineStats();
+    syncSandboxPanel();
+    playSystemChime('levelup');
+    showToast(`Sandbox XP Bonus set to +${xpVal.toLocaleString()} XP`);
+  });
+});
+byId('sl-sandbox-xp-apply')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
+  const xpVal = Number(sandboxXpInput?.value || 0);
+  tracker.adminSetSandboxXp?.(xpVal);
+  updatePipelineStats();
+  syncSandboxPanel();
+  showToast(`Sandbox XP Bonus set to +${Math.max(0, Math.floor(xpVal)).toLocaleString()} XP`);
+});
+byId('sl-sandbox-xp-reset')?.addEventListener('click', () => {
+  tracker.adminResetSandbox?.();
+  updatePipelineStats();
+  syncSandboxPanel();
+  showToast('Sandbox XP override cleared — back to real XP');
+});
+sandboxClassSelect?.addEventListener('change', () => {
+  if (!sandboxMythicToggle) return;
+  const evolved = isEvolvedClass(sandboxClassSelect.value);
+  sandboxMythicToggle.disabled = !evolved;
+  if (!evolved) sandboxMythicToggle.checked = false;
+});
+byId('sl-sandbox-class-preview')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.() || !sandboxClassSelect) return;
+  const cls = sandboxClassSelect.value;
+  const mythic = Boolean(sandboxMythicToggle?.checked && isEvolvedClass(cls));
+  const res = tracker.adminSetClass?.(cls, { mythic, sync: false });
+  if (res?.ok) {
+    updatePipelineStats();
+    syncSandboxPanel();
+    const info = CLASS_PROFILES[cls] || {};
+    applyAccent(mythic ? 'amber' : getClassRosterMeta(cls).accent);
+    triggerShockwave(mythic ? '#f59e0b' : info.color || '#38bdf8');
+    showToast(`Local Preview switched to ${mythic ? `${cls} → 👑 ${MYTHIC_EVOLUTIONS[cls]?.name}` : cls}`);
+  }
+});
+byId('sl-sandbox-class-sync')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.() || !sandboxClassSelect) return;
+  const cls = sandboxClassSelect.value;
+  const mythic = Boolean(sandboxMythicToggle?.checked && isEvolvedClass(cls));
+  const res = tracker.adminSetClass?.(cls, { mythic, sync: true });
+  if (res?.ok) {
+    updatePipelineStats();
+    syncSandboxPanel();
+    applyAccent(mythic ? 'amber' : getClassRosterMeta(cls).accent);
+    showToast(`Synced class ${mythic ? `${cls} [MYTHIC]` : cls} to your account`);
+  }
+});
+byId('sl-sandbox-unlock-id')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
+  tracker.adminUnlockIdentity?.({ sync: true, resetPrompts: true });
+  updatePipelineStats();
+  syncSandboxPanel();
+  showToast('Unlocked Name & Class + reset LV.20/LV.50 surprise popup flags!');
+});
+byId('sl-sandbox-trigger-evo')?.addEventListener('click', () => {
+  adminDialog?.close();
+  openEvolveDialog(tracker.getEvolutionPayload?.(), { surprise: true });
+});
+byId('sl-sandbox-trigger-surge')?.addEventListener('click', () => {
+  adminDialog?.close();
+  byId('sl-arise-btn')?.click();
+});
+byId('sl-sandbox-trigger-license')?.addEventListener('click', () => {
+  adminDialog?.close();
+  openHunterLicense();
+});
+byId('sl-sandbox-trigger-ladder')?.addEventListener('click', () => {
+  adminDialog?.close();
+  openProgressionDialog();
+});
 function openKeybindDialog() {
   if (!keysDialog) return;
   if (keysDialog.open) {
