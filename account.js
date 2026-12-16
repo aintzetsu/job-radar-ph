@@ -431,6 +431,11 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
 
   logoutBtn?.addEventListener('click', async () => {
     setStatus('Signing out…');
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+      await syncWorkspace('replace').catch(() => false);
+    }
     try {
       await fetch('/api/auth', {
         method: 'POST',
@@ -442,6 +447,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
       // Clear local client state even if logout network call fails.
     }
     clearTimeout(syncTimer);
+    syncTimer = null;
     state.user = null;
     state.challengeId = '';
     state.syncState = 'guest';

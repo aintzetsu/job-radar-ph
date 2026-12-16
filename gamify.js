@@ -622,9 +622,11 @@ export function computeStreakDays(dates, todayStr) {
   return streak;
 }
 
-export function computeWeeklyGoalAndStreak({ entries = [], outreach = [], weeklyGoal = 15, now = Date.now() }) {
-  const todayStr = new Date(now).toISOString().slice(0, 10);
-  const weekAgoStr = new Date(now - 6 * 86400000).toISOString().slice(0, 10);
+export function computeWeeklyGoalAndStreak({ entries = [], outreach = [], weeklyGoal = 15, now = Date.now(), todayStr = '' }) {
+  const effectiveToday = /^\d{4}-\d{2}-\d{2}$/.test(todayStr) ? todayStr : new Date(now).toISOString().slice(0, 10);
+  const weekStartDate = new Date(`${effectiveToday}T00:00:00Z`);
+  weekStartDate.setUTCDate(weekStartDate.getUTCDate() - 6);
+  const weekAgoStr = weekStartDate.toISOString().slice(0, 10);
 
   const appliedDates = entries
     .filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status) && e.appliedAt)
@@ -632,10 +634,10 @@ export function computeWeeklyGoalAndStreak({ entries = [], outreach = [], weekly
   const outreachDates = outreach.map(o => o.date).filter(Boolean);
 
   const allDates = [...appliedDates, ...outreachDates];
-  const thisWeekCount = allDates.filter(d => d >= weekAgoStr && d <= todayStr).length;
+  const thisWeekCount = allDates.filter(d => d >= weekAgoStr && d <= effectiveToday).length;
   const goal = Math.max(1, Number(weeklyGoal) || 15);
   const goalPct = Math.min(100, Math.round((thisWeekCount / goal) * 100));
-  const streakDays = computeStreakDays(allDates, todayStr);
+  const streakDays = computeStreakDays(allDates, effectiveToday);
 
   return { thisWeekCount, weeklyGoal: goal, goalPct, streakDays };
 }

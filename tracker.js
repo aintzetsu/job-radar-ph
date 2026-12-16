@@ -40,11 +40,16 @@ function element(tag, className, content) {
   return node;
 }
 
+function localIsoDate(daysOffset = 0) {
+  const d = new Date();
+  if (daysOffset) d.setDate(d.getDate() + daysOffset);
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${month}-${day}`;
+}
+
 function today() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
+  return localIsoDate(0);
 }
 
 function csvCell(value) {
@@ -54,10 +59,7 @@ function csvCell(value) {
 
 function downloadIcsReminder(entry) {
   const { job } = entry;
-  const baseDate = entry.followUp || (() => {
-    const d = new Date(Date.now() + 86400000);
-    return d.toISOString().slice(0, 10);
-  })();
+  const baseDate = entry.followUp || localIsoDate(1);
   const compact = baseDate.replace(/-/g, '');
   const uid = `${job.id.replace(/[^a-z0-9]/gi, '').slice(0, 24)}-${compact}@gatework`;
   const esc = s => String(s || '').replace(/[\\,;]/g, '\\$&').replace(/\r?\n/g, '\\n');
@@ -319,7 +321,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   snoozeDueBtn.title = 'Push all overdue follow-up dates forward by +3 days';
   snoozeDueBtn.addEventListener('click', () => {
     const currentDay = today();
-    const targetDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    const targetDate = localIsoDate(3);
     let moved = 0;
     for (const entry of entries) {
       if (entry.status !== 'Closed' && entry.followUp && entry.followUp <= currentDay) {
@@ -533,7 +535,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   let autoArchivedIds = [];
   function autoArchiveStaleSaved() {
-    const cutoff = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
+    const cutoff = localIsoDate(-45);
     const stale = entries.filter(e => e.status === 'Saved' && e.savedAt && e.savedAt < cutoff);
     if (!stale.length) return;
     autoArchivedIds = stale.map(e => e.job.id);
@@ -809,7 +811,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       analyticsBar.hidden = true;
       return;
     }
-    const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const weekAgo = localIsoDate(-7);
     const thisWeek = appliedEntries.filter(e => e.appliedAt && e.appliedAt >= weekAgo).length;
     const responses = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const rate = Math.round((responses / appliedEntries.length) * 100);
@@ -858,7 +860,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   }
 
   function renderRankAndGoal() {
-    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
     const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
@@ -1237,7 +1239,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         btn.type = 'button';
         btn.className = `sl-summon-pill ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
         btn.title = `${s.tier} · ${s.entry.job.title} (${s.entry.status}) — Click to inspect`;
-        btn.innerHTML = `${s.icon} <b>${s.tier}</b> · ${(s.entry.job.company || s.entry.job.title).replace(/</g, '&lt;')}`;
+        btn.append(document.createTextNode(`${s.icon} `), element('b', '', s.tier), document.createTextNode(` · ${s.entry.job.company || s.entry.job.title}`));
         btn.addEventListener('click', () => onOpen?.({ ...s.entry.job }));
         armyList.append(btn);
       }
@@ -1450,7 +1452,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   }
 
   function buildHunterProfilePayload() {
-    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
     const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
@@ -1493,7 +1495,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   }
 
   function buildProgressionPayload() {
-    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
     const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
@@ -1799,7 +1801,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       qBtn.type = 'button';
       qBtn.title = `Set follow-up reminder ${daysAdd} day${daysAdd === 1 ? '' : 's'} from today`;
       qBtn.addEventListener('click', () => {
-        const target = new Date(Date.now() + daysAdd * 86400000).toISOString().slice(0, 10);
+        const target = localIsoDate(daysAdd);
         entry.followUp = target;
         date.value = target;
         updateDue();
@@ -2185,6 +2187,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       return entries.some(entry => entry.job.id === id);
     },
     replaceAll(nextEntries, { silent = true } = {}) {
+      autoArchivedIds = [];
       entries = normalizeList(nextEntries);
       if (canPersist) {
         try {
@@ -2203,13 +2206,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     setSearch(q = '') {
       searchQuery = String(q || '').trim();
       searchInput.value = searchQuery;
-      if (viewMode === 'board' && searchQuery) viewMode = 'list';
       render();
     },
     getSearch: () => searchQuery,
     getCounts: countsByStage,
     getGamification() {
-      const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+      const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
       const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc });
       const classRanks = getClassRanks(hunterClass);
       const curIdx = Math.max(0, RANKS.findIndex(r => r.name === base.rank.name));

@@ -742,4 +742,16 @@ test('computeRankProgress applies INT XP bonus consistently when statAlloc is pr
   assert.ok(boosted.xp > base.xp, 'Allocated INT points should increase total XP for license & rank calculation');
   assert.ok(boosted.statBonusXp > 0);
   assert.ok(boosted.statBonuses.interviewXpBonus > 0);
+
+  // Local calendar date anchoring prevents UTC midnight skew from dropping active streak
+  const utcEveningNow = Date.UTC(2026, 11, 16, 17, 30); // Dec 17 01:30 AM PHT
+  const phtAnchored = computeWeeklyGoalAndStreak({
+    entries: [{ status: 'Applied', appliedAt: '2026-12-17' }, { status: 'Applied', appliedAt: '2026-12-16' }],
+    outreach: [],
+    weeklyGoal: 10,
+    now: utcEveningNow,
+    todayStr: '2026-12-17',
+  });
+  assert.equal(phtAnchored.thisWeekCount, 2);
+  assert.equal(phtAnchored.streakDays, 2);
 });

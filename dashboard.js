@@ -154,6 +154,12 @@ let currentMatches = [];
 let applyingCloudState = false;
 let account = null;
 
+function localIsoDate(daysOffset = 0) {
+  const d = new Date();
+  if (daysOffset) d.setDate(d.getDate() + daysOffset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined && text !== '') node.textContent = text;
@@ -508,7 +514,7 @@ function updatePipelineStats() {
   }
   const interviewPill = byId('nav-interview-pill');
   if (interviewPill) {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = localIsoDate(0);
     const upcoming = tracker
       .list()
       .filter(e => e.status === 'Interviewing' && e.followUp && e.followUp >= todayIso)
@@ -527,8 +533,6 @@ function updatePipelineStats() {
   const active = applied + (counts.Interviewing || 0) + (counts.Offer || 0);
   const navCount = byId('nav-tracker-count');
   if (navCount) navCount.textContent = String(total);
-  const navApplied = byId('nav-applied-count');
-  if (navApplied) navApplied.textContent = String(applied);
   const statPipeline = byId('stat-pipeline');
   const statPipelineSub = byId('stat-pipeline-sub');
   if (statPipeline) statPipeline.textContent = total === 1 ? '1 saved' : `${total} saved`;
@@ -1167,27 +1171,28 @@ document.addEventListener('keydown', event => {
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (document.querySelector('dialog[open]')) return;
+  const key = event.key.toLowerCase();
   if (event.key === '/') {
     event.preventDefault();
     jumpToRoleSearch();
-  } else if ((event.key === 'j' || event.key === 'k') && currentMatches.length) {
+  } else if (activePageName === 'jobs' && (key === 'j' || key === 'k') && currentMatches.length) {
     event.preventDefault();
     const idx = currentMatches.findIndex(m => m.job.id === selectedJob?.id);
-    const nextIdx = event.key === 'j'
+    const nextIdx = key === 'j'
       ? Math.min(currentMatches.length - 1, idx < 0 ? 0 : idx + 1)
       : Math.max(0, idx <= 0 ? 0 : idx - 1);
     const nextJob = currentMatches[nextIdx]?.job;
     if (nextJob) showJob(nextJob);
-  } else if (event.shiftKey && event.key.toLowerCase() === 'a') {
+  } else if (event.shiftKey && key === 'a') {
     event.preventDefault();
     byId('sl-arise-btn')?.click();
-  } else if (event.key === 'a' && selectedJob) {
+  } else if (activePageName === 'jobs' && key === 'a' && selectedJob) {
     event.preventDefault();
     byId('apply-current-job')?.click();
-  } else if (event.key === 's' && selectedJob) {
+  } else if (activePageName === 'jobs' && key === 's' && selectedJob) {
     event.preventDefault();
     byId('save-current-job')?.click();
-  } else if (event.key === 'g' && selectedJob) {
+  } else if (activePageName === 'jobs' && key === 'g' && selectedJob) {
     event.preventDefault();
     application.open(selectedJob);
   } else if (event.key === '1') {
@@ -1202,16 +1207,16 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     setActivePage('boards');
     playSystemChime('ping');
-  } else if (event.key === 'f') {
+  } else if (key === 'f') {
     event.preventDefault();
     byId('sl-focus-toggle')?.click();
-  } else if (event.key === 'd') {
+  } else if (key === 'd') {
     event.preventDefault();
     byId('sl-instant-dungeon')?.click();
-  } else if (event.key === 'l') {
+  } else if (key === 'l') {
     event.preventDefault();
     openHunterLicense();
-  } else if (event.key === 'r') {
+  } else if (key === 'r') {
     event.preventDefault();
     byId('refresh-jobs')?.click();
   } else if (event.key === '?') {
