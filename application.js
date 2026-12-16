@@ -1,3 +1,5 @@
+import { slPrompt } from './system-dialog.js';
+
 const standardHeadings =
   /^(summary|professional summary|profile|objective|relevant experience highlights|work experience|professional experience|employment history|experience|education|education and awards|skills|additional skills|technical skills|certifications?|awards?|projects?|languages)$/i;
 const bullet = /^(?:[•●▪◦‣*–—-]|\d+[.)])\s+/u;
@@ -1259,7 +1261,22 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     let apiKey = '';
     try { apiKey = (localStorage.getItem('job-radar-gemini-key') || '').trim(); } catch {}
     if (!apiKey || event.shiftKey) {
-      const entered = window.prompt('Paste your Gemini API key (stored locally in your browser only — get one free at aistudio.google.com/apikey):', apiKey);
+      const entered = await slPrompt({
+        tag: 'AI FORGE · GEMINI API KEY',
+        title: 'Connect Gemini API Key',
+        message: 'Paste your Gemini API key to unlock AI-powered Résumé, Cover Letter & DM polishing.',
+        detail: 'Stored locally in your browser (and synced privately when signed in). Submit empty to clear your saved key.',
+        linkHref: 'https://aistudio.google.com/apikey',
+        linkText: '✦ Get a free key at Google AI Studio ↗',
+        placeholder: 'AIzaSy…',
+        value: apiKey,
+        secret: true,
+        allowEmpty: true,
+        hint: 'Tip: Shift+Click "Polish with AI" anytime to change or clear your key.',
+        confirmText: '⚡ Save & Polish',
+        cancelText: 'Cancel',
+        tone: 'system',
+      });
       if (entered === null) return;
       apiKey = entered.trim().replace(/^["']|["']$/g, '');
       if (!apiKey) {

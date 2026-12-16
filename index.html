@@ -701,6 +701,35 @@
       </div>
     </div>
   </dialog>
+  <dialog id="sl-sys-dialog" class="sl-sys-dialog" aria-labelledby="sl-sys-title">
+    <div class="sl-sys-shell">
+      <div class="sl-sys-scan" aria-hidden="true"></div>
+      <div class="sl-sys-head">
+        <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
+        <span id="sl-sys-tag" class="sl-sys-tag">SYSTEM NOTIFICATION</span>
+      </div>
+      <form id="sl-sys-form" class="sl-sys-body" method="dialog">
+        <h2 id="sl-sys-title" class="sl-sys-title">SYSTEM CONFIRMATION</h2>
+        <p id="sl-sys-message" class="sl-sys-message"></p>
+        <p id="sl-sys-detail" class="sl-sys-detail" hidden></p>
+        <a id="sl-sys-link" class="sl-sys-link" target="_blank" rel="noopener noreferrer" hidden></a>
+        <div id="sl-sys-field" class="sl-sys-field" hidden>
+          <div class="sl-sys-input-wrap">
+            <input id="sl-sys-input" type="text" autocomplete="off" spellcheck="false">
+            <button type="button" id="sl-sys-eye" class="sl-sys-eye" hidden aria-label="Toggle visibility">👁 Show</button>
+          </div>
+          <div class="sl-sys-field-meta">
+            <span id="sl-sys-hint" class="sl-sys-hint"></span>
+            <span id="sl-sys-count" class="sl-sys-count" hidden></span>
+          </div>
+        </div>
+        <div class="sl-sys-actions">
+          <button type="button" id="sl-sys-cancel" class="sl-sys-btn-cancel">Cancel</button>
+          <button type="submit" id="sl-sys-confirm" class="sl-sys-btn-confirm">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
   <div id="sl-vignette" class="sl-vignette" aria-hidden="true"></div>
   <button type="button" id="sl-scroll-top" class="sl-scroll-top" aria-label="Launch back to top" title="Back to top" hidden>▲</button>
   <div id="sl-xp-layer" class="sl-xp-layer" aria-hidden="true"></div>

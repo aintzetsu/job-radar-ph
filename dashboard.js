@@ -3,6 +3,7 @@ import { initTracker } from './tracker.js';
 import { initResumeImport } from './resume-import.js';
 import { initApplication } from './application.js';
 import { initAccount } from './account.js';
+import { slConfirm, slPrompt } from './system-dialog.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
 import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS } from './gamify.js';
 import {
@@ -2434,7 +2435,19 @@ function openPrepDialog(job) {
       let apiKey = '';
       try { apiKey = (localStorage.getItem('job-radar-gemini-key') || '').trim(); } catch {}
       if (!apiKey) {
-        const entered = window.prompt('Paste your Gemini API key (stored locally in your browser only — from aistudio.google.com/apikey):');
+        const entered = await slPrompt({
+          tag: 'AI INTERVIEW PREP · GEMINI API KEY',
+          title: 'Connect Gemini API Key',
+          message: 'Paste your Gemini API key to generate tailored interview questions & STAR answers.',
+          detail: 'Stored locally in your browser (and synced privately when signed in).',
+          linkHref: 'https://aistudio.google.com/apikey',
+          linkText: '✦ Get a free key at Google AI Studio ↗',
+          placeholder: 'AIzaSy…',
+          secret: true,
+          confirmText: '⚡ Save & Generate',
+          cancelText: 'Cancel',
+          tone: 'system',
+        });
         if (!entered) return;
         apiKey = entered.trim().replace(/^["']|["']$/g, '');
         if (!apiKey) return;
@@ -2795,11 +2808,19 @@ byId('sl-evolve-base-btn')?.addEventListener('click', () => {
 evolveDialog?.addEventListener('click', e => {
   if (e.target === evolveDialog) evolveDialog.close();
 });
-evolveConfirmBtn?.addEventListener('click', () => {
+evolveConfirmBtn?.addEventListener('click', async () => {
   if (pendingMythicAscend) {
     const signedIn = Boolean(account?.isSignedIn?.());
     if (signedIn) {
-      const ok = window.confirm(`[ ! ] LV.50 STRONGEST EVOLUTION\n\nBreak the final Mythic Seal and awaken your Strongest Form?\nThis ultimate form & Mythic Surge will be bound to your account.`);
+      const ok = await slConfirm({
+        tag: 'LV.50 STRONGEST EVOLUTION',
+        title: 'Break the Final Mythic Seal?',
+        message: 'Awaken your hidden LV.50 Strongest Mythic Form and unlock its upgraded Mythic Surge?',
+        detail: 'Once awakened, your ultimate Mythic Form & Mythic Surge will be permanently bound to your account.',
+        confirmText: '👑 Awaken Mythic Form',
+        cancelText: 'Not Yet',
+        tone: 'gold',
+      });
       if (!ok) return;
     }
     const res = tracker.ascendMythic?.();
@@ -2829,7 +2850,15 @@ evolveConfirmBtn?.addEventListener('click', () => {
   if (!pendingEvolutionTarget) return;
   const signedIn = Boolean(account?.isSignedIn?.());
   if (signedIn) {
-    const ok = window.confirm(`[ ! ] PERMANENT LV.20 HIDDEN EVOLUTION\n\nBreak the seal and permanently evolve your Hunter Class?\nYour new evolved class & 12-Tier Awakening Ladder will be bound to your account.`);
+    const ok = await slConfirm({
+      tag: 'LV.20 HIDDEN EVOLUTION',
+      title: 'Break the Evolution Seal?',
+      message: 'Reveal and permanently evolve your Hunter Class based on your dominant build stat?',
+      detail: 'Your evolved class, transformed 12-Tier Awakening Ladder, Roster & 7 Titles will be permanently bound to your account.',
+      confirmText: '⚡ Break Seal & Evolve',
+      cancelText: 'Not Yet',
+      tone: 'warn',
+    });
     if (!ok) return;
   }
   const res = tracker.evolveClass?.(pendingEvolutionTarget);
@@ -2865,11 +2894,19 @@ byId('sl-class-signin')?.addEventListener('click', () => {
 classDialog?.addEventListener('click', e => {
   if (e.target === classDialog) classDialog.close();
 });
-classConfirmBtn?.addEventListener('click', () => {
+classConfirmBtn?.addEventListener('click', async () => {
   if (!pendingClassChoice) return;
   const signedIn = Boolean(account?.isSignedIn?.());
   if (signedIn) {
-    const ok = window.confirm(`[ ! ] ACCOUNT BINDING CONFIRMATION\n\nPermanently bind Hunter Class "${pendingClassChoice}" to your signed-in account?\nThis cannot be changed later on this account.`);
+    const ok = await slConfirm({
+      tag: 'ACCOUNT BINDING CONFIRMATION',
+      title: `Bind Hunter Class "${pendingClassChoice}"?`,
+      message: `Permanently bind "${pendingClassChoice}" as your starting Base Class on this signed-in account?`,
+      detail: 'This Base Class cannot be changed later. At LV.20 (475 XP) it evolves into a hidden build class, and at LV.50 (1,225 XP) it unlocks its Strongest Mythic Form.',
+      confirmText: `⚡ Bind ${pendingClassChoice}`,
+      cancelText: 'Choose Another',
+      tone: 'warn',
+    });
     if (!ok) return;
   }
   const res = tracker.lockClass?.(pendingClassChoice);
@@ -3659,10 +3696,26 @@ function renderAdminUsers() {
 async function runAdminAction(action, targetUser, extra = {}) {
   if (!account?.isAdmin?.()) return;
   if (action === 'delete-user') {
-    const ok = window.confirm(`Permanently delete registered account "${targetUser.email}" and all of their synced data?`);
+    const ok = await slConfirm({
+      tag: 'ARCHITECT ADMIN · DANGER',
+      title: `Delete Account "${targetUser.email}"?`,
+      message: `Permanently delete registered account "${targetUser.email}" and all of their synced data?`,
+      detail: 'This removes their profile, résumé, pipeline, and active sessions permanently.',
+      confirmText: '🗑 Delete Account',
+      cancelText: 'Cancel',
+      tone: 'danger',
+    });
     if (!ok) return;
   } else if (action === 'unlock-profile' && extra.resetClassToBase) {
-    const ok = window.confirm(`Unlock "${targetUser.email}" and reset their class back to ${targetUser.baseClass}?`);
+    const ok = await slConfirm({
+      tag: 'ARCHITECT ADMIN · RESET',
+      title: `Reset Class for "${targetUser.email}"?`,
+      message: `Unlock "${targetUser.email}" and reset their class back to ${targetUser.baseClass}?`,
+      detail: 'Their saved quests and résumé will remain intact.',
+      confirmText: '↺ Unlock & Reset',
+      cancelText: 'Cancel',
+      tone: 'warn',
+    });
     if (!ok) return;
   }
   if (adminStatusEl) {

@@ -1,4 +1,5 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
+import { slConfirm, slPrompt } from './system-dialog.js';
 import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
@@ -232,21 +233,43 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   const isEffectiveNameLocked = () => hasSignedAccount() && nameLocked;
   const isEffectiveClassLocked = () => hasSignedAccount() && classLocked;
 
-  const promptLockCallsign = () => {
+  const promptLockCallsign = async () => {
     const signedIn = hasSignedAccount();
     if (signedIn && nameLocked) {
       feedback.textContent = `Player Name "${hunterName}" is permanently bound to your signed-in account.`;
       return;
     }
-    const promptMsg = signedIn
-      ? 'Register & bind your permanent Player Name to this account (max 24 chars):'
-      : 'Set Guest Player Name (change anytime while signed out · max 24 chars):';
-    const next = window.prompt(promptMsg, hunterName === 'HUNTER' ? '' : hunterName);
+    const next = await slPrompt({
+      tag: signedIn ? 'HUNTER REGISTRATION' : 'GUEST CALLSIGN',
+      title: signedIn ? 'Register Permanent Player Name' : 'Set Guest Player Name',
+      message: signedIn
+        ? 'Enter the Player Name you want permanently bound to your signed-in account.'
+        : 'Set your Hunter callsign for your Status Window & Association License.',
+      detail: signedIn
+        ? 'Account-bound Player Names lock permanently after confirmation.'
+        : 'Guest mode: change anytime while signed out, or sign in to bind it permanently.',
+      placeholder: 'E.G. JINWOO',
+      value: hunterName === 'HUNTER' ? '' : hunterName,
+      maxLength: 24,
+      uppercase: true,
+      hint: 'Max 24 characters · Auto-formatted UPPERCASE',
+      confirmText: signedIn ? 'Continue →' : '✓ Save Callsign',
+      cancelText: 'Cancel',
+      tone: signedIn ? 'warn' : 'system',
+    });
     if (next === null) return;
     const cleaned = next.trim().toUpperCase().slice(0, 24);
     if (!cleaned) return;
     if (signedIn) {
-      const ok = window.confirm(`[ ! ] ACCOUNT BINDING WARNING\n\nOnce bound to your signed-in account, "${cleaned}" cannot be changed later.\n\nBind Player Name "${cleaned}" to your account?`);
+      const ok = await slConfirm({
+        tag: 'ACCOUNT BINDING WARNING',
+        title: `Bind Player Name "${cleaned}"?`,
+        message: `Once bound to your signed-in account, "${cleaned}" cannot be changed later.`,
+        detail: 'Your bound Player Name will be permanently engraved on your Hunter License & Status Window.',
+        confirmText: `⚡ Bind "${cleaned}"`,
+        cancelText: 'Go Back',
+        tone: 'warn',
+      });
       if (!ok) return;
       hunterName = cleaned;
       nameLocked = true;
@@ -318,9 +341,19 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   const clearClosedBtn = element('button', 'tracker-button sl-clear-closed-btn', 'Clear Closed');
   clearClosedBtn.type = 'button';
   clearClosedBtn.hidden = true;
-  clearClosedBtn.addEventListener('click', () => {
+  clearClosedBtn.addEventListener('click', async () => {
     const closedCount = entries.filter(e => e.status === 'Closed').length;
-    if (!closedCount || !window.confirm(`Remove ${closedCount} Closed quest${closedCount === 1 ? '' : 's'} from your Quest Log?`)) return;
+    if (!closedCount) return;
+    const ok = await slConfirm({
+      tag: 'QUEST LOG CLEANUP',
+      title: `Purge ${closedCount} Closed Quest${closedCount === 1 ? '' : 's'}?`,
+      message: `Remove ${closedCount} Closed quest${closedCount === 1 ? '' : 's'} from your Quest Log?`,
+      detail: 'Your Saved, Applied, Interviewing, and Offer quests will remain untouched.',
+      confirmText: '🗑 Purge Closed',
+      cancelText: 'Keep Them',
+      tone: 'danger',
+    });
+    if (!ok) return;
     entries = entries.filter(e => e.status !== 'Closed');
     render();
     recordChange(`Cleared ${closedCount} Closed quest${closedCount === 1 ? '' : 's'}.`);

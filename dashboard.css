@@ -4406,3 +4406,305 @@ body.sl-focus-mode .workbench {
   font-size: 0.68rem;
   color: var(--muted);
 }
+
+/* ===== Solo Leveling Holographic System Confirm / Prompt Dialog ===== */
+.sl-sys-dialog {
+  --sys-accent: #38bdf8;
+  --sys-accent-glow: rgba(56, 189, 248, 0.42);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: min(480px, 92vw);
+  max-width: 92vw;
+  overflow: visible;
+  color: var(--ink);
+}
+
+.sl-sys-dialog[data-tone="warn"] {
+  --sys-accent: #f59e0b;
+  --sys-accent-glow: rgba(245, 158, 11, 0.46);
+}
+
+.sl-sys-dialog[data-tone="gold"] {
+  --sys-accent: #fbbf24;
+  --sys-accent-glow: rgba(251, 191, 36, 0.56);
+}
+
+.sl-sys-dialog[data-tone="danger"] {
+  --sys-accent: #f43f5e;
+  --sys-accent-glow: rgba(244, 63, 94, 0.5);
+}
+
+.sl-sys-dialog::backdrop {
+  background: rgba(2, 6, 18, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.sl-sys-shell {
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid var(--sys-accent);
+  background: linear-gradient(165deg, rgba(8, 17, 36, 0.98), rgba(4, 9, 22, 0.98));
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.72),
+    0 0 36px -8px var(--sys-accent-glow),
+    inset 0 0 28px -14px var(--sys-accent-glow);
+  overflow: hidden;
+  animation: slSysPop 190ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="light"] .sl-sys-shell {
+  background: linear-gradient(165deg, #ffffff, #f3f7fb);
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.22),
+    0 0 0 1px var(--sys-accent);
+}
+
+.sl-sys-shell::before,
+.sl-sys-shell::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  border-color: var(--sys-accent);
+  border-style: solid;
+}
+
+.sl-sys-shell::before {
+  top: 7px;
+  left: 7px;
+  border-width: 2px 0 0 2px;
+}
+
+.sl-sys-shell::after {
+  bottom: 7px;
+  right: 7px;
+  border-width: 0 2px 2px 0;
+}
+
+@keyframes slSysPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.sl-sys-scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 3px,
+    rgba(56, 189, 248, 0.03) 3px,
+    rgba(56, 189, 248, 0.03) 4px
+  );
+}
+
+[data-theme="light"] .sl-sys-scan {
+  display: none;
+}
+
+.sl-sys-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 18px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sys-accent) 16%, transparent), transparent);
+}
+
+.sl-sys-head .sl-diamond {
+  border-color: var(--sys-accent);
+  color: var(--sys-accent);
+}
+
+.sl-sys-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sys-accent);
+}
+
+.sl-sys-body {
+  position: relative;
+  padding: 18px 20px 20px;
+  display: grid;
+  gap: 11px;
+}
+
+.sl-sys-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+}
+
+[data-theme="light"] .sl-sys-title {
+  color: #0f172a;
+}
+
+.sl-sys-message {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-line;
+}
+
+.sl-sys-detail {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border-left: 3px solid var(--sys-accent);
+  background: color-mix(in srgb, var(--sys-accent) 10%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.sl-sys-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--sys-accent);
+  text-decoration: none;
+}
+
+.sl-sys-link:hover {
+  text-decoration: underline;
+}
+
+.sl-sys-field {
+  display: grid;
+  gap: 6px;
+}
+
+.sl-sys-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--sys-accent) 65%, var(--border));
+  background: rgba(2, 8, 22, 0.85);
+  box-shadow: inset 0 0 14px -8px var(--sys-accent-glow);
+}
+
+[data-theme="light"] .sl-sys-input-wrap {
+  background: #ffffff;
+}
+
+.sl-sys-input-wrap:focus-within {
+  border-color: var(--sys-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sys-accent) 28%, transparent);
+}
+
+.sl-sys-input-wrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  padding: 7px 0;
+}
+
+.sl-sys-input-wrap input.is-uppercase {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+.sl-sys-eye {
+  flex: none;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.sl-sys-eye:hover {
+  color: var(--ink);
+  border-color: var(--sys-accent);
+}
+
+.sl-sys-field-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.sl-sys-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.sl-sys-btn-cancel {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.sl-sys-btn-cancel:hover {
+  color: var(--ink);
+  border-color: rgba(148, 163, 184, 0.5);
+}
+
+.sl-sys-btn-confirm {
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--sys-accent);
+  background: linear-gradient(135deg, var(--sys-accent), color-mix(in srgb, var(--sys-accent) 72%, #6366f1));
+  color: #030712;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 0 0 22px -6px var(--sys-accent-glow);
+}
+
+.sl-sys-btn-confirm:hover {
+  filter: brightness(1.08);
+}
+
+.sl-sys-dialog[data-tone="danger"] .sl-sys-btn-confirm {
+  color: #ffffff;
+}
