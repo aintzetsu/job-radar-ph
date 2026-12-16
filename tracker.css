@@ -1297,19 +1297,19 @@
   box-shadow: 0 0 12px -4px color-mix(in srgb, var(--mint, #38bdf8) 65%, transparent);
 }
 
-/* Shadow Army Active Summons */
+/* Class-Specific Active Roster */
 .sl-shadow-army {
   display: grid;
   gap: 6px;
   margin: 6px 0 8px;
   padding: 8px 10px;
   border-radius: 7px;
-  border: 1px solid rgba(168, 85, 247, 0.34);
-  background: linear-gradient(135deg, rgba(88, 28, 135, 0.16), rgba(15, 23, 42, 0.45));
+  border: 1px solid color-mix(in srgb, var(--roster-color, #a855f7) 38%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--roster-color, #a855f7) 16%, transparent), rgba(15, 23, 42, 0.45));
 }
 
 [data-theme="light"] .sl-shadow-army {
-  background: rgba(124, 58, 237, 0.06);
+  background: color-mix(in srgb, var(--roster-color, #a855f7) 8%, transparent);
 }
 
 .sl-army-label {
@@ -1317,11 +1317,11 @@
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #c084fc;
+  color: color-mix(in srgb, var(--roster-color, #a855f7) 75%, #ffffff);
 }
 
 [data-theme="light"] .sl-army-label {
-  color: #6d28d9;
+  color: color-mix(in srgb, var(--roster-color, #a855f7) 82%, #0f172a);
 }
 
 .sl-army-list {
@@ -1335,8 +1335,8 @@
   border-radius: 5px;
   font-size: 0.75rem;
   font-weight: 600;
-  border: 1px solid rgba(168, 85, 247, 0.44);
-  background: rgba(168, 85, 247, 0.14);
+  border: 1px solid color-mix(in srgb, var(--roster-color, #a855f7) 44%, transparent);
+  background: color-mix(in srgb, var(--roster-color, #a855f7) 14%, transparent);
   color: var(--ink, #eef6ff);
   cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.14s ease;
@@ -1344,7 +1344,7 @@
 
 .sl-summon-pill:hover {
   transform: translateY(-1px);
-  box-shadow: 0 0 14px -3px rgba(168, 85, 247, 0.75);
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--roster-color, #a855f7) 75%, transparent);
 }
 
 .sl-summon-pill.is-offer {
@@ -2010,22 +2010,22 @@
 }
 
 .sl-extract-btn {
-  border-color: rgba(168, 85, 247, 0.75);
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(79, 70, 229, 0.25));
-  color: #e9d5ff;
+  border-color: color-mix(in srgb, var(--roster-color, #a855f7) 75%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--roster-color, #a855f7) 26%, transparent), color-mix(in srgb, var(--roster-color, #a855f7) 14%, rgba(15, 23, 42, 0.7)));
+  color: color-mix(in srgb, var(--roster-color, #a855f7) 30%, #ffffff);
   font-family: var(--font-display, sans-serif);
   font-weight: 700;
   letter-spacing: 0.1em;
-  box-shadow: 0 0 16px -4px rgba(168, 85, 247, 0.8);
+  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--roster-color, #a855f7) 75%, transparent);
 }
 
 .tracker-row.is-extracted {
-  border-color: rgba(192, 132, 252, 0.75);
-  box-shadow: 0 0 28px -8px rgba(168, 85, 247, 0.72), inset 0 0 20px rgba(168, 85, 247, 0.12);
+  border-color: color-mix(in srgb, var(--roster-color, #a855f7) 75%, transparent);
+  box-shadow: 0 0 28px -8px color-mix(in srgb, var(--roster-color, #a855f7) 72%, transparent), inset 0 0 20px color-mix(in srgb, var(--roster-color, #a855f7) 12%, transparent);
 }
 
 .sl-summon-pill.is-extracted {
-  box-shadow: 0 0 14px -3px rgba(192, 132, 252, 0.85);
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--roster-color, #a855f7) 85%, transparent);
 }
 
 .sl-quick-toggles {

@@ -1,5 +1,5 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
-import { allocateClassBuild, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRanks, getClassTitles, HUNTER_CLASSES, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
+import { allocateClassBuild, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRanks, getClassRosterMeta, getClassTitles, HUNTER_CLASSES, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -830,6 +830,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const classNextRank = classRanks[curRankIdx + 1] || null;
     const rankStats = { ...baseRankStats, rank: classRank, nextRank: classNextRank };
     const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
+    const rosterMeta = getClassRosterMeta(hunterClass);
     const guildInfo = getEffectiveGuild();
 
     const left = element('div', 'tracker-rank-col');
@@ -1134,14 +1135,15 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       titlesRow.append(chip);
     }
 
-    // Shadow Army / Active Summons with Canonical Shadow Ranks
+    // Class-specific Active Roster
     const summons = [
-      ...entries.filter(e => e.status === 'Offer').map(e => ({ entry: e, tier: e.extracted ? 'MARSHAL' : 'GENERAL', cls: 'is-offer', icon: e.extracted ? '⚜' : '👑' })),
-      ...entries.filter(e => e.status === 'Interviewing').map(e => ({ entry: e, tier: e.extracted ? 'COMMANDER' : 'KNIGHT', cls: 'is-boss', icon: e.extracted ? '🔥' : '⚡' })),
-      ...entries.filter(e => e.status === 'Applied').slice(0, 4).map(e => ({ entry: e, tier: 'SOLDIER', cls: 'is-shadow', icon: '◈' })),
+      ...entries.filter(e => e.status === 'Offer').map(e => ({ entry: e, tier: e.extracted ? rosterMeta.offerTiers[0] : rosterMeta.offerTiers[1], cls: 'is-offer', icon: e.extracted ? '⚜' : '👑' })),
+      ...entries.filter(e => e.status === 'Interviewing').map(e => ({ entry: e, tier: e.extracted ? rosterMeta.interviewTiers[0] : rosterMeta.interviewTiers[1], cls: 'is-boss', icon: e.extracted ? '🔥' : '⚡' })),
+      ...entries.filter(e => e.status === 'Applied').slice(0, 4).map(e => ({ entry: e, tier: rosterMeta.appliedTier, cls: 'is-shadow', icon: '◈' })),
     ].slice(0, 6);
     const armyWrap = element('div', 'sl-shadow-army');
-    armyWrap.append(element('span', 'sl-army-label', `SHADOW ARMY (${summons.length} ACTIVE SUMMONS)`));
+    armyWrap.style.setProperty('--roster-color', rosterMeta.color);
+    armyWrap.append(element('span', 'sl-army-label', `${rosterMeta.rosterTitle} (${summons.length} ${rosterMeta.unitPlural})`));
     if (summons.length) {
       const armyList = element('div', 'sl-army-list');
       for (const s of summons) {
@@ -1155,7 +1157,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       }
       armyWrap.append(armyList);
     } else {
-      armyWrap.append(element('span', 'sl-army-empty', 'No Shadow Soldiers extracted yet — mark a quest Applied or Interviewing to summon.'));
+      armyWrap.append(element('span', 'sl-army-empty', rosterMeta.emptyText));
     }
 
     const ladderWrap = document.createElement('details');
@@ -1225,7 +1227,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         `VITALS: HP ${hpPct}% · MP ${mpPct}% · FATIGUE ${fatiguePct}%`,
         `STATS: ${statStr}`,
         `WEEKLY QUEST: ${goalStats.thisWeekCount}/${goalStats.weeklyGoal} (${goalStats.goalPct}%) · ${goalStats.streakDays}-day streak`,
-        `SHADOW ARMY: ${appliedCount} Applied · ${interviewCount} Interviews · ${offerCount} Offers`,
+        `${rosterMeta.rosterTitle}: ${appliedCount} Applied · ${interviewCount} Interviews · ${offerCount} Offers`,
         `TITLES: ${unlockedNames}`,
       ].join('\n');
       try {
@@ -1547,7 +1549,9 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function createRow(entry) {
     const { job } = entry;
+    const rosterMeta = getClassRosterMeta(hunterClass);
     const item = element('li', `tracker-row${entry.starred ? ' is-starred' : ''}${entry.extracted ? ' is-extracted' : ''}`);
+    item.style.setProperty('--roster-color', rosterMeta.color);
     item.dataset.stage = entry.status;
     const identity = element('div', 'tracker-identity');
     const titleRow = element('div', 'sl-row-title-bar');
@@ -1653,13 +1657,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       actions.append(advBtn);
     }
     if ((entry.status === 'Interviewing' || entry.status === 'Offer') && !entry.extracted) {
-      const ariseBtn = element('button', 'tracker-button sl-extract-btn', '⚡ ARISE');
+      const ariseBtn = element('button', 'tracker-button sl-extract-btn', rosterMeta.actionLabel);
       ariseBtn.type = 'button';
-      ariseBtn.title = 'Extract Shadow General into your Shadow Army';
+      ariseBtn.style.setProperty('--roster-color', rosterMeta.color);
+      ariseBtn.title = rosterMeta.actionTitle;
       ariseBtn.addEventListener('click', () => {
         entry.extracted = true;
         onExtractShadow?.(job, entry.status);
-        recordChange(`Shadow Extracted: ${job.company || job.title} promoted to Shadow Army!`);
+        recordChange(`${rosterMeta.actionLog}: ${job.company || job.title} promoted to ${rosterMeta.rosterTitle}!`);
         render();
       });
       actions.append(ariseBtn);

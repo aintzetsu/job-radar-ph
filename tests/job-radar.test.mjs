@@ -26,7 +26,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { allocateClassBuild, buildOutreachTemplates, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak } from '../gamify.js';
+import { allocateClassBuild, buildOutreachTemplates, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getClassRosterMeta, HUNTER_CLASSES } from '../gamify.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -617,4 +617,29 @@ test('HTML bindings, expanded feeds, and RSS parser remain intact', async () => 
 
   assert.match(dashboardCss, /appearance:\s*none;/);
   assert.match(dashboardCss, /select::picker-icon/);
+});
+
+test('getClassRosterMeta returns unique class-specific rosters and isolates Shadow Army to Shadow Monarch', () => {
+  const titles = new Set();
+  for (const cls of HUNTER_CLASSES) {
+    const meta = getClassRosterMeta(cls);
+    assert.ok(meta.rosterTitle && meta.unitPlural && meta.emptyText, `${cls} missing roster copy`);
+    assert.equal(meta.offerTiers.length, 2, `${cls} should define 2 offer tiers`);
+    assert.equal(meta.interviewTiers.length, 2, `${cls} should define 2 interview tiers`);
+    assert.ok(meta.appliedTier && meta.actionLabel && meta.actionLog && meta.surgeLabel && meta.color, `${cls} missing labels or color`);
+    assert.ok(!titles.has(meta.rosterTitle), `${cls} duplicated roster title ${meta.rosterTitle}`);
+    titles.add(meta.rosterTitle);
+    if (cls === 'SHADOW MONARCH') {
+      assert.equal(meta.rosterTitle, 'SHADOW ARMY');
+      assert.equal(meta.actionLabel, '⚡ ARISE');
+      assert.equal(meta.surgeLabel, '⚡ ARISE');
+    } else {
+      assert.notEqual(meta.rosterTitle, 'SHADOW ARMY');
+      assert.ok(!meta.actionLabel.includes('ARISE'), `${cls} should not use ARISE action`);
+      assert.ok(!meta.surgeLabel.includes('ARISE'), `${cls} should not use ARISE surge`);
+      assert.ok(!meta.emptyText.includes('Shadow Soldiers'), `${cls} emptyText leaked Shadow Soldiers`);
+    }
+  }
+  assert.equal(getClassRosterMeta('MAGE').rosterTitle, 'ARCANE GRIMOIRE');
+  assert.equal(getClassRosterMeta('UNKNOWN_CLASS').rosterTitle, getClassRosterMeta('ASSASSIN').rosterTitle);
 });

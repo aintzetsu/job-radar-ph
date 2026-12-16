@@ -4,7 +4,7 @@ import { initResumeImport } from './resume-import.js';
 import { initApplication } from './application.js';
 import { initAccount } from './account.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
-import { CLASS_PROFILES, HUNTER_CLASSES } from './gamify.js';
+import { CLASS_PROFILES, getClassRosterMeta, HUNTER_CLASSES } from './gamify.js';
 import {
   analyzeJobFit,
   analyzeJobFlags,
@@ -334,10 +334,12 @@ const tracker = initTracker({
   onOpenLicense: profileData => openHunterLicense(profileData),
   onChooseClass: currentCls => openClassDialog(currentCls),
   onExtractShadow: (job, status) => {
+    const rm = getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
+    const tierLabel = rm.offerTiers?.[0] || rm.interviewTiers?.[0] || 'PROMOTED';
     manaSurgeUntil = Date.now() + 2200;
-    triggerShockwave('#a855f7');
-    triggerSystemAlert('SHADOW EXTRACTED', `${job.company || job.title} (${status}) · PROMOTED TO SHADOW ARMY`, 'A R I S E', { arise: true });
-    spawnXpPopup('⚡ SHADOW GENERAL', { gold: true });
+    triggerShockwave(rm.color);
+    triggerSystemAlert(rm.alertTag, `${job.company || job.title} (${status}) · PROMOTED TO ${rm.rosterTitle}`, rm.surgeTitle, { arise: true });
+    spawnXpPopup(`${rm.actionLabel.split(' ')[0]} ${tierLabel}`, { gold: true });
   },
   onStatChange: ({ action, stat, amount }) => {
     if (action === 'spend') {
@@ -486,6 +488,13 @@ function updatePipelineStats() {
   if (rankPill && g) {
     rankPill.style.setProperty('--rank-color', g.rank.color);
     rankPill.innerHTML = `<span class="rank-pill-ico" aria-hidden="true">${g.rank.icon}</span><span class="rank-pill-name">[${g.rank.grade || 'E'}] ${g.rank.slTitle || g.rank.name}</span><span class="rank-pill-xp">${g.xp} XP</span>`;
+  }
+  const ariseBtn = byId('sl-arise-btn');
+  if (ariseBtn) {
+    const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
+    const rm = getClassRosterMeta(hClass);
+    ariseBtn.textContent = rm.surgeLabel;
+    ariseBtn.title = `${rm.surgeTitle} — Activate ${hClass} Class Surge (Shift+A)`;
   }
   const interviewPill = byId('nav-interview-pill');
   if (interviewPill) {
@@ -2762,8 +2771,10 @@ let consoleActiveIdx = 0;
 let consoleFiltered = [];
 
 function getConsoleCommands() {
+  const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
+  const rm = getClassRosterMeta(hClass);
   const cmds = [
-    { group: 'SYSTEM ACTIONS', label: '⚡ ARISE — Shadow Monarch Overdrive', hint: 'Shift+A', run: () => byId('sl-arise-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: `${rm.surgeLabel} — ${hClass} Class Surge`, hint: 'Shift+A', run: () => byId('sl-arise-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⚔ Open Hunter Status Window (Pipeline)', hint: '#pipeline', run: () => setActivePage('pipeline') },
     { group: 'SYSTEM ACTIONS', label: '◈ Enter Live Dungeon Gates (Find Jobs)', hint: 'Home', run: () => setActivePage('jobs') },
     { group: 'SYSTEM ACTIONS', label: '🌐 Hunter Association Portals (Job Boards)', hint: '#boards', run: () => setActivePage('boards') },
@@ -2956,12 +2967,14 @@ byId('sl-arise-btn')?.addEventListener('click', () => {
   if (document.documentElement.dataset.theme === 'light') {
     window.setJobRadarTheme?.('dark');
   }
-  applyAccent('violet');
+  const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
+  const rm = getClassRosterMeta(hClass);
+  applyAccent(rm.accent);
   manaSurgeUntil = Date.now() + 2800;
-  triggerShockwave('#a855f7');
+  triggerShockwave(rm.color);
   setTimeout(() => triggerShockwave('#38bdf8'), 180);
-  triggerSystemAlert('A R I S E', 'SHADOW MONARCH MODE ACTIVATED · ALL GATES ONLINE', 'SHADOW EXTRACTION', { arise: true });
-  spawnXpPopup('⚡ SHADOW EXTRACTION');
+  triggerSystemAlert(rm.surgeTitle, rm.surgeSub, `${hClass} SURGE`, { arise: true });
+  spawnXpPopup(rm.surgeLabel);
 });
 
 // Keybind Matrix Dialog (?)
