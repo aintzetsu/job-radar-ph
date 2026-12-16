@@ -2354,10 +2354,14 @@ function openPrepDialog(job) {
     prepDialog.innerHTML = `
       <div class="application-shell">
         <div class="application-header">
-          <div><h2>Interview Prep, Follow-Up &amp; Bullet Enhancer</h2><p class="application-job prep-job"></p></div>
+          <div>
+            <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>!</span></span><span>BOSS INTERVIEW BRIEFING</span></div>
+            <h2>INTERVIEW PREP, FOLLOW-UP &amp; BULLET ENHANCER</h2>
+            <p class="application-job prep-job"></p>
+          </div>
           <div class="actions">
             <button type="button" class="prep-ai-btn">✨ AI Prep &amp; STAR Answers</button>
-            <button type="button" class="application-close prep-close">Close</button>
+            <button type="button" class="application-close prep-close sl-close-btn">✕ Close</button>
           </div>
         </div>
         <div class="application-body prep-body"></div>

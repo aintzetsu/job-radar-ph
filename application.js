@@ -840,8 +840,12 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
   dialog.innerHTML = `
     <div class="application-shell">
       <div class="application-header">
-        <div><h2 id="application-heading">Tailored application drafts</h2><p class="application-job"></p></div>
-        <button type="button" class="application-close" aria-label="Close application drafts">Close</button>
+        <div>
+          <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>!</span></span><span>SYSTEM APPLICATION FORGE</span></div>
+          <h2 id="application-heading">TAILORED APPLICATION DRAFTS</h2>
+          <p class="application-job"></p>
+        </div>
+        <button type="button" class="application-close sl-close-btn" aria-label="Close application drafts">✕ Close</button>
       </div>
       <div class="application-toolbar">
         <div role="tablist" aria-label="Application documents" class="application-tabs">

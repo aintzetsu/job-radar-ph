@@ -14,10 +14,13 @@ function ensureDialog() {
   dlg.setAttribute('aria-labelledby', 'sl-sys-title');
   dlg.innerHTML = `
     <div class="sl-sys-shell">
+      <div class="sl-sys-rail sl-sys-rail-top" aria-hidden="true"><span></span></div>
       <div class="sl-sys-scan" aria-hidden="true"></div>
       <div class="sl-sys-head">
+        <span class="sl-sys-wing" aria-hidden="true"></span>
         <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
         <span id="sl-sys-tag" class="sl-sys-tag">SYSTEM NOTIFICATION</span>
+        <span class="sl-sys-wing" aria-hidden="true"></span>
       </div>
       <form id="sl-sys-form" class="sl-sys-body" method="dialog">
         <h2 id="sl-sys-title" class="sl-sys-title">SYSTEM CONFIRMATION</h2>
@@ -27,7 +30,7 @@ function ensureDialog() {
         <div id="sl-sys-field" class="sl-sys-field" hidden>
           <div class="sl-sys-input-wrap">
             <input id="sl-sys-input" type="text" autocomplete="off" spellcheck="false">
-            <button type="button" id="sl-sys-eye" class="sl-sys-eye" hidden aria-label="Toggle visibility">👁</button>
+            <button type="button" id="sl-sys-eye" class="sl-sys-eye" hidden aria-label="Toggle visibility">👁 Show</button>
           </div>
           <div class="sl-sys-field-meta">
             <span id="sl-sys-hint" class="sl-sys-hint"></span>
@@ -39,6 +42,7 @@ function ensureDialog() {
           <button type="submit" id="sl-sys-confirm" class="sl-sys-btn-confirm">Confirm</button>
         </div>
       </form>
+      <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
     </div>
   `;
   document.body.append(dlg);

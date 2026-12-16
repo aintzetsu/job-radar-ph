@@ -375,13 +375,14 @@
     </section>
     </div>
 
-    <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-modal-title">
+    <dialog id="account-dialog" class="account-dialog sl-holo-modal" aria-labelledby="account-modal-title">
       <div class="account-head">
         <div>
-          <h2 id="account-modal-title">Account &amp; Cloud Sync</h2>
+          <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>!</span></span><span>HUNTER ASSOCIATION · CLOUD SYNC</span></div>
+          <h2 id="account-modal-title">ACCOUNT &amp; CLOUD SYNC</h2>
           <p class="modal-sub">Sign in via Gmail OTP to sync your résumé, pipeline, notes, filters &amp; theme.</p>
         </div>
-        <button type="button" id="close-account" aria-label="Close account modal">Close</button>
+        <button type="button" id="close-account" class="sl-close-btn" aria-label="Close account modal">✕ Close</button>
       </div>
 
       <div id="account-email-view" class="account-stack">
@@ -454,13 +455,14 @@
       <p id="account-status-msg" class="account-status-msg" role="status" aria-live="polite"></p>
     </dialog>
 
-    <dialog id="paste-dialog" class="sl-corners" aria-labelledby="paste-title">
+    <dialog id="paste-dialog" class="sl-corners sl-holo-modal" aria-labelledby="paste-title">
       <div class="modal-head">
         <div>
-          <h2 id="paste-title">[ ! ] FORGE CUSTOM QUEST</h2>
+          <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>!</span></span><span>SYSTEM QUEST GENERATOR</span></div>
+          <h2 id="paste-title">FORGE CUSTOM QUEST</h2>
           <p class="modal-sub">Rank any custom job against your résumé, forge tailored drafts, and save it straight into your Quest Log.</p>
         </div>
-        <button type="button" id="close-paste" aria-label="Close">Close</button>
+        <button type="button" id="close-paste" class="sl-close-btn" aria-label="Close">✕ Close</button>
       </div>
       <form id="manual-form">
         <label>Job title<input name="title" required maxlength="160" placeholder="e.g. AI Data Quality Specialist"></label>
@@ -703,10 +705,13 @@
   </dialog>
   <dialog id="sl-sys-dialog" class="sl-sys-dialog" aria-labelledby="sl-sys-title">
     <div class="sl-sys-shell">
+      <div class="sl-sys-rail sl-sys-rail-top" aria-hidden="true"><span></span></div>
       <div class="sl-sys-scan" aria-hidden="true"></div>
       <div class="sl-sys-head">
+        <span class="sl-sys-wing" aria-hidden="true"></span>
         <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
         <span id="sl-sys-tag" class="sl-sys-tag">SYSTEM NOTIFICATION</span>
+        <span class="sl-sys-wing" aria-hidden="true"></span>
       </div>
       <form id="sl-sys-form" class="sl-sys-body" method="dialog">
         <h2 id="sl-sys-title" class="sl-sys-title">SYSTEM CONFIRMATION</h2>
@@ -728,6 +733,7 @@
           <button type="submit" id="sl-sys-confirm" class="sl-sys-btn-confirm">Confirm</button>
         </div>
       </form>
+      <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
     </div>
   </dialog>
   <div id="sl-vignette" class="sl-vignette" aria-hidden="true"></div>
@@ -735,9 +741,16 @@
   <div id="sl-xp-layer" class="sl-xp-layer" aria-hidden="true"></div>
   <div id="sl-system-alert" class="sl-system-alert" aria-live="polite" hidden>
     <div class="sl-alert-box">
-      <div class="sl-alert-head"><span class="sl-diamond"><span>!</span></span><span id="sl-alert-tag">NOTIFICATION</span></div>
+      <div class="sl-sys-rail sl-sys-rail-top" aria-hidden="true"><span></span></div>
+      <div class="sl-alert-head">
+        <span class="sl-sys-wing" aria-hidden="true"></span>
+        <span class="sl-diamond"><span>!</span></span>
+        <span id="sl-alert-tag">NOTIFICATION</span>
+        <span class="sl-sys-wing" aria-hidden="true"></span>
+      </div>
       <strong id="sl-alert-title">QUEST ACCEPTED</strong>
       <p id="sl-alert-sub">+10 XP · Recorded in Quest Log</p>
+      <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
     </div>
   </div>
   <div id="mobile-detail-bar" class="mobile-detail-bar" hidden></div>

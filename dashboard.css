@@ -4708,3 +4708,544 @@ body.sl-focus-mode .workbench {
 .sl-sys-dialog[data-tone="danger"] .sl-sys-btn-confirm {
   color: #ffffff;
 }
+
+/* ==========================================================================
+   SUPER SOLO LEVELING — UNIFIED HOLOGRAPHIC SYSTEM WINDOW ENGINE
+   Upgrades EVERY dialog, confirm/prompt, alert, toast & popover into an
+   authentic glowing blue/aura Solo Leveling System Projection Window.
+   ========================================================================== */
+
+@keyframes slHoloUnfold {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.14) scaleX(0.94);
+    filter: brightness(2.1);
+  }
+  58% {
+    opacity: 1;
+    transform: scaleY(1.018) scaleX(1.004);
+    filter: brightness(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes slHoloSweep {
+  0% {
+    transform: translateY(-120%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.55;
+  }
+  82% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+@keyframes slToastIn {
+  0% {
+    opacity: 0;
+    transform: translateX(28px) scaleY(0.45);
+    filter: brightness(1.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scaleY(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes slDiamondPulse {
+  0%, 100% {
+    box-shadow: 0 0 10px color-mix(in srgb, var(--sys-accent, var(--mint)) 75%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 22px color-mix(in srgb, var(--sys-accent, var(--mint)) 100%, transparent), inset 0 0 10px color-mix(in srgb, var(--sys-accent, var(--mint)) 55%, transparent);
+  }
+}
+
+/* Universal Holographic Unfold & Deep Obsidian-Sapphire Backdrop */
+dialog[open] {
+  animation: slHoloUnfold 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+dialog::backdrop {
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mint, #38bdf8) 14%, rgba(3, 9, 24, 0.84)) 0%, rgba(1, 4, 14, 0.9) 72%);
+  backdrop-filter: blur(11px) saturate(145%);
+}
+
+[data-theme="light"] dialog::backdrop {
+  background: radial-gradient(circle at 50% 42%, rgba(14, 116, 144, 0.16), rgba(15, 23, 42, 0.45) 75%);
+  backdrop-filter: blur(7px);
+}
+
+/* Iconic Top & Bottom Projection Rails + Center Energy Diamond */
+.sl-sys-rail {
+  position: relative;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--sys-accent, var(--mint)) 35%, transparent) 12%,
+    var(--sys-accent, var(--mint)) 46%,
+    #ffffff 50%,
+    var(--sys-accent, var(--mint)) 54%,
+    color-mix(in srgb, var(--sys-accent, var(--mint)) 35%, transparent) 88%,
+    transparent 100%
+  );
+  box-shadow: 0 0 16px var(--sys-accent, var(--mint));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  flex: none;
+}
+
+.sl-sys-rail > span {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: #ffffff;
+  border: 1.5px solid var(--sys-accent, var(--mint));
+  box-shadow: 0 0 12px var(--sys-accent, var(--mint)), 0 0 22px var(--sys-accent, var(--mint));
+}
+
+/* Flanking Laser Wings (──── ⟨!⟩ NOTIFICATION ────) */
+.sl-sys-wing {
+  flex: 1 1 28px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--sys-accent, var(--mint)));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--sys-accent, var(--mint)) 65%, transparent);
+}
+
+.sl-sys-wing:last-child {
+  background: linear-gradient(90deg, var(--sys-accent, var(--mint)), transparent);
+}
+
+/* Shared Kicker & Tech Close Button for Account, Forge, Application & Prep Modals */
+.sl-modal-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mint);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--mint) 60%, transparent);
+}
+
+.sl-close-btn {
+  flex: none;
+  padding: 6px 12px !important;
+  border-radius: 4px !important;
+  border: 1px solid color-mix(in srgb, var(--mint) 48%, var(--border)) !important;
+  background: rgba(56, 189, 248, 0.08) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.sl-close-btn:hover {
+  border-color: var(--mint) !important;
+  background: color-mix(in srgb, var(--mint) 20%, transparent) !important;
+  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--mint) 75%, transparent) !important;
+}
+
+/* Unified 4-Corner Luminous Brackets + Blueprint Grid across ALL Modals */
+.sl-console-shell,
+.sl-sys-shell,
+.account-dialog,
+#paste-dialog,
+.application-dialog {
+  position: relative;
+  border-radius: 5px !important;
+  border: 1.5px solid color-mix(in srgb, var(--sys-accent, var(--mint)) 82%, transparent) !important;
+  background-color: rgba(4, 11, 28, 0.96) !important;
+  background-image:
+    /* 4-corner bright glowing L-brackets */
+    linear-gradient(to right, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    linear-gradient(to bottom, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    linear-gradient(to left, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    linear-gradient(to bottom, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    linear-gradient(to right, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    linear-gradient(to top, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    linear-gradient(to left, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    linear-gradient(to top, var(--sys-accent, var(--mint)) 22px, transparent 22px),
+    /* Subtle Solo Leveling System blueprint mana grid */
+    linear-gradient(color-mix(in srgb, var(--sys-accent, var(--mint)) 5.5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--sys-accent, var(--mint)) 5.5%, transparent) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--sys-accent, var(--mint)) 16%, transparent), transparent 64%) !important;
+  background-position:
+    0 0, 0 0,
+    100% 0, 100% 0,
+    0 100%, 0 100%,
+    100% 100%, 100% 100%,
+    0 0, 0 0, 0 0 !important;
+  background-size:
+    22px 2.5px, 2.5px 22px,
+    22px 2.5px, 2.5px 22px,
+    22px 2.5px, 2.5px 22px,
+    22px 2.5px, 2.5px 22px,
+    28px 28px, 28px 28px, 100% 100% !important;
+  background-repeat:
+    no-repeat, no-repeat,
+    no-repeat, no-repeat,
+    no-repeat, no-repeat,
+    no-repeat, no-repeat,
+    repeat, repeat, no-repeat !important;
+  box-shadow:
+    0 30px 90px -12px rgba(0, 0, 0, 0.92),
+    0 0 46px -8px color-mix(in srgb, var(--sys-accent, var(--mint)) 68%, transparent),
+    inset 0 0 34px -10px color-mix(in srgb, var(--sys-accent, var(--mint)) 28%, transparent) !important;
+}
+
+/* Animated top neon energy rail on console/account/forge/application modals */
+.sl-console-shell::before,
+.account-dialog::before,
+#paste-dialog::before,
+.application-dialog::before {
+  content: '' !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 6% !important;
+  right: 6% !important;
+  height: 2px !important;
+  background: linear-gradient(90deg, transparent, var(--mint), #ffffff, var(--mint-2, var(--mint)), transparent) !important;
+  box-shadow: 0 0 16px var(--mint) !important;
+  pointer-events: none !important;
+  z-index: 6 !important;
+}
+
+/* Bottom matching energy rail */
+.sl-console-shell::after,
+.account-dialog::after,
+#paste-dialog::after,
+.application-dialog::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--mint), transparent);
+  box-shadow: 0 0 12px var(--mint);
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* Light Mode crisp architectural Solo Leveling HUD frames */
+[data-theme="light"] .sl-console-shell,
+[data-theme="light"] .sl-sys-shell,
+[data-theme="light"] .account-dialog,
+[data-theme="light"] #paste-dialog,
+[data-theme="light"] .application-dialog {
+  background-color: rgba(250, 253, 255, 0.98) !important;
+  background-image:
+    linear-gradient(to right, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(to bottom, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(to left, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(to bottom, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(to right, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(to top, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(to left, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(to top, var(--sys-accent, var(--mint)) 20px, transparent 20px),
+    linear-gradient(rgba(14, 116, 144, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 116, 144, 0.045) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 0%, rgba(14, 116, 144, 0.08), transparent 60%) !important;
+  box-shadow:
+    0 24px 64px -14px rgba(15, 23, 42, 0.24),
+    0 0 0 1px color-mix(in srgb, var(--sys-accent, var(--mint)) 55%, transparent) !important;
+}
+
+/* Super Solo Leveling Headers inside EVERY modal */
+.sl-console-head {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mint) 18%, transparent), rgba(8, 17, 36, 0.55) 55%, color-mix(in srgb, var(--mint-2, var(--mint)) 14%, transparent)) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--mint) 42%, transparent) !important;
+}
+
+[data-theme="light"] .sl-console-head {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--mint) 14%, #ffffff), #f8fbff 55%, color-mix(in srgb, var(--mint) 10%, #ffffff)) !important;
+}
+
+.sl-console-head strong,
+.account-head h2,
+#paste-dialog .modal-head h2,
+.application-header h2 {
+  font-family: var(--font-display) !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--mint) 55%, transparent);
+}
+
+[data-theme="light"] .sl-console-head strong,
+[data-theme="light"] .account-head h2,
+[data-theme="light"] #paste-dialog .modal-head h2,
+[data-theme="light"] .application-header h2 {
+  text-shadow: none;
+}
+
+.sl-console-head .sl-diamond,
+.sl-sys-head .sl-diamond,
+.sl-alert-head .sl-diamond,
+.sl-modal-kicker .sl-diamond {
+  animation: slDiamondPulse 2.4s ease-in-out infinite;
+}
+
+/* Super Solo Leveling Confirm / Prompt Modal (#sl-sys-dialog) */
+.sl-sys-shell::before,
+.sl-sys-shell::after {
+  display: none;
+}
+
+.sl-sys-scan::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 36%;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--sys-accent) 16%, transparent), transparent);
+  animation: slHoloSweep 4.8s linear infinite;
+}
+
+.sl-sys-head {
+  justify-content: center;
+  padding: 15px 18px 13px;
+  gap: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sys-accent) 36%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sys-accent) 16%, transparent), transparent);
+}
+
+.sl-sys-title {
+  text-align: center;
+  font-size: 1.38rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 0 20px color-mix(in srgb, var(--sys-accent) 55%, transparent);
+}
+
+[data-theme="light"] .sl-sys-title {
+  text-shadow: none;
+}
+
+.sl-sys-message {
+  text-align: center;
+}
+
+.sl-sys-actions {
+  justify-content: center;
+  gap: 12px;
+}
+
+.sl-sys-btn-cancel,
+.sl-sys-btn-confirm {
+  min-width: 136px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  position: relative;
+  overflow: hidden;
+  transition: transform 140ms ease, box-shadow 160ms ease, filter 160ms ease, border-color 140ms ease;
+}
+
+.sl-sys-btn-cancel {
+  border-color: color-mix(in srgb, var(--sys-accent) 42%, var(--border));
+  background: rgba(15, 23, 42, 0.55);
+}
+
+[data-theme="light"] .sl-sys-btn-cancel {
+  background: rgba(241, 245, 249, 0.9);
+}
+
+.sl-sys-btn-confirm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 380ms ease;
+}
+
+.sl-sys-btn-confirm:hover::after {
+  transform: translateX(120%);
+}
+
+.sl-sys-btn-confirm:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 28px -3px var(--sys-accent-glow);
+}
+
+/* Super Solo Leveling Center-Screen Alert (#sl-system-alert) */
+.sl-alert-box {
+  --sys-accent: var(--mint, #38bdf8);
+  padding: 0 !important;
+  min-width: min(490px, calc(100vw - 28px)) !important;
+  border-radius: 4px !important;
+  border: 1.5px solid var(--sys-accent) !important;
+  background-color: rgba(3, 10, 26, 0.96) !important;
+  background-image:
+    linear-gradient(to right, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(to bottom, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(to left, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(to bottom, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(to right, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(to top, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(to left, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(to top, var(--sys-accent) 24px, transparent 24px),
+    linear-gradient(color-mix(in srgb, var(--sys-accent) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--sys-accent) 7%, transparent) 1px, transparent 1px) !important;
+  background-position:
+    0 0, 0 0,
+    100% 0, 100% 0,
+    0 100%, 0 100%,
+    100% 100%, 100% 100%,
+    0 0, 0 0 !important;
+  background-size:
+    24px 3px, 3px 24px,
+    24px 3px, 3px 24px,
+    24px 3px, 3px 24px,
+    24px 3px, 3px 24px,
+    24px 24px, 24px 24px !important;
+  background-repeat:
+    no-repeat, no-repeat,
+    no-repeat, no-repeat,
+    no-repeat, no-repeat,
+    no-repeat, no-repeat,
+    repeat, repeat !important;
+  box-shadow:
+    0 0 70px -4px color-mix(in srgb, var(--sys-accent) 85%, transparent),
+    inset 0 0 36px color-mix(in srgb, var(--sys-accent) 26%, transparent) !important;
+  overflow: hidden;
+}
+
+.sl-alert-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 24px 8px;
+}
+
+.sl-alert-box strong {
+  display: block;
+  padding: 4px 28px 4px;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3.2vw, 1.85rem);
+  letter-spacing: 0.18em;
+  color: #ffffff;
+  text-shadow: 0 0 22px var(--sys-accent), 0 0 42px color-mix(in srgb, var(--sys-accent) 70%, transparent);
+}
+
+.sl-alert-box p {
+  margin: 0;
+  padding: 0 24px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: #bae6fd;
+}
+
+.sl-system-alert.is-arise .sl-alert-box {
+  --sys-accent: #a855f7;
+  box-shadow:
+    0 0 90px 0 rgba(168, 85, 247, 0.9),
+    inset 0 0 48px rgba(168, 85, 247, 0.36) !important;
+}
+
+/* Super Solo Leveling HUD Toast (#jr-toast) */
+.jr-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 11px 16px 11px 14px !important;
+  border-radius: 4px !important;
+  border: 1.5px solid var(--mint) !important;
+  border-left: 4px solid var(--mint) !important;
+  background:
+    linear-gradient(135deg, rgba(4, 12, 30, 0.97), rgba(9, 20, 44, 0.96)) !important;
+  color: #f0f9ff !important;
+  box-shadow:
+    0 18px 44px -8px rgba(0, 0, 0, 0.85),
+    0 0 28px -4px color-mix(in srgb, var(--mint) 78%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--mint) 22%, transparent) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.77rem !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  animation: slToastIn 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.jr-toast::before {
+  content: '◈ SYSTEM';
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--mint) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mint) 72%, transparent);
+  color: var(--mint);
+  font-weight: 800;
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+}
+
+.jr-toast[hidden] {
+  display: none !important;
+}
+
+[data-theme="light"] .jr-toast {
+  background: linear-gradient(135deg, #ffffff, #f0f9ff) !important;
+  color: #0f172a !important;
+  box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.2), 0 0 0 1px var(--mint) !important;
+}
+
+/* Super Solo Leveling Popovers & Dropdown Menus */
+.sl-hud-popover,
+.sl-more-list {
+  border-radius: 5px !important;
+  border: 1.5px solid color-mix(in srgb, var(--mint) 75%, transparent) !important;
+  background: rgba(4, 11, 28, 0.97) !important;
+  box-shadow:
+    0 22px 54px -10px rgba(0, 0, 0, 0.92),
+    0 0 28px -6px color-mix(in srgb, var(--mint) 60%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--mint) 14%, transparent) !important;
+}
+
+[data-theme="light"] .sl-hud-popover,
+[data-theme="light"] .sl-more-list {
+  background: rgba(255, 255, 255, 0.98) !important;
+  box-shadow: 0 18px 42px -10px rgba(15, 23, 42, 0.22), 0 0 0 1px color-mix(in srgb, var(--mint) 48%, transparent) !important;
+}
+
+/* Calm FX & Reduced Motion Respect */
+[data-fx="calm"] .sl-sys-scan::after,
+[data-fx="calm"] .sl-diamond {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open],
+  .jr-toast,
+  .sl-sys-scan::after,
+  .sl-diamond {
+    animation: none !important;
+  }
+}
