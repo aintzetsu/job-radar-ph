@@ -38,14 +38,28 @@
 }
 
 .account-dialog {
+  position: relative;
   width: min(500px, calc(100% - 24px));
   max-height: 90dvh;
   padding: 22px;
   background: var(--panel);
+  backdrop-filter: blur(22px) saturate(160%);
   color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+  border: 1.5px solid var(--mint);
+  border-radius: 12px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.8), 0 0 38px -10px color-mix(in srgb, var(--mint) 58%, transparent);
+}
+
+.account-dialog::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--mint), var(--mint-2), transparent);
+  box-shadow: 0 0 12px var(--mint);
+  pointer-events: none;
 }
 
 .account-dialog::backdrop {

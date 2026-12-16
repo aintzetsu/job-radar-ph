@@ -79,10 +79,12 @@ export function parseRssItems(xmlText) {
     const category = stripHtml(extractXmlTag(block, 'category'));
     const pubDate = toTimestamp(extractXmlTag(block, 'pubDate'));
     const description = stripHtml(extractXmlTag(block, 'description'));
+    const mediaLogo = safeUrl((block.match(/<media:content[^>]+url="([^"]+)"/i) || [])[1]);
     items.push({
       id: `wwr:${link}`,
       source: 'We Work Remotely',
       company,
+      logo: mediaLogo,
       title,
       location: /remote|worldwide|anywhere/i.test(region) ? region : `Remote · ${region}`,
       workplace: 'Remote',
@@ -101,7 +103,7 @@ export function parseRssItems(xmlText) {
 async function fetchJson(url, fetcher = fetch) {
   const resp = await fetcher(url, {
     signal: AbortSignal.timeout(BOARD_TIMEOUT_MS),
-    headers: { 'User-Agent': 'JobRadarPH/2.0' },
+    headers: { 'User-Agent': 'Gatework/2.0' },
   });
   if (!resp.ok) throw new Error(`${url} -> HTTP ${resp.status}`);
   return resp.json();
@@ -113,6 +115,7 @@ async function fetchRemotive(fetcher) {
     id: `remotive:${raw.id}`,
     source: 'Remotive',
     company: String(raw.company_name || 'Remotive Employer').trim(),
+    logo: safeUrl(raw.company_logo_url || raw.company_logo),
     title: String(raw.title || '').trim(),
     location: String(raw.candidate_required_location || 'Remote · Worldwide').trim(),
     workplace: 'Remote',
@@ -137,6 +140,7 @@ async function fetchJobicy(fetcher) {
       id: `jobicy:${raw.id}`,
       source: 'Jobicy',
       company: String(raw.companyName || 'Jobicy Employer').trim(),
+      logo: safeUrl(raw.companyLogo),
       title: String(raw.jobTitle || '').trim(),
       location: `Remote · ${raw.jobGeo || 'Worldwide'}`,
       workplace: 'Remote',
@@ -182,6 +186,7 @@ async function fetchRemoteOk(fetcher) {
       id: `remoteok:${raw.id}`,
       source: 'RemoteOK',
       company: String(raw.company || 'RemoteOK').trim(),
+      logo: safeUrl(raw.company_logo || raw.logo),
       title: String(raw.position || '').trim(),
       location: raw.location ? `Remote · ${raw.location}` : 'Remote · Worldwide',
       workplace: 'Remote',
@@ -199,7 +204,7 @@ async function fetchRemoteOk(fetcher) {
 async function fetchWwr(fetcher) {
   const resp = await fetcher('https://weworkremotely.com/remote-jobs.rss', {
     signal: AbortSignal.timeout(BOARD_TIMEOUT_MS),
-    headers: { 'User-Agent': 'JobRadarPH/2.0' },
+    headers: { 'User-Agent': 'Gatework/2.0' },
   });
   if (!resp.ok) throw new Error(`WWR -> HTTP ${resp.status}`);
   return parseRssItems(await resp.text());
@@ -219,6 +224,7 @@ async function fetchHimalayas(fetcher) {
       id: `himalayas:${raw.guid || raw.applicationLink || i}`,
       source: 'Himalayas',
       company: String(raw.companyName || 'Himalayas').trim(),
+      logo: safeUrl(raw.companyLogo),
       title: String(raw.title || '').trim(),
       location: `Remote · ${locs}`,
       workplace: 'Remote',

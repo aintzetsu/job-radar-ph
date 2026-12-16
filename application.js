@@ -6,7 +6,10 @@ const stopWords = new Set(
     'a an and are as at be been being by can could did do does for from had has have if in into is it its may must of on or our ' +
     'per should than that the their them then there these they this those through to up us was we were what when where which who ' +
     'will with would you your job company apply applicant candidate opportunity position role hiring new years experience work team ' +
-    'include including required requirement responsibilities qualifications skills preferred ability working support strong based using used'
+    'include including required requirement responsibilities qualifications skills preferred ability working support strong based using used ' +
+    'mainly usually typically generally often sometimes always never also even both each more most some such very just like only other ' +
+    'over under within across around between during before after above below looking seeking join build help make need want plus bonus etc ' +
+    'europe americas emea apac latam global worldwide anywhere'
   ).split(' ')
 );
 
@@ -82,7 +85,7 @@ function classifyLine(line, index, totalLines, kind) {
   const plain = stripInlineMarkdown(line).trim();
   if (!plain) return { role: 'blank', plain: '' };
   if (kind === 'resume' && index === 0) return { role: 'name', plain };
-  if (kind === 'resume' && index === 1 && /[@|•]/.test(plain)) return { role: 'meta', plain };
+  if (kind === 'resume' && index <= 4 && (/[|•@]/.test(plain) || /^https?:\/\//i.test(plain))) return { role: 'meta', plain };
   if (/^(?:Applying for|Target Role:|Re:)\s+/i.test(plain)) return { role: 'target', plain };
   if (kind === 'resume' && isHeading(plain)) return { role: 'section', plain: plain.replace(/[:\s]+$/, '').toUpperCase() };
   if (kind === 'resume' && !bullet.test(plain) && /\s\|\s/.test(plain) && plain.length <= 120) {
@@ -135,7 +138,8 @@ function relevantEvidence(lines, keywords) {
             line.length <= 410 &&
             !isHeading(line) &&
             !/@|https?:\/\//i.test(line) &&
-            !/^(?:[A-Z][a-z]{2}\s+)?\d{4}\s*[-–]/.test(line)
+            !/\b(?:19|20)\d{2}\s*[-–]\s*(?:(?:19|20)\d{2}|present)\b/i.test(line) &&
+            !/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:19|20)\d{2}\b/i.test(line)
         )
     ),
   ]
@@ -162,28 +166,133 @@ function sharedTopics(evidence, keywords, description) {
 }
 
 function formatBulletLine(line) {
-  const cleaned = String(line || '').replace(bullet, '').trim();
+  const cleaned = String(line || '').replace(bullet, '').replace(/\s*[•●▪◦‣]\s*$/, '').trim();
   if (!cleaned) return '';
   return '• ' + cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
+const trailingBullet = /\s*[•●▪◦‣]\s*$/;
+const standaloneBullet = /^[•●▪◦‣*–—-]\s*$/;
+
+function normalizeResumeLines(rawLines) {
+  const out = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    let line = rawLines[i].trim();
+    if (!line) {
+      if (out.length && out[out.length - 1] !== '') out.push('');
+      continue;
+    }
+    if (standaloneBullet.test(line)) {
+      if (out.length && out[out.length - 1] && !bullet.test(out[out.length - 1]) && !isHeading(out[out.length - 1])) {
+        out[out.length - 1] = '• ' + out[out.length - 1];
+      }
+      continue;
+    }
+    if (trailingBullet.test(line) && !bullet.test(line)) {
+      line = '• ' + line.replace(trailingBullet, '').trim();
+    }
+    if (out.length <= 3 && /\+63|\bQuezon City\b|\bManila\b|\bMakati\b|\bTaguig\b|\bPasig\b/i.test(line) && !/\bPhilippines\b/i.test(line)) {
+      line = `${line}, Philippines`;
+    }
+    const prev = out[out.length - 1];
+    if (
+      prev &&
+      !isHeading(prev) &&
+      !isHeading(line) &&
+      !bullet.test(line) &&
+      !/[@|]/.test(prev) &&
+      !/^https?:\/\//i.test(line) &&
+      !/\b(?:19|20)\d{2}\s*[-–]|\bPresent\b/i.test(prev) &&
+      !/^[A-Z0-9\s–&-]{2,40}$/.test(line) &&
+      (/[,;:\-–]$/.test(prev) || (prev.length > 45 && !/[.!?]$/.test(prev) && /^[a-z(]/.test(line)))
+    ) {
+      out[out.length - 1] = `${prev} ${line}`;
+      continue;
+    }
+    out.push(line);
+  }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out;
+}
+
+const skillsHeading = /^(skills|additional skills|technical skills)$/i;
+const summaryHeading = /^(summary|professional summary|profile|objective)$/i;
+
+function reorderSkillsLines(lines, keywords) {
+  const out = [...lines];
+  let inSkills = false;
+  for (let i = 0; i < out.length; i++) {
+    const line = out[i];
+    if (isHeading(line)) {
+      inSkills = skillsHeading.test(stripInlineMarkdown(line).replace(/[:\s]+$/, ''));
+      continue;
+    }
+    if (!inSkills || !line || !line.includes(',')) continue;
+    const colonIdx = line.indexOf(':');
+    const prefix = colonIdx > 0 && colonIdx < 40 ? line.slice(0, colonIdx + 1) + ' ' : '';
+    const rest = prefix ? line.slice(colonIdx + 1).trim() : line;
+    const items = rest.split(',').map(s => s.trim()).filter(Boolean);
+    if (items.length >= 2) {
+      items.sort((a, b) => score(b, keywords) - score(a, keywords));
+      out[i] = prefix + items.join(', ');
+    }
+  }
+  return out;
+}
+
+function tailorSummaryLines(lines, title, topics) {
+  if (!topics.length) return lines;
+  const out = [...lines];
+  for (let i = 0; i < out.length; i++) {
+    if (summaryHeading.test(stripInlineMarkdown(out[i]).replace(/[:\s]+$/, ''))) {
+      let j = i + 1;
+      while (j < out.length && !out[j]) j += 1;
+      if (j < out.length && !isHeading(out[j]) && !out[j].toLowerCase().includes(title.toLowerCase())) {
+        const focusText = topics.slice(0, 3).join(', ');
+        out[j] = `Targeting ${title} with proven experience in ${focusText}. ${out[j]}`;
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+function computeAtsScore(text, kwMap) {
+  let totalWeight = 0;
+  let matchedWeight = 0;
+  const textRoots = new Set(tokens(text).map(wordRoot));
+  for (const [root, weight] of kwMap.entries()) {
+    if (weight < 2) continue;
+    totalWeight += weight;
+    if (textRoots.has(root)) matchedWeight += weight;
+  }
+  return totalWeight ? Math.min(99, Math.round((matchedWeight / totalWeight) * 100)) : 0;
+}
+
 export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
-  const lines = resume
-    .replace(/\r\n?/g, '\n')
-    .trim()
-    .split('\n')
-    .map(line => line.trim());
+  const lines = normalizeResumeLines(
+    resume
+      .replace(/\r\n?/g, '\n')
+      .trim()
+      .split('\n')
+      .map(line => line.trim())
+  );
   const title = String(job.title || '').trim() || 'this position';
   const company = String(job.company || '').trim();
   const keywords = jobKeywords({ ...job, title });
   const applicant = findName(lines[0]);
   const evidence = relevantEvidence(lines.slice(applicant ? 1 : 0), keywords);
   const topics = sharedTopics(evidence, keywords, job.description || '');
-  const prioritized = prioritizeBullets(lines, keywords).map(line => (bullet.test(line) ? formatBulletLine(line) : line));
+  let prioritized = prioritizeBullets(lines, keywords).map(line => (bullet.test(line) ? formatBulletLine(line) : line));
+  prioritized = reorderSkillsLines(prioritized, keywords);
+  prioritized = tailorSummaryLines(prioritized, title, topics);
   const opening = prioritized.findIndex(isHeading);
   const insertAt = opening > 0 ? opening : applicant ? 1 : 0;
+  const hasExistingBullets = prioritized.some(line => bullet.test(line));
   const target = ['', 'Target Role: ' + title + (company ? ' — ' + company : ''), ''];
-  if (evidence.length) target.push('Relevant Experience Highlights', ...evidence.slice(0, 2).map(formatBulletLine), '');
+  if (evidence.length && !hasExistingBullets) {
+    target.push('Relevant Experience Highlights', ...evidence.slice(0, 2).map(formatBulletLine), '');
+  }
   prioritized.splice(insertAt, 0, ...target);
 
   const todayLabel = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
@@ -221,40 +330,40 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
     );
   } else if (tone === 'ph-formal') {
     cover.push(
-      `Good day! I am respectfully submitting my application for the ${title} position${company ? ` at ${company}` : ''}.${focus ? ` I bring solid hands-on background in ${focus} and a strong track record of reliable delivery in remote and Philippine-based operations.` : ''}`
+      `Good day! I am respectfully applying for the ${title} role${company ? ` at ${company}` : ''}.${focus ? ` My background includes hands-on work in ${focus}, with a focus on consistent quality and timely delivery.` : ''}`
     );
     if (evidence.length) {
-      cover.push('', 'Key highlights from my experience include:', '', ...evidence.map(formatBulletLine));
+      cover.push('', 'Relevant highlights from my experience:', '', ...evidence.map(formatBulletLine));
     }
     cover.push(
       '',
-      'I am available for an interview at your earliest convenience and look forward to the opportunity to contribute to your team.',
+      'I am available for an interview at your convenience and would be glad to discuss how I can support your team.',
       '',
       'Respectfully yours,',
       applicant || '[Your Name]'
     );
   } else if (tone === 'casual') {
     cover.push(
-      `Hi ${company ? company + ' team' : 'there'} — I’m reaching out to apply for ${title}.${focus ? ` I’ve spent significant time working on ${focus} and love fast-moving, async teams where ownership matters.` : ''}`
+      `Hi ${company ? company + ' team' : 'there'} — I’m applying for the ${title} role.${focus ? ` I’ve worked directly with ${focus} and enjoy fast, async teams.` : ''}`
     );
     if (evidence.length) {
-      cover.push('', 'A few quick highlights:', '', ...evidence.slice(0, 3).map(formatBulletLine));
+      cover.push('', 'A few relevant highlights:', '', ...evidence.slice(0, 3).map(formatBulletLine));
     }
     cover.push(
       '',
-      'Happy to jump on a quick intro call or share work samples anytime.',
+      'Happy to hop on a quick call or share work samples anytime.',
       '',
       'Best,',
       applicant || '[Your Name]'
     );
   } else {
-    cover.push('I’m applying for the ' + title + ' position' + (company ? ' at ' + company : '') + '.');
+    cover.push('I’m applying for the ' + title + ' role' + (company ? ' at ' + company : '') + '.');
     if (evidence.length) {
       cover.push(
         '',
         focus
-          ? 'Your posting’s focus on ' + focus + ' stood out to me. Below are examples from my experience that relate to the role.'
-          : 'Below are examples from my experience that relate to the role.',
+          ? 'My experience in ' + focus + ' aligns closely with what you’re looking for:'
+          : 'Here are a few relevant highlights from my background:',
         '',
         ...evidence.map(formatBulletLine)
       );
@@ -268,9 +377,36 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
     );
   }
 
+  const dmHighlight = evidence[0]
+    ? /^(?:annotated|performed|managed|supported|built|developed|led|created|delivered|executed|analyzed|designed|reviewed|evaluated|operated|organized|identified|completed|generated|documented|assembled|diagnosed|assisted|streamlined|validated)\b/i.test(evidence[0])
+      ? `In my recent work, I ${evidence[0].charAt(0).toLowerCase()}${evidence[0].slice(1).replace(/\.$/, '')}.`
+      : `A quick highlight from my background: ${evidence[0].replace(/\.$/, '')}.`
+    : `My background in ${focus || 'this area'} aligns closely with what you’re looking for.`;
+  const dm = [
+    `Hi ${company ? company + ' team' : 'there'} — I just applied for the ${title} role and wanted to share a quick note.`,
+    dmHighlight,
+    `Happy to share work samples or jump on a quick call anytime. Best, ${applicant || '[Your Name]'}`,
+  ].join('\n\n');
+
+  const linkedinHeadline = [
+    applicant || 'Candidate',
+    title,
+    ...(topics.length ? topics.slice(0, 3) : []),
+  ].join(' | ');
+  const linkedin = [
+    'LINKEDIN HEADLINE',
+    linkedinHeadline,
+    '',
+    'ABOUT',
+    `Detail-oriented specialist targeting ${title}${focus ? ` with hands-on experience in ${focus}` : ''}.`,
+    ...(evidence.length ? ['', 'Key highlights:', ...evidence.slice(0, 3).map(formatBulletLine)] : []),
+  ].join('\n');
+
   return {
     resume: prioritized.join('\n').trim().replace(/\n{3,}/g, '\n\n'),
     cover: cover.join('\n'),
+    dm,
+    linkedin,
   };
 }
 
@@ -347,14 +483,15 @@ function wrapRuns(runs, maxWidth, fontSize, forceBold) {
   return lines.length ? lines : [[]];
 }
 
-export function buildPdfBlob(value, kind = 'resume', { template = 'classic' } = {}) {
+export function buildPdfBlob(value, kind = 'resume', { template = 'classic', margins = 'standard', autoFit = true, _scale = 1 } = {}) {
   const pageWidth = 612;
   const pageHeight = 792;
-  const marginX = template === 'minimal' ? 58 : 52;
-  const topY = pageHeight - 54;
-  const bottomY = 54;
+  const marginMap = { compact: 38, standard: template === 'minimal' ? 58 : 52, wide: 68 };
+  const marginX = marginMap[margins] || marginMap.standard;
+  const topY = pageHeight - (margins === 'compact' ? 40 : 54);
+  const bottomY = margins === 'compact' ? 40 : 54;
   const maxWidth = pageWidth - marginX * 2;
-  const accentColor = template === 'modern' ? '0.09 0.36 0.23 rg' : '0.11 0.31 0.19 rg';
+  const sc = _scale;
 
   const rawLines = String(value || '').replace(/\r\n?/g, '\n').split('\n');
   const pages = [[]];
@@ -369,21 +506,25 @@ export function buildPdfBlob(value, kind = 'resume', { template = 'classic' } = 
 
   rawLines.forEach((rawLine, index) => {
     const { role } = classifyLine(rawLine, index, rawLines.length, kind);
+    const nextRole = index + 1 < rawLines.length ? classifyLine(rawLines[index + 1], index + 1, rawLines.length, kind).role : 'eof';
     if (role === 'blank') {
-      y -= 8;
+      y -= 7 * sc;
       return;
     }
 
+    const isModern = template === 'modern';
+    const isMinimal = template === 'minimal';
     const styles = {
-      name: { size: 16, leading: 21, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 0, spaceAfter: 4, color: '0.07 0.13 0.09 rg' },
-      meta: { size: 9.5, leading: 13.5, bold: false, firstIndent: 0, wrapIndent: 0, spaceBefore: 0, spaceAfter: 6, color: '0.28 0.35 0.31 rg' },
-      target: { size: 10.5, leading: 15, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 4, spaceAfter: 5, color: '0.11 0.31 0.19 rg' },
-      section: { size: 11, leading: 15, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 11, spaceAfter: 6, color: '0.07 0.13 0.09 rg', rule: true },
-      subheading: { size: 10.2, leading: 14.5, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 5, spaceAfter: 2, color: '0.09 0.15 0.11 rg' },
-      bullet: { size: 10, leading: 14.2, bold: false, firstIndent: 8, wrapIndent: 19, spaceBefore: 1, spaceAfter: 2, color: '0.12 0.16 0.14 rg' },
-      body: { size: 10, leading: 14.5, bold: false, firstIndent: 0, wrapIndent: 0, spaceBefore: 1, spaceAfter: 3, color: '0.12 0.16 0.14 rg' },
+      name: { size: 16 * sc, leading: 21 * sc, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 0, spaceAfter: 3 * sc, color: '0.07 0.09 0.12 rg', center: kind === 'resume' },
+      meta: { size: 9.2 * sc, leading: 13 * sc, bold: false, firstIndent: 0, wrapIndent: 0, spaceBefore: 0, spaceAfter: 3 * sc, color: '0.29 0.33 0.39 rg', center: kind === 'resume', headerRule: kind === 'resume' && nextRole !== 'meta' },
+      target: { size: 9.5 * sc, leading: 14 * sc, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 4 * sc, spaceAfter: 5 * sc, color: isModern ? '0.09 0.36 0.23 rg' : '0.22 0.25 0.31 rg', center: kind === 'resume' },
+      section: { size: 10.5 * sc, leading: 15 * sc, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 12 * sc, spaceAfter: 6 * sc, color: isModern ? '0.09 0.36 0.23 rg' : '0.07 0.09 0.12 rg', rule: !isMinimal, keepNext: 24 * sc },
+      subheading: { size: 10 * sc, leading: 14.5 * sc, bold: true, firstIndent: 0, wrapIndent: 0, spaceBefore: 5 * sc, spaceAfter: 2 * sc, color: '0.07 0.09 0.12 rg', keepNext: 18 * sc },
+      bullet: { size: 9.8 * sc, leading: 14 * sc, bold: false, firstIndent: 8, wrapIndent: 19, spaceBefore: 1 * sc, spaceAfter: 2 * sc, color: '0.12 0.15 0.18 rg' },
+      body: { size: 9.8 * sc, leading: 14.2 * sc, bold: false, firstIndent: 0, wrapIndent: 0, spaceBefore: 1 * sc, spaceAfter: 3 * sc, color: '0.12 0.15 0.18 rg' },
     };
     const style = styles[role] || styles.body;
+    if (style.keepNext) ensureSpace(style.leading + style.keepNext);
     y -= style.spaceBefore;
 
     let runs = role === 'section' ? [{ text: stripInlineMarkdown(rawLine).replace(/[:\s]+$/, '').toUpperCase(), bold: true }] : parseInlineBold(rawLine);
@@ -398,7 +539,14 @@ export function buildPdfBlob(value, kind = 'resume', { template = 'classic' } = 
     for (let i = 0; i < wrapped.length; i++) {
       ensureSpace(style.leading);
       const lineTokens = wrapped[i];
-      const lineX = marginX + (i === 0 ? style.firstIndent : style.wrapIndent);
+      const lineWidth = lineTokens.reduce((sum, tok) => {
+        let w = 0;
+        for (const ch of tok.text) w += estimateCharWidth(ch, style.size, tok.bold);
+        return sum + w;
+      }, 0);
+      const lineX = style.center
+        ? Math.max(marginX, (pageWidth - lineWidth) / 2)
+        : marginX + (i === 0 ? style.firstIndent : style.wrapIndent);
       const ops = [style.color, 'BT', `${lineX.toFixed(2)} ${y.toFixed(2)} Td`];
       let activeBold = null;
       for (const tok of lineTokens) {
@@ -413,12 +561,18 @@ export function buildPdfBlob(value, kind = 'resume', { template = 'classic' } = 
       y -= style.leading;
     }
 
-    if (style.rule) {
-      const ruleY = y + style.leading - 4;
-      pages[pages.length - 1].push(`0.62 0.69 0.64 RG 0.75 w ${marginX} ${ruleY.toFixed(2)} m ${pageWidth - marginX} ${ruleY.toFixed(2)} l S`);
+    if (style.rule || style.headerRule) {
+      const ruleY = y + style.leading - 5;
+      const ruleColor = isModern ? '0.42 0.71 0.55 RG' : '0.12 0.16 0.22 RG';
+      pages[pages.length - 1].push(`${ruleColor} 1.0 w ${marginX} ${ruleY.toFixed(2)} m ${pageWidth - marginX} ${ruleY.toFixed(2)} l S`);
+      if (style.headerRule) y -= 6;
     }
     y -= style.spaceAfter;
   });
+
+  if (autoFit && _scale === 1 && kind === 'resume' && pages.length === 2 && pages[1].length <= 10) {
+    return buildPdfBlob(value, kind, { template, margins: 'compact', autoFit: false, _scale: 0.9 });
+  }
 
   // Assemble PDF 1.4 objects
   const objects = [];
@@ -533,15 +687,27 @@ export function buildDocxBlob(value, kind = 'resume') {
   const rawLines = String(value || '').replace(/\r\n?/g, '\n').split('\n');
   const paragraphs = rawLines.map((rawLine, index) => {
     const { role } = classifyLine(rawLine, index, rawLines.length, kind);
-    if (role === 'blank') return '<w:p><w:pPr><w:spacing w:after="80"/></w:pPr></w:p>';
+    const nextRole = index + 1 < rawLines.length ? classifyLine(rawLines[index + 1], index + 1, rawLines.length, kind).role : 'eof';
+    if (role === 'blank') return '<w:p><w:pPr><w:spacing w:after="60"/></w:pPr></w:p>';
     const isName = role === 'name';
+    const isMeta = role === 'meta';
     const isSection = role === 'section';
     const isSub = role === 'subheading' || role === 'target';
     const isBullet = role === 'bullet';
 
     let pPr = '<w:spacing w:after="80" w:line="276" w:lineRule="auto"/>';
-    if (isSection) {
-      pPr = '<w:spacing w:before="180" w:after="80"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="3" w:color="9DB0A1"/></w:pBdr>';
+    if (isName && kind === 'resume') {
+      pPr = '<w:jc w:val="center"/><w:spacing w:after="40"/>';
+    } else if (isMeta && kind === 'resume') {
+      pPr = nextRole !== 'meta'
+        ? '<w:jc w:val="center"/><w:spacing w:after="140"/><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="6" w:color="1F2937"/></w:pBdr>'
+        : '<w:jc w:val="center"/><w:spacing w:after="40"/>';
+    } else if (role === 'target' && kind === 'resume') {
+      pPr = '<w:jc w:val="center"/><w:spacing w:before="60" w:after="80"/>';
+    } else if (isSection) {
+      pPr = '<w:keepNext/><w:spacing w:before="200" w:after="80"/><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="3" w:color="1F2937"/></w:pBdr>';
+    } else if (isSub) {
+      pPr = '<w:keepNext/><w:spacing w:before="100" w:after="40" w:line="276" w:lineRule="auto"/>';
     } else if (isBullet) {
       pPr = '<w:spacing w:after="60" w:line="276" w:lineRule="auto"/><w:ind w:left="360" w:hanging="220"/>';
     }
@@ -593,22 +759,78 @@ export function buildDocxBlob(value, kind = 'resume') {
   );
 }
 
-function downloadDraft(value, title, kind, format = 'pdf', template = 'classic') {
-  const blob = format === 'docx' ? buildDocxBlob(value, kind) : buildPdfBlob(value, kind, { template });
+function downloadDraft(value, title, kind, format = 'pdf', template = 'classic', { margins = 'standard', customName = '' } = {}) {
+  const blob = format === 'docx' ? buildDocxBlob(value, kind) : buildPdfBlob(value, kind, { template, margins });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
+  const safeCustom = String(customName || '')
+    .trim()
+    .replace(/\.[^.]+$/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 64);
   const safeTitle = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 64);
   anchor.href = url;
-  anchor.download = [kind === 'resume' ? 'resume' : 'cover-letter', safeTitle].filter(Boolean).join('-') + '.' + format;
+  const prefix = kind === 'resume' ? 'resume' : kind === 'dm' ? 'recruiter-dm' : kind === 'linkedin' ? 'linkedin-bio' : 'cover-letter';
+  anchor.download = (safeCustom || [prefix, safeTitle].filter(Boolean).join('-')) + '.' + format;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initApplication({ getResume, onGenerated, onMissingResume }) {
+function lintDraftText(text) {
+  const issues = [];
+  const typos = /\b(teh|recieve|seperate|experiance|managment|responsable|occured|definately|accomodate)\b/gi;
+  const foundTypos = [...new Set((text.match(typos) || []).map(w => w.toLowerCase()))];
+  if (foundTypos.length) issues.push(`Possible typos: ${foundTypos.join(', ')}`);
+  const cliches = /\b(hardworking|team player|think outside the box|synergy|self-starter|go-getter)\b/gi;
+  const foundCliches = [...new Set((text.match(cliches) || []).map(w => w.toLowerCase()))];
+  if (foundCliches.length) issues.push(`Replace clichés with specifics: ${foundCliches.join(', ')}`);
+  const startVerbs = new Map();
+  for (const line of String(text || '').split('\n')) {
+    const m = line.trim().match(/^[•*-]\s+([A-Za-z]+)/);
+    if (m) {
+      const v = m[1].toLowerCase();
+      startVerbs.set(v, (startVerbs.get(v) || 0) + 1);
+    }
+  }
+  const repeated = [...startVerbs.entries()].filter(([, n]) => n >= 3).map(([v, n]) => `${v} (${n}x)`);
+  if (repeated.length) issues.push(`Repeated starter verbs: ${repeated.join(', ')}`);
+  return issues;
+}
+
+function polishDraftLocally(text, kind) {
+  const verbUpgrades = [
+    [/^•\s*Helped\s+with\b/i, '• Supported and delivered'],
+    [/^•\s*Assisted\s+with\b/i, '• Executed and supported'],
+    [/^•\s*Worked\s+on\b/i, '• Delivered'],
+    [/^•\s*Responsible\s+for\b/i, '• Managed'],
+    [/^•\s*Practiced\b/i, '• Executed'],
+  ];
+  return String(text || '')
+    .split('\n')
+    .map(line => {
+      let next = line.replace(/\s{2,}/g, ' ').replace(/\s+([,.;!?])/g, '$1');
+      if (kind === 'resume') {
+        for (const [pattern, rep] of verbUpgrades) {
+          if (pattern.test(next)) {
+            next = next.replace(pattern, rep);
+            break;
+          }
+        }
+      }
+      return next;
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function initApplication({ getResume, onGenerated, onMissingResume, onSaveCleanResume, onSaveDraft, onGeminiKeyChange }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'apply-dialog';
   dialog.className = 'application-dialog';
@@ -623,6 +845,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
         <div role="tablist" aria-label="Application documents" class="application-tabs">
           <button type="button" id="application-resume-tab" role="tab" aria-selected="true" aria-controls="application-panel" data-application-tab="resume">Tailored Résumé</button>
           <button type="button" id="application-cover-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="cover" tabindex="-1">Cover Letter</button>
+          <button type="button" id="application-dm-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="dm" tabindex="-1">Recruiter DM</button>
+          <button type="button" id="application-linkedin-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="linkedin" tabindex="-1">LinkedIn Bio</button>
         </div>
         <div class="application-tones" role="group" aria-label="Cover letter tone">
           <button type="button" data-tone="balanced" aria-pressed="true">Balanced</button>
@@ -636,21 +860,56 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
           <option value="modern">Modern</option>
           <option value="minimal">Minimal</option>
         </select>
+        <select class="application-margins" aria-label="Page margins">
+          <option value="standard">Margins: Standard</option>
+          <option value="compact">Margins: Compact</option>
+          <option value="wide">Margins: Wide</option>
+        </select>
+        <button type="button" class="application-target-toggle" aria-pressed="true" title="Show or hide Target Role line">Target role</button>
+        <select class="application-polish-mode" aria-label="AI Polish mode">
+          <option value="ats">ATS Boost</option>
+          <option value="tighten">Tighten</option>
+          <option value="impact">Impact</option>
+        </select>
+        <button type="button" class="application-ai-polish" title="Polish current draft (Shift+click to update Gemini AIza key)">✨ Polish with AI</button>
       </div>
+      <details class="application-options-toggle">
+        <summary>⚙ Custom AI instruction &amp; export filename</summary>
+        <div class="application-custom-bar">
+          <input type="text" class="application-ai-note" maxlength="160" placeholder="Custom AI instruction (e.g. mention US night shift, keep under 150 words)">
+          <input type="text" class="application-filename" maxlength="80" placeholder="Custom export filename (optional)">
+        </div>
+      </details>
       <div class="application-cover-custom" hidden>
         <input type="text" class="cover-recipient" maxlength="64" placeholder="Recruiter / Hiring Manager name (optional)">
         <input type="text" class="cover-highlight" maxlength="180" placeholder="Custom highlight or metric to include (optional)">
       </div>
+      <div class="application-keywords-bar" hidden></div>
       <div id="application-panel" class="application-body" role="tabpanel" aria-labelledby="application-resume-tab">
         <article class="application-paper" data-template="classic" aria-label="Document preview"></article>
+        <div class="application-compare-grid" hidden>
+          <section class="application-compare-col">
+            <header class="application-compare-label">Before</header>
+            <article class="application-paper application-paper-before" data-template="classic" aria-label="Before document"></article>
+          </section>
+          <section class="application-compare-col">
+            <header class="application-compare-label is-after">After (Tailored / Polished)</header>
+            <article class="application-paper application-paper-after" data-template="classic" aria-label="After document"></article>
+          </section>
+        </div>
         <label class="application-edit-area" hidden>
           <span>Edit document text</span>
           <textarea spellcheck="true"></textarea>
+          <div class="application-lint-bar" hidden></div>
         </label>
       </div>
       <div class="application-footer">
         <span class="application-stats" aria-live="polite"></span>
         <div class="application-footer-actions">
+          <button type="button" class="application-save-clean" hidden>Save clean résumé</button>
+          <button type="button" class="application-save-pipeline">Save to Pipeline</button>
+          <button type="button" class="application-undo-polish" hidden>Undo polish</button>
+          <button type="button" class="application-compare">Before / After</button>
           <button type="button" class="application-diff">Show changes</button>
           <button type="button" class="application-copy">Copy text</button>
           <button type="button" class="application-edit">Edit text</button>
@@ -664,15 +923,30 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
 
   const panel = dialog.querySelector('#application-panel');
   const paper = dialog.querySelector('.application-paper');
+  const compareGrid = dialog.querySelector('.application-compare-grid');
+  const paperBefore = dialog.querySelector('.application-paper-before');
+  const paperAfter = dialog.querySelector('.application-paper-after');
   const editArea = dialog.querySelector('.application-edit-area');
   const editButton = dialog.querySelector('.application-edit');
+  const compareButton = dialog.querySelector('.application-compare');
   const diffButton = dialog.querySelector('.application-diff');
   const copyButton = dialog.querySelector('.application-copy');
   const editText = dialog.querySelector('textarea');
   const statsEl = dialog.querySelector('.application-stats');
   const tonesWrap = dialog.querySelector('.application-tones');
   const templateSelect = dialog.querySelector('.application-template');
+  const marginsSelect = dialog.querySelector('.application-margins');
+  const aiNoteInput = dialog.querySelector('.application-ai-note');
+  const filenameInput = dialog.querySelector('.application-filename');
+  const lintBar = dialog.querySelector('.application-lint-bar');
+  const targetToggle = dialog.querySelector('.application-target-toggle');
+  const polishModeSelect = dialog.querySelector('.application-polish-mode');
+  const aiPolishBtn = dialog.querySelector('.application-ai-polish');
+  const undoPolishBtn = dialog.querySelector('.application-undo-polish');
+  const saveCleanBtn = dialog.querySelector('.application-save-clean');
+  const savePipelineBtn = dialog.querySelector('.application-save-pipeline');
   const coverCustomWrap = dialog.querySelector('.application-cover-custom');
+  const keywordsBar = dialog.querySelector('.application-keywords-bar');
   const recipientInput = dialog.querySelector('.cover-recipient');
   const highlightInput = dialog.querySelector('.cover-highlight');
   const toneButtons = [...dialog.querySelectorAll('[data-tone]')];
@@ -684,31 +958,100 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
   let kind = 'resume';
   let tone = 'balanced';
   let template = 'classic';
+  let margins = 'standard';
+  let includeTarget = true;
   let editing = false;
   let showDiff = false;
+  let showCompare = false;
+  let prePolish = { resume: null, cover: null, dm: null, linkedin: null };
 
   function activeCoverText() {
     let text = draft.cover || '';
     const recipient = recipientInput?.value.trim();
     const highlight = highlightInput?.value.trim();
-    if (recipient) text = text.replace(/^Dear\s+[^,]+,/m, `Dear ${recipient},`);
-    if (highlight) text = text.replace(/\nSincerely,/m, `\n• ${highlight}\n\nSincerely,`);
+    if (recipient) text = text.replace(/^(?:Dear|Hi|Hello)\s+[^,\n]+,/m, `Dear ${recipient},`);
+    if (highlight) text = text.replace(/\n(Sincerely,|Respectfully yours,|Best regards,|Best,)/m, `\n• ${highlight}\n\n$1`);
     return text;
   }
 
-  function currentDocText() {
-    return kind === 'cover' && !editing ? activeCoverText() : draft[kind] || '';
+  function getMissingKeywords(text) {
+    if (!job) return [];
+    const resumeRoots = new Set(tokens(text).map(wordRoot));
+    const kwMap = jobKeywords(job);
+    const missing = [];
+    for (const rawWord of tokens(`${job.title || ''} ${job.description || ''}`)) {
+      const root = wordRoot(rawWord);
+      if (resumeRoots.has(root) || (kwMap.get(root) || 0) < 3) continue;
+      if (!missing.some(w => wordRoot(w) === root) && /^[a-z0-9+#.-]{3,}$/i.test(rawWord)) {
+        missing.push(rawWord);
+      }
+      if (missing.length >= 6) break;
+    }
+    return missing;
   }
 
-  function drawPaper() {
-    const currentText = currentDocText();
-    paper.dataset.template = template;
-    const origSet = showDiff && kind === 'resume'
-      ? new Set(sourceResume.split(/\r?\n/).map(l => l.trim().toLowerCase()).filter(Boolean))
+  function renderMissingKeywords() {
+    if (!keywordsBar || !job) return;
+    const missing = getMissingKeywords(currentDocText());
+    if (!missing.length) {
+      keywordsBar.hidden = true;
+      keywordsBar.replaceChildren();
+      return;
+    }
+    keywordsBar.hidden = false;
+    const label = document.createElement('span');
+    label.className = 'application-keywords-label';
+    label.textContent = 'Missing ATS keywords:';
+    const pills = missing.map(word => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'application-kw-pill';
+      btn.textContent = `+ ${word}`;
+      btn.title = editing ? `Insert "${word}" at cursor` : `Copy "${word}"`;
+      btn.addEventListener('click', async () => {
+        if (editing) {
+          const start = editText.selectionStart ?? editText.value.length;
+          const end = editText.selectionEnd ?? start;
+          editText.setRangeText(word, start, end, 'end');
+          draft[kind] = editText.value;
+          drawPaper();
+          renderMissingKeywords();
+          editText.focus();
+        } else {
+          try {
+            await navigator.clipboard.writeText(word);
+            btn.textContent = `✓ ${word}`;
+            setTimeout(() => { btn.textContent = `+ ${word}`; }, 1200);
+          } catch {}
+        }
+      });
+      return btn;
+    });
+    keywordsBar.replaceChildren(label, ...pills);
+  }
+
+  function currentDocText() {
+    if (kind === 'cover' && !editing) return activeCoverText();
+    let text = draft[kind] || '';
+    if (kind === 'resume' && !editing && !includeTarget) {
+      text = text.replace(/\n*Target Role:[^\n]*\n*/g, '\n\n').replace(/\n{3,}/g, '\n\n');
+    }
+    return text;
+  }
+
+  function renderPaperInto(targetEl, text, baselineText = '') {
+    targetEl.dataset.template = template;
+    const origSet = baselineText
+      ? new Set(baselineText.split(/\r?\n/).map(l => l.trim().toLowerCase()).filter(Boolean))
       : null;
-    const lines = currentText.split('\n');
+    const lines = text.split('\n');
+    const roles = lines.map((line, index) => classifyLine(line, index, lines.length, kind));
+    let lastMetaIndex = -1;
+    roles.forEach((entry, idx) => {
+      if (entry.role === 'meta') lastMetaIndex = idx;
+    });
     const elements = lines.map((line, index) => {
-      const { role } = classifyLine(line, index, lines.length, kind);
+      const { role } = roles[index];
       const classMap = {
         name: 'application-name',
         meta: 'application-meta',
@@ -719,7 +1062,11 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       };
       const item = document.createElement('div');
       const isAdded = origSet && line.trim() && !origSet.has(line.trim().toLowerCase());
-      item.className = [classMap[role] || '', isAdded ? 'application-diff-added' : ''].filter(Boolean).join(' ');
+      item.className = [
+        classMap[role] || '',
+        index === lastMetaIndex && kind === 'resume' ? 'application-header-end' : '',
+        isAdded ? 'application-diff-added' : '',
+      ].filter(Boolean).join(' ');
       if (role === 'blank') {
         item.textContent = '\u00a0';
         return item;
@@ -739,10 +1086,31 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       }
       return item;
     });
-    paper.replaceChildren(...elements);
+    targetEl.replaceChildren(...elements);
+  }
+
+  function drawPaper() {
+    const currentText = currentDocText();
+    const baseline = prePolish[kind] || (kind === 'resume' ? sourceResume : '');
+    renderPaperInto(paper, currentText, showDiff ? baseline : '');
+    if (showCompare && compareGrid && paperBefore && paperAfter) {
+      const beforeText = prePolish[kind] || (kind === 'resume' ? sourceResume : draft[kind] || '');
+      renderPaperInto(paperBefore, beforeText, '');
+      renderPaperInto(paperAfter, currentText, beforeText);
+    }
     const wordsCount = currentText.trim().split(/\s+/).filter(Boolean).length;
-    const estPages = Math.max(1, Math.ceil(lines.length / 46));
-    if (statsEl) statsEl.textContent = `${wordsCount} words · ~${estPages} ${estPages === 1 ? 'page' : 'pages'} · ATS-ready`;
+    const estPages = Math.max(1, Math.ceil(currentText.split('\n').length / 46));
+    let atsText = 'ATS-ready';
+    if (job) {
+      const kwMap = jobKeywords(job);
+      const baseScore = computeAtsScore(sourceResume, kwMap);
+      const curScore = computeAtsScore(currentText, kwMap);
+      const delta = curScore - baseScore;
+      atsText = kind === 'resume'
+        ? `ATS Match: ${baseScore}% → ${curScore}%${delta > 0 ? ` (+${delta}%)` : ''}`
+        : `ATS Match: ${curScore}%`;
+    }
+    if (statsEl) statsEl.textContent = `${wordsCount} words · ~${estPages} ${estPages === 1 ? 'page' : 'pages'} · ${atsText}`;
   }
 
   function update() {
@@ -753,16 +1121,26 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       if (active) panel.setAttribute('aria-labelledby', tab.id);
     }
     if (tonesWrap) tonesWrap.hidden = kind !== 'cover';
+    if (targetToggle) targetToggle.hidden = kind !== 'resume' || editing;
     if (coverCustomWrap) coverCustomWrap.hidden = kind !== 'cover' || editing;
+    if (saveCleanBtn) {
+      const cleaned = normalizeResumeLines(sourceResume.split(/\r?\n/).map(l => l.trim())).join('\n');
+      saveCleanBtn.hidden = kind !== 'resume' || cleaned === sourceResume.trim() || cleaned.length < Math.max(80, sourceResume.trim().length * 0.7);
+    }
+    if (undoPolishBtn) undoPolishBtn.hidden = !prePolish[kind];
     for (const btn of toneButtons) {
       btn.setAttribute('aria-pressed', String(btn.dataset.tone === tone));
     }
     editArea.hidden = !editing;
-    paper.hidden = editing;
+    if (compareGrid) compareGrid.hidden = editing || !showCompare;
+    paper.hidden = editing || showCompare;
     editButton.textContent = editing ? 'Preview' : 'Edit text';
+    compareButton?.setAttribute('aria-pressed', String(!editing && showCompare));
+    if (compareButton) compareButton.textContent = showCompare ? 'Single view' : 'Before / After';
     copyButton.textContent = 'Copy text';
     if (editing) editText.value = draft[kind];
     drawPaper();
+    renderMissingKeywords();
     panel.scrollTop = 0;
   }
 
@@ -797,14 +1175,30 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
     });
   }
 
+  function renderLint() {
+    if (!lintBar) return;
+    const issues = editing ? lintDraftText(editText.value) : [];
+    lintBar.hidden = issues.length === 0;
+    lintBar.textContent = issues.join(' · ');
+  }
+
   editText.addEventListener('input', () => {
     draft[kind] = editText.value;
     drawPaper();
+    renderMissingKeywords();
+    renderLint();
   });
   editButton.addEventListener('click', () => {
+    if (!editing && kind === 'cover') draft.cover = activeCoverText();
     editing = !editing;
     update();
+    renderLint();
     if (editing) editText.focus();
+  });
+  compareButton?.addEventListener('click', () => {
+    showCompare = !showCompare;
+    if (editing && showCompare) editing = false;
+    update();
   });
   diffButton?.addEventListener('click', () => {
     showDiff = !showDiff;
@@ -814,7 +1208,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
   });
   copyButton.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(draft[kind] || '');
+      await navigator.clipboard.writeText(currentDocText());
       copyButton.textContent = 'Copied ✓';
       setTimeout(() => {
         copyButton.textContent = 'Copy text';
@@ -827,14 +1221,133 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
     template = templateSelect.value;
     drawPaper();
   });
+  targetToggle?.addEventListener('click', () => {
+    includeTarget = !includeTarget;
+    targetToggle.setAttribute('aria-pressed', String(includeTarget));
+    drawPaper();
+  });
+  saveCleanBtn?.addEventListener('click', () => {
+    const cleaned = normalizeResumeLines(sourceResume.split(/\r?\n/).map(l => l.trim())).join('\n');
+    if (!cleaned || !onSaveCleanResume) return;
+    onSaveCleanResume(cleaned);
+    sourceResume = cleaned;
+    saveCleanBtn.textContent = 'Saved clean résumé ✓';
+    setTimeout(() => {
+      saveCleanBtn.textContent = 'Save clean résumé';
+      saveCleanBtn.hidden = true;
+    }, 1400);
+  });
+  savePipelineBtn?.addEventListener('click', () => {
+    if (!job || !onSaveDraft) return;
+    onSaveDraft(job, { resume: draft.resume, cover: activeCoverText() });
+    savePipelineBtn.textContent = 'Saved to Pipeline ✓';
+    setTimeout(() => {
+      savePipelineBtn.textContent = 'Save to Pipeline';
+    }, 1600);
+  });
+  undoPolishBtn?.addEventListener('click', () => {
+    if (!prePolish[kind]) return;
+    draft[kind] = prePolish[kind];
+    prePolish[kind] = null;
+    if (editing) editText.value = draft[kind];
+    undoPolishBtn.hidden = true;
+    drawPaper();
+    renderMissingKeywords();
+  });
+  aiPolishBtn?.addEventListener('click', async event => {
+    if (!job) return;
+    let apiKey = '';
+    try { apiKey = (localStorage.getItem('job-radar-gemini-key') || '').trim(); } catch {}
+    if (!apiKey || event.shiftKey) {
+      const entered = window.prompt('Paste your Gemini API key (stored locally in your browser only — get one free at aistudio.google.com/apikey):', apiKey);
+      if (entered === null) return;
+      apiKey = entered.trim().replace(/^["']|["']$/g, '');
+      if (!apiKey) {
+        try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
+        onGeminiKeyChange?.('');
+        return;
+      }
+      try { localStorage.setItem('job-radar-gemini-key', apiKey); } catch {}
+      onGeminiKeyChange?.(apiKey);
+    }
+    const mode = polishModeSelect?.value || 'ats';
+    const modeInstruction = {
+      ats: 'Naturally weave in relevant missing ATS keywords where truthful, and sharpen alignment with the posting.',
+      tighten: 'Tighten wordy bullets and sentences to be concise and scannable while keeping all metrics and facts.',
+      impact: 'Upgrade passive verbs into strong action verbs and emphasize measurable outcomes without inventing metrics.',
+    }[mode] || 'Improve clarity and alignment with the posting.';
+    const missingKws = getMissingKeywords(currentDocText());
+    const customInstruction = aiNoteInput?.value.trim() || '';
+    const origLabel = aiPolishBtn.textContent;
+    aiPolishBtn.disabled = true;
+    aiPolishBtn.textContent = 'Polishing…';
+    prePolish[kind] = draft[kind];
+    try {
+      const extraRule = customInstruction ? ` Extra user instruction: ${customInstruction}.` : '';
+      const prompt = kind === 'cover'
+        ? `Rewrite this cover letter to sound natural, concise, and tailored to the job below. ${modeInstruction}${extraRule} CRITICAL: Keep all facts strictly true to the applicant's text—NEVER invent fake job titles, companies, or experience. Return plain text only with no markdown code fences.\n\nJob: ${job.title} at ${job.company}\nMissing ATS keywords (use only if truthful): ${missingKws.join(', ') || 'none'}\nDescription: ${(job.description || '').slice(0, 1800)}\n\nCurrent Cover Letter:\n${activeCoverText()}`
+        : kind === 'dm'
+          ? `Rewrite this 3-sentence recruiter outreach DM to sound natural, direct, and tailored to the job below. ${modeInstruction}${extraRule} Never invent facts. Plain text only.\n\nJob: ${job.title} at ${job.company}\nDraft:\n${currentDocText()}`
+          : kind === 'linkedin'
+            ? `Polish this LinkedIn Headline and About summary to align with the job below. ${modeInstruction}${extraRule} Never invent experience. Plain text only.\n\nJob: ${job.title} at ${job.company}\nDraft:\n${currentDocText()}`
+            : `Polish ONLY the existing SUMMARY and bullet phrasing of the résumé below to align with the job. ${modeInstruction}${extraRule} CRITICAL: NEVER invent new job titles, companies, summaries, or experience that are not already in the résumé text. Preserve the exact Name, Contact/URL header lines, uppercase SECTION headings, dates, and '• ' bullet format. Return plain text only with no markdown code fences.\n\nJob: ${job.title} at ${job.company}\nMissing ATS keywords (use only if truthful): ${missingKws.join(', ') || 'none'}\nDescription: ${(job.description || '').slice(0, 1800)}\n\nRésumé:\n${currentDocText()}`;
+      const res = await fetch('/api/polish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, apiKey }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        if (data?.invalidKey) {
+          try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
+          throw new Error(`Invalid API key (${data?.error || res.status})`);
+        }
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+      const rewritten = String(data.text || '').replace(/^```[\w-]*\n?|\n?```$/g, '').trim();
+      if (!rewritten) throw new Error('Empty AI response');
+      draft[kind] = rewritten;
+      if (editing) editText.value = rewritten;
+      if (undoPolishBtn) undoPolishBtn.hidden = false;
+      drawPaper();
+      renderMissingKeywords();
+      aiPolishBtn.textContent = 'Polished ✓';
+      setTimeout(() => { aiPolishBtn.textContent = origLabel; }, 1600);
+    } catch (err) {
+      const msg = String(err?.message || 'AI error');
+      const localPolished = polishDraftLocally(currentDocText(), kind);
+      if (localPolished && localPolished !== currentDocText()) {
+        draft[kind] = localPolished;
+        if (editing) editText.value = localPolished;
+        if (undoPolishBtn) undoPolishBtn.hidden = false;
+        drawPaper();
+        renderMissingKeywords();
+        aiPolishBtn.textContent = 'Polished locally ✓';
+        aiPolishBtn.title = `Cloud AI skipped (${msg}). Used local polish. Shift+click to set an AIza key from aistudio.google.com/apikey`;
+      } else {
+        prePolish[kind] = null;
+        aiPolishBtn.title = `${msg} — Shift+click to set an AIza key from aistudio.google.com/apikey`;
+        aiPolishBtn.textContent = 'Already polished ✓';
+      }
+      setTimeout(() => {
+        aiPolishBtn.textContent = origLabel;
+        aiPolishBtn.title = 'Polish current draft (Shift+click to update Gemini AIza key)';
+      }, 2600);
+    } finally {
+      aiPolishBtn.disabled = false;
+    }
+  });
   recipientInput?.addEventListener('input', drawPaper);
   highlightInput?.addEventListener('input', drawPaper);
   dialog.querySelector('.application-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
   });
-  dialog.querySelector('.application-docx').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'docx', template));
-  dialog.querySelector('.application-download').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'pdf', template));
+  marginsSelect?.addEventListener('change', () => {
+    margins = marginsSelect.value;
+  });
+  dialog.querySelector('.application-docx').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'docx', template, { margins, customName: filenameInput?.value }));
+  dialog.querySelector('.application-download').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'pdf', template, { margins, customName: filenameInput?.value }));
   dialog.querySelector('.application-print').addEventListener('click', () => {
     drawPaper();
     document.body.classList.add('application-printing');
@@ -861,8 +1374,10 @@ export function initApplication({ getResume, onGenerated, onMissingResume }) {
       job = selection;
       draft = previous || buildApplication(resume, job, { tone });
       cache.set(key, draft);
+      prePolish = { resume: null, cover: null, dm: null, linkedin: null };
       kind = 'resume';
       editing = false;
+      showCompare = false;
       dialog.querySelector('.application-job').textContent = [job.title, job.company].filter(Boolean).join(' · ');
       update();
       if (!dialog.open) dialog.showModal();

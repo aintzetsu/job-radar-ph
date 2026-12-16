@@ -36,14 +36,21 @@ async function readPdf(data) {
     for (let index = 1; index <= document.numPages; index++) {
       const page = await document.getPage(index);
       const { items } = await page.getTextContent();
+      const sorted = items
+        .filter(item => typeof item.str === 'string' && item.str.length > 0)
+        .map(item => ({
+          str: item.str,
+          x: item.transform?.[4] ?? 0,
+          y: item.transform?.[5] ?? 0,
+          hasEOL: Boolean(item.hasEOL),
+        }))
+        .sort((a, b) => (Math.abs(a.y - b.y) > 3 ? b.y - a.y : a.x - b.x));
       let text = '';
       let previousY;
-      for (const item of items) {
-        if (typeof item.str !== 'string') continue;
-        const y = item.transform?.[5];
-        if (previousY !== undefined && Math.abs(y - previousY) > 3 && !text.endsWith('\n')) text += '\n';
+      for (const item of sorted) {
+        if (previousY !== undefined && Math.abs(item.y - previousY) > 3 && !text.endsWith('\n')) text += '\n';
         text += item.str + (item.hasEOL ? '\n' : ' ');
-        previousY = y;
+        previousY = item.y;
       }
       pages.push(text);
       page.cleanup();

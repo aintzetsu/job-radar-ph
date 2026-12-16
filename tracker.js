@@ -1,5 +1,5 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
-import { buildOutreachTemplates, computeRankProgress, computeWeeklyGoalAndStreak, RANKS } from './gamify.js';
+import { buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeWeeklyGoalAndStreak, getClassRanks, getClassTitles, HUNTER_CLASSES, RANKS } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -52,8 +52,59 @@ function csvCell(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
+function downloadIcsReminder(entry) {
+  const { job } = entry;
+  const baseDate = entry.followUp || (() => {
+    const d = new Date(Date.now() + 86400000);
+    return d.toISOString().slice(0, 10);
+  })();
+  const compact = baseDate.replace(/-/g, '');
+  const uid = `${job.id.replace(/[^a-z0-9]/gi, '').slice(0, 24)}-${compact}@gatework`;
+  const esc = s => String(s || '').replace(/[\\,;]/g, '\\$&').replace(/\r?\n/g, '\\n');
+  const summary = entry.status === 'Interviewing'
+    ? `Interview: ${job.title} — ${job.company}`
+    : `Follow up: ${job.title} — ${job.company}`;
+  const desc = [
+    `Role: ${job.title}`,
+    job.company ? `Company: ${job.company}` : '',
+    `Stage: ${entry.status}`,
+    entry.notes ? `Notes: ${entry.notes}` : '',
+    job.url ? `Link: ${job.url}` : '',
+  ].filter(Boolean).join('\n');
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//GATEWORK//Hunter Quest Reminder//EN',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`,
+    `DTSTART:${compact}T090000`,
+    `DTEND:${compact}T093000`,
+    `SUMMARY:${esc(summary)}`,
+    `DESCRIPTION:${esc(desc)}`,
+    ...(job.url ? [`URL:${job.url}`] : []),
+    'BEGIN:VALARM',
+    'TRIGGER:-PT30M',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${esc(summary)}`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const slug = `${job.company || 'job'}-${job.title || 'reminder'}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48);
+  a.href = url;
+  a.download = `gatework-${slug}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onExtractShadow, onChooseClass }) {
   let entries = [];
+  let lastHunterLevel = null;
+  let penaltyTimer = null;
   let outreach = [];
   let weeklyGoal = 15;
   let canPersist = true;
@@ -81,7 +132,32 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
   offerCalcBtn.type = 'button';
   const exportBtn = element('button', 'tracker-pill', 'Export CSV');
   exportBtn.type = 'button';
-  viewToggle.append(listBtn, boardBtn, outreachBtn, compareBtn, offerCalcBtn, exportBtn);
+  const backupBtn = element('button', 'tracker-pill', 'Backup JSON');
+  backupBtn.type = 'button';
+  const restoreBtn = element('button', 'tracker-pill', 'Restore JSON');
+  restoreBtn.type = 'button';
+  const restoreInput = document.createElement('input');
+  restoreInput.type = 'file';
+  restoreInput.accept = '.json,application/json';
+  restoreInput.hidden = true;
+  backupBtn.addEventListener('click', () => {
+    onExportBackup?.();
+    feedback.textContent = 'Downloaded full JSON backup.';
+  });
+  restoreBtn.addEventListener('click', () => restoreInput.click());
+  restoreInput.addEventListener('change', async () => {
+    const file = restoreInput.files?.[0];
+    restoreInput.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      onImportBackup?.(parsed);
+      feedback.textContent = `Restored backup from ${file.name}.`;
+    } catch {
+      feedback.textContent = 'Could not read that JSON backup file.';
+    }
+  });
+  viewToggle.append(listBtn, boardBtn, outreachBtn, compareBtn, offerCalcBtn, exportBtn, backupBtn, restoreBtn, restoreInput);
 
   const bar = element('div', 'tracker-heading');
   const barLeft = element('div', 'tracker-heading-left');
@@ -89,9 +165,76 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
   bar.append(barLeft, viewToggle);
 
   const note = element('p', 'tracker-note');
-  const rankCard = element('div', 'tracker-rank-card');
+  const rankCard = element('div', 'tracker-rank-card sl-corners');
+  const pulseCard = element('section', 'tracker-pulse-card sl-corners');
+  pulseCard.setAttribute('aria-label', 'Application activity calendar');
+  const funnelBar = element('div', 'sl-stage-funnel');
+  funnelBar.hidden = true;
   const analyticsBar = element('div', 'tracker-analytics');
   analyticsBar.hidden = true;
+  let pulseMode = 'heatmap'; // 'heatmap' or 'month'
+  let pulseMonthOffset = 0; // 0 = current month, -1 = previous month, etc.
+  let activeDateFilter = '';
+  let sortBy = 'recent';
+  let starredOnly = false;
+  let dueOnly = false;
+  let hunterName = 'HUNTER';
+  let nameLocked = false;
+  let hunterGuild = '';
+  let hunterClass = 'ASSASSIN';
+  let classLocked = false;
+  let statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
+  try {
+    hunterName = (localStorage.getItem('gatework-hunter-name') || 'HUNTER').slice(0, 24);
+    nameLocked = localStorage.getItem('gatework-name-locked') === '1';
+    hunterGuild = (localStorage.getItem('gatework-hunter-guild') || '').slice(0, 32);
+    const savedCls = localStorage.getItem('gatework-hunter-class');
+    if (savedCls && HUNTER_CLASSES.includes(savedCls)) hunterClass = savedCls;
+    classLocked = localStorage.getItem('gatework-class-locked') === '1';
+    const rawAlloc = JSON.parse(localStorage.getItem('gatework-stat-alloc') || '{}');
+    if (rawAlloc && typeof rawAlloc === 'object') {
+      for (const k of ['STR', 'AGI', 'INT', 'PER', 'VIT']) {
+        statAlloc[k] = Math.max(0, Math.min(99, Number(rawAlloc[k]) || 0));
+      }
+    }
+  } catch {}
+  const saveStatAlloc = () => {
+    try { localStorage.setItem('gatework-stat-alloc', JSON.stringify(statAlloc)); } catch {}
+  };
+  const getOfferCompanies = () =>
+    [...new Set(entries.filter(e => e.status === 'Offer' && (e.job.company || '').trim()).map(e => e.job.company.trim()))];
+  const getEffectiveGuild = () => {
+    const offers = getOfferCompanies();
+    if (!offers.length) return { name: 'SOLO HUNTER', unlocked: false, offers };
+    const matched = offers.find(c => c.toUpperCase() === hunterGuild.toUpperCase());
+    const active = matched || offers[0];
+    if (active !== hunterGuild) {
+      hunterGuild = active.slice(0, 32);
+      try { localStorage.setItem('gatework-hunter-guild', hunterGuild); } catch {}
+    }
+    return { name: active.toUpperCase(), unlocked: true, offers };
+  };
+  const promptLockCallsign = () => {
+    if (nameLocked) {
+      feedback.textContent = `Player Name "${hunterName}" is permanently registered and cannot be changed.`;
+      return;
+    }
+    const next = window.prompt('Register your permanent Hunter Name (1-TIME ONLY · max 24 chars):', hunterName === 'HUNTER' ? '' : hunterName);
+    if (next === null) return;
+    const cleaned = next.trim().toUpperCase().slice(0, 24);
+    if (!cleaned) return;
+    const ok = window.confirm(`[ ! ] PERMANENT REGISTRATION WARNING\n\nYour Hunter Name can only be set ONCE and CANNOT be changed later.\n\nLock in "${cleaned}" permanently?`);
+    if (!ok) return;
+    hunterName = cleaned;
+    nameLocked = true;
+    try {
+      localStorage.setItem('gatework-hunter-name', hunterName);
+      localStorage.setItem('gatework-name-locked', '1');
+    } catch {}
+    feedback.textContent = `Hunter Name permanently registered as ${hunterName}.`;
+    renderRankAndGoal();
+    onChange?.(snapshot());
+  };
 
   const searchWrap = element('div', 'tracker-search-wrap');
   const searchInput = document.createElement('input');
@@ -101,12 +244,59 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
   searchInput.setAttribute('aria-label', 'Locate applied or saved jobs');
   searchWrap.append(searchInput);
 
+  const sortSelect = document.createElement('select');
+  sortSelect.className = 'tracker-sort-select';
+  sortSelect.setAttribute('aria-label', 'Sort tracked applications');
+  for (const [val, lbl] of [
+    ['recent', 'Sort: Recent'],
+    ['priority', 'Sort: ★ Priority first'],
+    ['due', 'Sort: Follow-up due'],
+    ['company', 'Sort: Company A–Z'],
+  ]) {
+    const opt = element('option', '', lbl);
+    opt.value = val;
+    sortSelect.append(opt);
+  }
+  sortSelect.addEventListener('change', () => {
+    sortBy = sortSelect.value;
+    render();
+  });
+
   const stageBar = element('div', 'tracker-stages');
   stageBar.setAttribute('role', 'group');
   stageBar.setAttribute('aria-label', 'Filter pipeline by stage');
 
+  const quickToggles = element('div', 'sl-quick-toggles');
+  const starFilterBtn = element('button', 'tracker-stage-pill', '★ Starred');
+  starFilterBtn.type = 'button';
+  starFilterBtn.setAttribute('aria-pressed', 'false');
+  starFilterBtn.addEventListener('click', () => {
+    starredOnly = !starredOnly;
+    starFilterBtn.setAttribute('aria-pressed', String(starredOnly));
+    render();
+  });
+  const dueFilterBtn = element('button', 'tracker-stage-pill', '⚠ Due');
+  dueFilterBtn.type = 'button';
+  dueFilterBtn.setAttribute('aria-pressed', 'false');
+  dueFilterBtn.addEventListener('click', () => {
+    dueOnly = !dueOnly;
+    dueFilterBtn.setAttribute('aria-pressed', String(dueOnly));
+    render();
+  });
+  const clearClosedBtn = element('button', 'tracker-button sl-clear-closed-btn', 'Clear Closed');
+  clearClosedBtn.type = 'button';
+  clearClosedBtn.hidden = true;
+  clearClosedBtn.addEventListener('click', () => {
+    const closedCount = entries.filter(e => e.status === 'Closed').length;
+    if (!closedCount || !window.confirm(`Remove ${closedCount} Closed quest${closedCount === 1 ? '' : 's'} from your Quest Log?`)) return;
+    entries = entries.filter(e => e.status !== 'Closed');
+    render();
+    recordChange(`Cleared ${closedCount} Closed quest${closedCount === 1 ? '' : 's'}.`);
+  });
+  quickToggles.append(starFilterBtn, dueFilterBtn, clearClosedBtn);
+
   const toolbar = element('div', 'tracker-toolbar');
-  toolbar.append(searchWrap, stageBar);
+  toolbar.append(searchWrap, sortSelect, stageBar, quickToggles);
 
   const list = element('ul', 'tracker-list');
   list.setAttribute('aria-label', 'Tracked applications');
@@ -116,16 +306,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
   outreachPane.hidden = true;
 
   const empty = element('div', 'tracker-empty');
-  const emptyTitle = element('strong', 'tracker-empty-title', 'Your application pipeline is ready');
-  const emptySub = element('p', 'tracker-empty-sub', 'Save or mark any job as Applied above to track stages, follow-ups, XP rank, and notes here.');
-  const emptyCta = element('button', 'tracker-pill tracker-empty-cta', '↑ Browse live jobs');
+  const emptyGate = element('div', 'sl-empty-gate');
+  emptyGate.innerHTML = '<span class="sl-gate-ring"><span></span></span>';
+  const emptyTitle = element('strong', 'tracker-empty-title', 'NO ACTIVE QUESTS DETECTED');
+  const emptySub = element('p', 'tracker-empty-sub', 'Save or mark any job as Applied in Find jobs to awaken your Hunter Status, XP rank, and Quest Log.');
+  const emptyCta = element('button', 'tracker-pill tracker-empty-cta', '⚡ Enter Live Gates');
   emptyCta.type = 'button';
   emptyCta.setAttribute('aria-pressed', 'true');
   emptyCta.addEventListener('click', () => {
     if (onBrowseJobs) onBrowseJobs();
     else document.querySelector('[data-nav-page="jobs"]')?.click();
   });
-  empty.append(emptyTitle, emptySub, emptyCta);
+  empty.append(emptyGate, emptyTitle, emptySub, emptyCta);
   const feedback = element('p', 'tracker-feedback');
   feedback.setAttribute('role', 'status');
 
@@ -134,7 +326,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
   compareDialog.innerHTML = `
     <div class="tracker-draft-shell">
       <div class="tracker-heading">
-        <strong>Side-by-side job comparison</strong>
+        <strong>[ ! ] GATE COMPARISON MATRIX</strong>
         <button type="button" class="tracker-button tracker-compare-close">Close</button>
       </div>
       <div class="tracker-compare-table-wrap"></div>
@@ -267,9 +459,10 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     if (e.target === draftDialog) draftDialog.close();
   });
 
+  const statusBanner = element('div', 'sl-status-banner', '[ STATUS WINDOW · HUNTER QUEST LOG ]');
   container.classList.add('application-tracker');
   container.setAttribute('aria-labelledby', heading.id);
-  container.replaceChildren(bar, note, rankCard, analyticsBar, toolbar, list, board, outreachPane, empty, feedback);
+  container.replaceChildren(statusBanner, bar, note, rankCard, pulseCard, funnelBar, analyticsBar, toolbar, list, board, outreachPane, empty, feedback);
 
   function normalizeList(parsed) {
     if (!Array.isArray(parsed)) return [];
@@ -286,6 +479,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
           appliedAt: /^\d{4}-\d{2}-\d{2}$/.test(record.appliedAt) ? record.appliedAt : '',
           followUp: /^\d{4}-\d{2}-\d{2}$/.test(record.followUp) ? record.followUp : '',
           notes: typeof record.notes === 'string' ? record.notes.slice(0, 400) : '',
+          starred: Boolean(record.starred),
+          extracted: Boolean(record.extracted),
           draft:
             record.draft && typeof record.draft === 'object'
               ? {
@@ -365,6 +560,211 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     return map;
   }
 
+  function buildActivityByDay() {
+    const byDay = new Map();
+    const bump = (day, kind) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return;
+      const cur = byDay.get(day) || { saved: 0, applied: 0, outreach: 0, total: 0 };
+      cur[kind] += 1;
+      cur.total += 1;
+      byDay.set(day, cur);
+    };
+    for (const e of entries) {
+      if (e.appliedAt) bump(e.appliedAt, 'applied');
+      else if (e.savedAt) bump(e.savedAt, 'saved');
+    }
+    for (const o of outreach) {
+      if (o.date) bump(o.date, 'outreach');
+    }
+    return byDay;
+  }
+
+  function renderPulseCalendar() {
+    const byDay = buildActivityByDay();
+    const now = new Date();
+    const todayIso = today();
+    const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short' });
+    const monthLong = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+    const fullDateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    const toIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const thisYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    let thisMonthCount = 0;
+    let bestDayCount = 0;
+    for (const [day, stats] of byDay.entries()) {
+      if (day.startsWith(thisYm)) thisMonthCount += stats.total;
+      if (stats.total > bestDayCount) bestDayCount = stats.total;
+    }
+
+    const head = element('div', 'pulse-head');
+    const titleWrap = element('div', 'pulse-title-wrap');
+    titleWrap.append(
+      element('strong', 'pulse-title', 'DUNGEON CLEAR LOG · ACTIVITY CALENDAR'),
+      element('span', 'pulse-sub', `${byDay.size} active day${byDay.size === 1 ? '' : 's'} · ${thisMonthCount} this month${bestDayCount ? ` · Peak day: ${bestDayCount}` : ''}`)
+    );
+
+    const headControls = element('div', 'pulse-controls');
+    const heatmapBtn = element('button', 'pulse-mode-btn', 'Year Heatmap');
+    heatmapBtn.type = 'button';
+    heatmapBtn.setAttribute('aria-pressed', String(pulseMode === 'heatmap'));
+    heatmapBtn.addEventListener('click', () => {
+      pulseMode = 'heatmap';
+      renderPulseCalendar();
+    });
+    const monthBtn = element('button', 'pulse-mode-btn', 'Month view');
+    monthBtn.type = 'button';
+    monthBtn.setAttribute('aria-pressed', String(pulseMode === 'month'));
+    monthBtn.addEventListener('click', () => {
+      pulseMode = 'month';
+      renderPulseCalendar();
+    });
+    headControls.append(heatmapBtn, monthBtn);
+    if (activeDateFilter) {
+      const clearDateBtn = element('button', 'pulse-mode-btn is-filter', `${activeDateFilter} ×`);
+      clearDateBtn.type = 'button';
+      clearDateBtn.addEventListener('click', () => {
+        activeDateFilter = '';
+        render();
+      });
+      headControls.append(clearDateBtn);
+    }
+    head.append(titleWrap, headControls);
+
+    const body = element('div', 'pulse-body');
+
+    if (pulseMode === 'heatmap') {
+      const weeksCount = 52;
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const endSunday = new Date(end);
+      endSunday.setDate(end.getDate() - end.getDay());
+      const start = new Date(endSunday);
+      start.setDate(endSunday.getDate() - (weeksCount - 1) * 7);
+
+      const scrollWrap = element('div', 'pulse-heatmap-scroll');
+      const monthRow = element('div', 'pulse-month-labels');
+      monthRow.append(element('span', 'pulse-day-gutter', ''));
+
+      const matrixWrap = element('div', 'pulse-matrix-wrap');
+      const dayLabels = element('div', 'pulse-day-labels');
+      for (const lbl of ['', 'Mon', '', 'Wed', '', 'Fri', '']) {
+        dayLabels.append(element('span', '', lbl));
+      }
+      const cols = element('div', 'pulse-weeks');
+
+      let lastMonth = -1;
+      for (let w = 0; w < weeksCount; w++) {
+        const col = element('div', 'pulse-week-col');
+        const weekStart = new Date(start);
+        weekStart.setDate(start.getDate() + w * 7);
+        const mLbl = element('span', 'pulse-m-lbl', '');
+        if (weekStart.getMonth() !== lastMonth) {
+          mLbl.textContent = monthShort.format(weekStart);
+          lastMonth = weekStart.getMonth();
+        }
+        monthRow.append(mLbl);
+
+        for (let dow = 0; dow < 7; dow++) {
+          const d = new Date(start);
+          d.setDate(start.getDate() + w * 7 + dow);
+          const iso = toIso(d);
+          const isFuture = d > end;
+          const stats = byDay.get(iso);
+          const total = stats?.total || 0;
+          const lvl = isFuture ? -1 : total === 0 ? 0 : total === 1 ? 1 : total <= 3 ? 2 : total <= 5 ? 3 : 4;
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = `pulse-cell lvl-${lvl < 0 ? 'future' : lvl}${iso === todayIso ? ' is-today' : ''}${iso === activeDateFilter ? ' is-active' : ''}`;
+          if (isFuture) {
+            cell.disabled = true;
+          } else {
+            const detail = stats
+              ? [stats.applied ? `${stats.applied} applied` : '', stats.saved ? `${stats.saved} saved` : '', stats.outreach ? `${stats.outreach} outreach` : ''].filter(Boolean).join(' · ')
+              : 'No activity';
+            cell.title = `${fullDateFmt.format(d)} — ${detail}`;
+            cell.setAttribute('aria-label', cell.title);
+            cell.addEventListener('click', () => {
+              activeDateFilter = activeDateFilter === iso ? '' : iso;
+              render();
+            });
+          }
+          col.append(cell);
+        }
+        cols.append(col);
+      }
+      matrixWrap.append(dayLabels, cols);
+      scrollWrap.append(monthRow, matrixWrap);
+      body.append(scrollWrap);
+    } else {
+      const targetMonth = new Date(now.getFullYear(), now.getMonth() + pulseMonthOffset, 1);
+      const yNum = targetMonth.getFullYear();
+      const mNum = targetMonth.getMonth();
+      const daysInMonth = new Date(yNum, mNum + 1, 0).getDate();
+
+      const nav = element('div', 'pulse-month-nav');
+      const prevBtn = element('button', 'pulse-mode-btn', '‹ Prev');
+      prevBtn.type = 'button';
+      prevBtn.addEventListener('click', () => {
+        pulseMonthOffset -= 1;
+        renderPulseCalendar();
+      });
+      const nextBtn = element('button', 'pulse-mode-btn', 'Next ›');
+      nextBtn.type = 'button';
+      nextBtn.disabled = pulseMonthOffset >= 0;
+      nextBtn.addEventListener('click', () => {
+        if (pulseMonthOffset < 0) {
+          pulseMonthOffset += 1;
+          renderPulseCalendar();
+        }
+      });
+      nav.append(prevBtn, element('strong', 'pulse-month-heading', monthLong.format(targetMonth)), nextBtn);
+
+      const cal = element('div', 'pulse-cal-grid');
+      for (const wd of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
+        cal.append(element('span', 'pulse-wd', wd));
+      }
+      for (let pad = 0; pad < targetMonth.getDay(); pad++) {
+        cal.append(element('span', 'pulse-cal-pad', ''));
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const d = new Date(yNum, mNum, day);
+        const iso = toIso(d);
+        const stats = byDay.get(iso);
+        const total = stats?.total || 0;
+        const lvl = total === 0 ? 0 : total === 1 ? 1 : total <= 3 ? 2 : 3;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = `pulse-cal-tile lvl-${lvl}${iso === todayIso ? ' is-today' : ''}${iso === activeDateFilter ? ' is-active' : ''}`;
+        tile.append(element('span', 'pulse-cal-num', String(day)));
+        if (total > 0) {
+          tile.append(element('span', 'pulse-cal-badge', `${total}`));
+        }
+        const detail = stats
+          ? [stats.applied ? `${stats.applied} applied` : '', stats.saved ? `${stats.saved} saved` : '', stats.outreach ? `${stats.outreach} outreach` : ''].filter(Boolean).join(' · ')
+          : 'No activity';
+        tile.title = `${fullDateFmt.format(d)} — ${detail}`;
+        tile.addEventListener('click', () => {
+          activeDateFilter = activeDateFilter === iso ? '' : iso;
+          render();
+        });
+        cal.append(tile);
+      }
+      body.append(nav, cal);
+    }
+
+    const legend = element('div', 'pulse-legend');
+    legend.append(
+      element('span', '', 'Click any day to filter · Less'),
+      element('span', 'pulse-cell lvl-0', ''),
+      element('span', 'pulse-cell lvl-1', ''),
+      element('span', 'pulse-cell lvl-2', ''),
+      element('span', 'pulse-cell lvl-3', ''),
+      element('span', 'pulse-cell lvl-4', ''),
+      element('span', '', 'More')
+    );
+
+    pulseCard.replaceChildren(head, body, legend);
+  }
+
   function renderAnalytics() {
     const appliedEntries = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status));
     if (!appliedEntries.length) {
@@ -376,11 +776,19 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     const responses = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const rate = Math.round((responses / appliedEntries.length) * 100);
     const dueCount = countsByStage().due;
-    const sourceCounts = new Map();
+    const sourceStats = new Map();
     for (const e of appliedEntries) {
-      if (e.job.source) sourceCounts.set(e.job.source, (sourceCounts.get(e.job.source) || 0) + 1);
+      const src = e.job.source || 'Other';
+      const cur = sourceStats.get(src) || { applied: 0, replies: 0 };
+      cur.applied += 1;
+      if (e.status === 'Interviewing' || e.status === 'Offer') cur.replies += 1;
+      sourceStats.set(src, cur);
     }
-    const topSource = [...sourceCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
+    const rankedSources = [...sourceStats.entries()]
+      .map(([src, s]) => ({ src, applied: s.applied, replies: s.replies, cbRate: Math.round((s.replies / s.applied) * 100) }))
+      .sort((a, b) => b.cbRate - a.cbRate || b.applied - a.applied);
+    const topSource = [...sourceStats.entries()].sort((a, b) => b[1].applied - a[1].applied)[0]?.[0] || '—';
+    const bestBoard = rankedSources.find(s => s.replies > 0);
 
     analyticsBar.hidden = false;
     analyticsBar.replaceChildren(
@@ -388,6 +796,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
       element('span', 'tracker-stat', `This week: ${thisWeek}`),
       element('span', 'tracker-stat', `Interview rate: ${rate}%`),
       element('span', 'tracker-stat', `Top source: ${topSource}`),
+      ...(bestBoard ? [element('span', 'tracker-stat', `Best callback: ${bestBoard.src} (${bestBoard.cbRate}% · ${bestBoard.replies}/${bestBoard.applied})`)] : []),
       ...(dueCount ? [element('span', 'tracker-stat is-due', `Follow-ups due: ${dueCount}`)] : [])
     );
   }
@@ -412,7 +821,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
 
   function renderRankAndGoal() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
-    const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+    const classRanks = getClassRanks(hunterClass);
+    const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
+    const classRank = classRanks[curRankIdx] || baseRankStats.rank;
+    const classNextRank = classRanks[curRankIdx + 1] || null;
+    const rankStats = { ...baseRankStats, rank: classRank, nextRank: classNextRank };
+    const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
+    const guildInfo = getEffectiveGuild();
 
     const left = element('div', 'tracker-rank-col');
     const crest = element('div', 'tracker-rank-crest');
@@ -420,13 +836,63 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     crest.style.background = `linear-gradient(135deg, ${rankStats.rank.color}, var(--mint, #a8f57e))`;
     const rankInfo = element('div', 'tracker-rank-info');
     const rankHead = element('div', 'tracker-rank-head');
-    const rankBadgeEl = element('span', 'tracker-rank-badge', rankStats.rank.name);
+    const hunterLevel = Math.max(1, Math.floor(rankStats.xp / 25) + 1);
+    const isTopTier = ['S', 'NAT', 'MON'].includes(rankStats.rank.grade);
+    const gradeEl = element('span', `sl-hunter-grade${isTopTier ? ' is-monarch' : ''}`, `LV.${hunterLevel} · ${rankStats.rank.grade || 'E'}`);
+    const rankBadgeEl = element('span', 'tracker-rank-badge', rankStats.rank.slTitle || rankStats.rank.name);
     rankBadgeEl.style.background = rankStats.rank.color;
-    rankBadgeEl.style.color = '#ffffff';
+    rankBadgeEl.style.color = '#030712';
+
+    const identityRow = element('div', 'sl-hunter-id-row');
+    const nameBtn = element('button', `sl-callsign-btn${nameLocked ? ' is-locked' : ''}`, nameLocked ? `PLAYER: ${hunterName} 🔒` : `PLAYER: ${hunterName} ✎`);
+    nameBtn.type = 'button';
+    nameBtn.title = nameLocked ? 'Permanently registered Hunter Name (1-time lock)' : 'Register your permanent Hunter Name (1-time only)';
+    nameBtn.addEventListener('click', promptLockCallsign);
+
+    const classBtn = element('button', `sl-class-btn${classLocked ? ' is-locked' : ''}`, classLocked ? `${classProfile.crest} CLASS: ${hunterClass} 🔒` : `${classProfile.crest} CLASS: ${hunterClass} (1-TIME ✎)`);
+    classBtn.type = 'button';
+    classBtn.title = classLocked ? `Permanently awakened as ${hunterClass}` : 'Choose your permanent Hunter Class (1-time change with warning)';
+    classBtn.addEventListener('click', () => {
+      if (classLocked) {
+        feedback.textContent = `Your Hunter Class (${hunterClass}) is permanently awakened and locked.`;
+        return;
+      }
+      onChooseClass?.(hunterClass);
+    });
+
+    const guildBtn = element('button', `sl-guild-btn${guildInfo.unlocked ? ' is-unlocked' : ' is-locked'}`, guildInfo.unlocked ? `🛡 GUILD: ${guildInfo.name}` : 'GUILD: SOLO HUNTER 🔒');
+    guildBtn.type = 'button';
+    guildBtn.title = guildInfo.unlocked
+      ? `Employer Guild unlocked from your Offer!${guildInfo.offers.length > 1 ? ' Click to switch Offer company.' : ''}`
+      : 'Land a job (move a role to Offer stage) to join that company as your Guild!';
+    guildBtn.addEventListener('click', () => {
+      if (!guildInfo.unlocked) {
+        feedback.textContent = 'Guild locked: land a job (Offer stage) in your Pipeline to join that company as your Guild!';
+        return;
+      }
+      if (guildInfo.offers.length === 1) {
+        feedback.textContent = `Active Employer Guild: ${guildInfo.name} (unlocked from your Offer).`;
+        return;
+      }
+      const curIdx = guildInfo.offers.findIndex(c => c.toUpperCase() === guildInfo.name);
+      const nextCo = guildInfo.offers[(curIdx + 1) % guildInfo.offers.length];
+      hunterGuild = nextCo.slice(0, 32);
+      try { localStorage.setItem('gatework-hunter-guild', hunterGuild); } catch {}
+      feedback.textContent = `Switched active Employer Guild to ${hunterGuild.toUpperCase()}.`;
+      renderRankAndGoal();
+    });
+
+    const licenseBtn = element('button', 'sl-license-btn', '🪪 License');
+    licenseBtn.type = 'button';
+    licenseBtn.title = 'Inspect your Holographic Hunter Association License (l)';
+    licenseBtn.addEventListener('click', () => onOpenLicense?.(buildHunterProfilePayload()));
+    identityRow.append(nameBtn, classBtn, guildBtn, licenseBtn);
+
     rankHead.append(
+      gradeEl,
       rankBadgeEl,
       element('strong', 'tracker-xp-num', `${rankStats.xp} XP`),
-      element('span', 'tracker-xp-next', rankStats.nextRank ? `${rankStats.remainingXp} XP to ${rankStats.nextRank.name}` : 'Max rank!')
+      element('span', 'tracker-xp-next', rankStats.nextRank ? `${rankStats.remainingXp} XP → ${rankStats.nextRank.slTitle || rankStats.nextRank.name}` : 'MAX AWAKENING!')
     );
     const rankBar = element('div', 'tracker-xp-bar');
     const rankFill = element('div', 'tracker-xp-fill');
@@ -434,24 +900,260 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     rankFill.style.background = rankStats.rank.color;
     rankBar.append(rankFill);
 
-    const ladder = element('div', 'tracker-rank-ladder');
-    for (const r of RANKS) {
-      const unlocked = rankStats.xp >= r.minXp;
-      const isCurrent = r.name === rankStats.rank.name;
-      const step = element('span', `tracker-ladder-step${unlocked ? ' is-unlocked' : ''}${isCurrent ? ' is-current' : ''}`);
-      step.innerHTML = `<span class="ladder-ico" aria-hidden="true">${r.icon}</span><span>${r.name}</span>`;
-      if (isCurrent) {
-        step.style.borderColor = r.color;
-        step.style.color = r.color;
-      }
-      step.title = `${r.name} (${r.minXp} XP) — ${r.perk}`;
-      ladder.append(step);
+    const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
+    const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
+    const offerCount = entries.filter(e => e.status === 'Offer').length;
+    const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
+    const totalStatPts = hunterLevel * 3;
+    const spentStatPts = Object.values(statAlloc).reduce((a, b) => a + b, 0);
+    const availStatPts = Math.max(0, totalStatPts - spentStatPts);
+
+    const statsList = [
+      ['STR', 'Applied', appliedCount * 5 + 10 + statAlloc.STR, Math.min(100, 18 + appliedCount * 8 + statAlloc.STR * 4)],
+      ['AGI', 'Streak', goalStats.streakDays * 10 + 10 + statAlloc.AGI, Math.min(100, 18 + goalStats.streakDays * 14 + statAlloc.AGI * 4)],
+      ['INT', 'Precision', intStat + 10 + statAlloc.INT, Math.min(100, 18 + intStat + statAlloc.INT * 4)],
+      ['PER', 'Outreach', outreach.length * 8 + 10 + statAlloc.PER, Math.min(100, 18 + outreach.length * 10 + statAlloc.PER * 4)],
+      ['VIT', 'Quests', entries.length * 4 + 10 + statAlloc.VIT, Math.min(100, 18 + entries.length * 6 + statAlloc.VIT * 4)],
+    ];
+    if (lastHunterLevel !== null && hunterLevel > lastHunterLevel) {
+      onLevelUp?.(hunterLevel, rankStats.rank.slTitle || rankStats.rank.grade);
+    }
+    lastHunterLevel = hunterLevel;
+
+    // Canonical Solo Leveling HP, MP & Fatigue Bars
+    const dueNow = countsByStage().due;
+    const hpPct = Math.max(20, 100 - dueNow * 14);
+    const mpPct = Math.min(100, Math.max(15, Math.round((goalStats.thisWeekCount / Math.max(1, weeklyGoal)) * 100) + 15));
+    const todayActions = entries.filter(e => e.appliedAt === today() || e.savedAt === today()).length + outreach.filter(o => o.date === today()).length;
+    const fatiguePct = Math.min(100, todayActions * 9);
+    const vitalsBar = element('div', 'sl-vitals-bar');
+    vitalsBar.innerHTML = `
+      <div class="sl-vital-item is-hp">
+        <span>HP <b>${hpPct}%</b></span>
+        <div class="sl-vital-track"><div class="sl-vital-fill" style="width:${hpPct}%"></div></div>
+      </div>
+      <div class="sl-vital-item is-mp">
+        <span>MP <b>${mpPct}%</b></span>
+        <div class="sl-vital-track"><div class="sl-vital-fill" style="width:${mpPct}%"></div></div>
+      </div>
+      <div class="sl-vital-fatigue">FATIGUE: <b>${fatiguePct}%</b></div>
+    `;
+
+    const statMatrixWrap = element('div', 'sl-stat-matrix-wrap');
+    const statPtsBar = element('div', 'sl-stat-pts-bar');
+    statPtsBar.append(element('span', 'sl-stat-pts-lbl', `ABILITY POINTS: ${availStatPts}`));
+    if (spentStatPts > 0) {
+      const resetPtsBtn = element('button', 'sl-stat-reset-btn', '↺ Reset');
+      resetPtsBtn.type = 'button';
+      resetPtsBtn.addEventListener('click', () => {
+        statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
+        saveStatAlloc();
+        renderRankAndGoal();
+      });
+      statPtsBar.append(resetPtsBtn);
     }
 
+    const statMatrix = element('div', 'sl-stat-grid');
+    for (const [abbr, label, val] of statsList) {
+      const cell = element('div', 'sl-stat-cell');
+      cell.title = `${label} attribute${statAlloc[abbr] ? ` (+${statAlloc[abbr]} allocated)` : ''}`;
+      cell.append(element('span', 'sl-stat-k', abbr), element('strong', 'sl-stat-v', String(val)));
+      if (availStatPts > 0) {
+        const plusBtn = element('button', 'sl-stat-plus', '+');
+        plusBtn.type = 'button';
+        plusBtn.title = `Allocate +1 Ability Point to ${abbr}`;
+        plusBtn.setAttribute('aria-label', `Add point to ${abbr}`);
+        plusBtn.addEventListener('click', () => {
+          if (availStatPts <= 0) return;
+          statAlloc[abbr] = (statAlloc[abbr] || 0) + 1;
+          saveStatAlloc();
+          renderRankAndGoal();
+        });
+        cell.append(plusBtn);
+      }
+      statMatrix.append(cell);
+    }
+    statMatrixWrap.append(statPtsBar, statMatrix);
+
+    // Live 5-axis Neon Radar Pentagon SVG
+    const radarWrap = element('div', 'sl-radar-wrap');
+    const cx = 64;
+    const cy = 64;
+    const maxR = 44;
+    const polar = (idx, pct) => {
+      const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
+      const r = (maxR * pct) / 100;
+      return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+    };
+    const ringPolys = [33, 66, 100]
+      .map(p => {
+        const pts = statsList.map((_, i) => polar(i, p).map(n => n.toFixed(1)).join(',')).join(' ');
+        return `<polygon class="sl-radar-grid" points="${pts}" />`;
+      })
+      .join('');
+    const axesLines = statsList
+      .map((_, i) => {
+        const [x, y] = polar(i, 100);
+        return `<line class="sl-radar-axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" />`;
+      })
+      .join('');
+    const dataPts = statsList.map((s, i) => polar(i, s[3]));
+    const dataPoly = `<polygon class="sl-radar-shape" points="${dataPts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}" />`;
+    const dots = dataPts.map(([x, y]) => `<circle class="sl-radar-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.7" />`).join('');
+    const labels = statsList
+      .map((s, i) => {
+        const [x, y] = polar(i, 126);
+        return `<text class="sl-radar-label" x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle">${s[0]}</text>`;
+      })
+      .join('');
+    radarWrap.innerHTML = `<svg viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Hunter attribute radar chart">${ringPolys}${axesLines}${dataPoly}${dots}${labels}</svg>`;
+
+    const statVisualRow = element('div', 'sl-stat-visual-row');
+    statVisualRow.append(radarWrap, statMatrixWrap);
+
+    // Class-Specific Unlockable Hunter Titles & Achievement Medals (Image 1)
+    const titlesDefs = getClassTitles(hunterClass, {
+      entriesCount: entries.length,
+      appliedCount,
+      interviewCount,
+      offerCount,
+      streakDays: goalStats.streakDays,
+    });
+    const titlesRow = element('div', 'sl-titles-row');
+    for (const t of titlesDefs) {
+      const chip = element('span', `sl-title-chip${t.unlocked ? ' is-unlocked' : ''}`, `${t.icon} ${t.name}`);
+      chip.title = t.unlocked ? `UNLOCKED (${hunterClass}) · ${t.req}` : `LOCKED (${hunterClass}) · ${t.req}`;
+      titlesRow.append(chip);
+    }
+
+    // Shadow Army / Active Summons with Canonical Shadow Ranks
+    const summons = [
+      ...entries.filter(e => e.status === 'Offer').map(e => ({ entry: e, tier: e.extracted ? 'MARSHAL' : 'GENERAL', cls: 'is-offer', icon: e.extracted ? '⚜' : '👑' })),
+      ...entries.filter(e => e.status === 'Interviewing').map(e => ({ entry: e, tier: e.extracted ? 'COMMANDER' : 'KNIGHT', cls: 'is-boss', icon: e.extracted ? '🔥' : '⚡' })),
+      ...entries.filter(e => e.status === 'Applied').slice(0, 4).map(e => ({ entry: e, tier: 'SOLDIER', cls: 'is-shadow', icon: '◈' })),
+    ].slice(0, 6);
+    const armyWrap = element('div', 'sl-shadow-army');
+    armyWrap.append(element('span', 'sl-army-label', `SHADOW ARMY (${summons.length} ACTIVE SUMMONS)`));
+    if (summons.length) {
+      const armyList = element('div', 'sl-army-list');
+      for (const s of summons) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `sl-summon-pill ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
+        btn.title = `${s.tier} · ${s.entry.job.title} (${s.entry.status}) — Click to inspect`;
+        btn.innerHTML = `${s.icon} <b>${s.tier}</b> · ${(s.entry.job.company || s.entry.job.title).replace(/</g, '&lt;')}`;
+        btn.addEventListener('click', () => onOpen?.({ ...s.entry.job }));
+        armyList.append(btn);
+      }
+      armyWrap.append(armyList);
+    } else {
+      armyWrap.append(element('span', 'sl-army-empty', 'No Shadow Soldiers extracted yet — mark a quest Applied or Interviewing to summon.'));
+    }
+
+    const ladderWrap = document.createElement('details');
+    ladderWrap.className = 'tracker-ladder-toggle';
+    const unlockedRankCount = classRanks.filter(r => rankStats.xp >= r.minXp).length;
+    const ladderSummary = document.createElement('summary');
+    ladderSummary.textContent = `${classProfile.crest} ${hunterClass} Awakening Ladder (${unlockedRankCount}/${classRanks.length} Tiers)`;
+
+    const ladderProg = element('div', 'sl-ladder-prog');
+    const ladderProgFill = element('div', 'sl-ladder-prog-fill');
+    ladderProgFill.style.width = `${Math.round((unlockedRankCount / classRanks.length) * 100)}%`;
+    ladderProg.append(ladderProgFill);
+
+    const rankIntel = element('div', 'sl-rank-intel', `[ ${rankStats.rank.grade} ] ${rankStats.rank.slTitle || rankStats.rank.name} — ${rankStats.rank.perk}`);
+
+    const ladder = element('div', 'tracker-rank-ladder');
+    for (const r of classRanks) {
+      const unlocked = rankStats.xp >= r.minXp;
+      const isCurrent = r.name === rankStats.rank.name;
+      const isMythic = ['S', 'NAT', 'MON'].includes(r.grade);
+      const step = document.createElement('button');
+      step.type = 'button';
+      step.className = `tracker-ladder-step${unlocked ? ' is-unlocked' : ''}${isCurrent ? ' is-current' : ''}${isMythic ? ' is-mythic' : ''}`;
+      step.style.setProperty('--tier-color', r.color);
+      step.innerHTML = `
+        <span class="sl-tier-top">
+          <span class="sl-tier-grade">${r.grade || 'E'}</span>
+          <span class="sl-tier-state">${isCurrent ? 'ACTIVE' : unlocked ? '✓' : '🔒'}</span>
+        </span>
+        <span class="sl-tier-main">
+          <span class="ladder-ico" aria-hidden="true">${r.icon}</span>
+          <span class="sl-tier-name">${r.slTitle || r.name}</span>
+        </span>
+        <span class="sl-tier-xp">${r.minXp.toLocaleString()} XP</span>
+      `;
+      step.title = `[${r.grade}] ${r.slTitle || r.name} (${r.minXp} XP) — ${r.perk}`;
+      step.addEventListener('click', () => {
+        const gap = Math.max(0, r.minXp - rankStats.xp);
+        rankIntel.textContent = `[ ${r.grade} ] ${r.slTitle || r.name} · ${r.minXp.toLocaleString()} XP ${unlocked ? '(UNLOCKED ✓)' : `(${gap.toLocaleString()} XP needed)`} — ${r.perk}`;
+      });
+      ladder.append(step);
+    }
+    ladderWrap.append(ladderSummary, ladderProg, ladder, rankIntel);
+
+    const xpBreak = element('div', 'sl-xp-breakdown');
+    const st = rankStats.stats || {};
+    for (const [lbl, val] of [
+      ['Applied', (st.applied || 0) * 10],
+      ['Outreach', (st.outreachCount || 0) * 15],
+      ['Interviews', (st.interviews || 0) * 30],
+      ['Offers', (st.offers || 0) * 50],
+      ['Streak', (st.streakDays || 0) * 5],
+    ]) {
+      xpBreak.append(element('span', `sl-xp-chip${val > 0 ? ' has-xp' : ''}`, `${lbl} +${val}`));
+    }
+
+    const copyStatusBtn = element('button', 'tracker-button sl-copy-status-btn', '📋 Copy Hunter Card');
+    copyStatusBtn.type = 'button';
+    copyStatusBtn.addEventListener('click', async () => {
+      const statStr = statsList.map(([k, , v]) => `${k}:${v}`).join(' · ');
+      const unlockedNames = titlesDefs.filter(t => t.unlocked).map(t => t.name).join(', ') || 'None yet';
+      const cardText = [
+        `[ ! ] GATEWORK · HUNTER STATUS WINDOW`,
+        `PLAYER: ${hunterName} · GUILD: ${guildInfo.name} · CLASS: ${hunterClass}`,
+        `RANK: LV.${hunterLevel} [${rankStats.rank.grade}] ${rankStats.rank.slTitle || rankStats.rank.name} · ${rankStats.xp} XP`,
+        `VITALS: HP ${hpPct}% · MP ${mpPct}% · FATIGUE ${fatiguePct}%`,
+        `STATS: ${statStr}`,
+        `WEEKLY QUEST: ${goalStats.thisWeekCount}/${goalStats.weeklyGoal} (${goalStats.goalPct}%) · ${goalStats.streakDays}-day streak`,
+        `SHADOW ARMY: ${appliedCount} Applied · ${interviewCount} Interviews · ${offerCount} Offers`,
+        `TITLES: ${unlockedNames}`,
+      ].join('\n');
+      try {
+        await navigator.clipboard.writeText(cardText);
+        copyStatusBtn.textContent = '✓ Status Copied';
+        setTimeout(() => { copyStatusBtn.textContent = '📋 Copy Hunter Card'; }, 1800);
+      } catch {
+        feedback.textContent = cardText;
+      }
+    });
+    const ladderBar = element('div', 'sl-ladder-bar');
+    ladderBar.append(ladderWrap, copyStatusBtn);
+
+    const bossMeter = element('div', 'sl-boss-meter');
+    const bossPct = appliedCount ? Math.min(100, Math.round((interviewCount / appliedCount) * 100)) : 0;
+    bossMeter.append(
+      element('span', 'sl-boss-label', `BOSS CLEAR RATE: ${bossPct}% (${interviewCount}/${appliedCount || 0})`),
+      (() => {
+        const track = element('span', 'sl-boss-track');
+        const fill = element('span', 'sl-boss-fill');
+        fill.style.width = `${Math.max(4, bossPct)}%`;
+        track.append(fill);
+        return track;
+      })()
+    );
+
     rankInfo.append(
+      identityRow,
       rankHead,
+      vitalsBar,
       rankBar,
-      ladder,
+      xpBreak,
+      statVisualRow,
+      bossMeter,
+      titlesRow,
+      armyWrap,
+      ladderBar,
       element('small', 'tracker-note', `${rankStats.rank.perk} · +10 Applied · +15 Outreach · +30 Interview · +50 Offer · +5/day Streak`)
     );
     const rankTop = element('div', 'tracker-rank-top');
@@ -488,12 +1190,55 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
       renderRankAndGoal();
       onChange?.(snapshot());
     });
-    const goalLabel = element('label', 'tracker-goal-label', 'Weekly target ');
+    const goalLabel = element('label', 'tracker-goal-label', '[ ! ] Daily / Weekly Quest ');
     goalLabel.append(goalInput);
     goalHead.append(
       goalLabel,
       element('span', 'tracker-streak-pill', `🔥 ${goalStats.streakDays}-day streak`)
     );
+    const todayKey = today();
+    const todayCleared =
+      entries.some(e => e.appliedAt === todayKey || e.savedAt === todayKey) ||
+      outreach.some(o => o.date === todayKey);
+    const penaltyBox = element('div', `sl-penalty-box${todayCleared ? ' is-cleared' : ' is-danger'}`);
+    const penaltyText = element('strong', 'sl-penalty-clock', '--:--:--');
+    const updatePenaltyClock = () => {
+      const now = new Date();
+      // Compute remaining time until midnight PHT (UTC+8)
+      const phtMs = now.getTime() + 8 * 3600000;
+      const msInDay = 86400000;
+      const rem = msInDay - (phtMs % msInDay);
+      const hrs = String(Math.floor(rem / 3600000)).padStart(2, '0');
+      const mins = String(Math.floor((rem % 3600000) / 60000)).padStart(2, '0');
+      const secs = String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
+      penaltyText.textContent = todayCleared ? `CLEARED ✓ · Next reset ${hrs}:${mins}:${secs}` : `PENALTY ZONE IN ${hrs}:${mins}:${secs}`;
+    };
+    updatePenaltyClock();
+    clearInterval(penaltyTimer);
+    penaltyTimer = setInterval(() => {
+      if (!penaltyText.isConnected) {
+        clearInterval(penaltyTimer);
+        return;
+      }
+      updatePenaltyClock();
+    }, 1000);
+    penaltyBox.append(
+      element('span', 'sl-penalty-tag', todayCleared ? '[ ! ] DAILY QUEST COMPLETE' : '[ ! ] DAILY QUEST · WARNING'),
+      penaltyText
+    );
+
+    const dailyList = element('div', 'sl-daily-quest');
+    const appliedToday = entries.some(e => e.appliedAt === todayKey);
+    const noOverdue = dueNow === 0;
+    const hasOutreachOrStar = outreach.length > 0 || entries.some(e => e.starred);
+    dailyList.append(
+      element('span', appliedToday ? 'is-done' : '', `${appliedToday ? '✓' : '○'} Bounty I: Apply to 1+ Quest Today`),
+      element('span', noOverdue ? 'is-done' : '', `${noOverdue ? '✓' : '⚠'} Bounty II: Zero Overdue Follow-ups`),
+      element('span', hasOutreachOrStar ? 'is-done' : '', `${hasOutreachOrStar ? '✓' : '○'} Bounty III: Log Outreach or ★ Star Target`),
+      element('span', goalStats.goalPct >= 100 ? 'is-done' : '', `[${goalStats.thisWeekCount}/${weeklyGoal}] Weekly Quests Submitted`),
+      element('span', interviewCount > 0 ? 'is-done' : '', `[${interviewCount}] Boss Interviews Unlocked`)
+    );
+    goalBody.append(penaltyBox, dailyList);
     goalBody.append(
       goalHead,
       element('strong', 'tracker-goal-count', `${goalStats.thisWeekCount} / ${goalStats.weeklyGoal} this week`),
@@ -507,7 +1252,39 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     rankCard.replaceChildren(left, right);
   }
 
+  function buildHunterProfilePayload() {
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+    const classRanks = getClassRanks(hunterClass);
+    const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
+    const classRank = classRanks[curRankIdx] || baseRankStats.rank;
+    const guildInfo = getEffectiveGuild();
+    const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
+    const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
+    const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
+    const hunterLevel = Math.max(1, Math.floor(baseRankStats.xp / 25) + 1);
+    return {
+      name: hunterName,
+      guild: guildInfo.name,
+      hunterClass,
+      level: hunterLevel,
+      grade: classRank.grade || 'E',
+      title: classRank.slTitle || classRank.name,
+      color: classRank.color,
+      xp: baseRankStats.xp,
+      streak: goalStats.streakDays,
+      stats: [
+        ['STR', appliedCount * 5 + 10 + statAlloc.STR],
+        ['AGI', goalStats.streakDays * 10 + 10 + statAlloc.AGI],
+        ['INT', intStat + 10 + statAlloc.INT],
+        ['PER', outreach.length * 8 + 10 + statAlloc.PER],
+        ['VIT', entries.length * 4 + 10 + statAlloc.VIT],
+      ],
+    };
+  }
+
   function renderOutreach() {
+    const outreachBanner = element('div', 'sl-outreach-banner', '[ ! ] GUILD COMMUNICATIONS · OUTREACH CRM (+15 XP PER LOG)');
     const form = document.createElement('form');
     form.className = 'tracker-outreach-form';
     form.innerHTML = `
@@ -619,7 +1396,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
       }
     }
 
-    outreachPane.replaceChildren(form, tplBox, crmList);
+    outreachPane.replaceChildren(outreachBanner, form, tplBox, crmList);
   }
 
   function updateSummary() {
@@ -661,9 +1438,23 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
 
   function createRow(entry) {
     const { job } = entry;
-    const item = element('li', 'tracker-row');
+    const item = element('li', `tracker-row${entry.starred ? ' is-starred' : ''}${entry.extracted ? ' is-extracted' : ''}`);
+    item.dataset.stage = entry.status;
     const identity = element('div', 'tracker-identity');
-    identity.append(element('h3', '', job.title));
+    const titleRow = element('div', 'sl-row-title-bar');
+    const monoLetters = (job.company || job.title || '?').replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || 'GW';
+    const monoCrest = element('span', 'sl-row-crest', monoLetters);
+    const starBtn = element('button', `sl-star-btn${entry.starred ? ' is-active' : ''}`, entry.starred ? '★' : '☆');
+    starBtn.type = 'button';
+    starBtn.title = entry.starred ? 'Unpin priority quest' : 'Pin as ★ Priority Quest';
+    starBtn.setAttribute('aria-label', 'Toggle priority star for ' + job.title);
+    starBtn.addEventListener('click', () => {
+      entry.starred = !entry.starred;
+      recordChange(entry.starred ? `Pinned ${job.title} as Priority Quest.` : `Unpinned ${job.title}.`);
+      render();
+    });
+    titleRow.append(monoCrest, starBtn, element('h3', '', job.title));
+    identity.append(titleRow);
     const meta = buildMeta(job, entry);
     if (meta) identity.append(element('p', 'tracker-note', meta));
 
@@ -676,6 +1467,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     notesInput.setAttribute('aria-label', 'Application notes for ' + job.title);
     notesInput.addEventListener('change', () => {
       entry.notes = notesInput.value.trim();
+      notesInput.classList.add('is-saved-flash');
+      setTimeout(() => notesInput.classList.remove('is-saved-flash'), 700);
       recordChange(`Notes updated for ${job.title}.`);
     });
     identity.append(notesInput);
@@ -707,14 +1500,22 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
       const followUp = entry.followUp;
       const current = today();
       const open = entry.status !== 'Closed';
-      due.textContent = open && followUp && followUp <= current ? (followUp === current ? 'Due today' : 'Overdue') : '';
+      let dueText = open && followUp && followUp <= current ? (followUp === current ? 'Due today' : 'Overdue') : '';
+      if (!dueText && entry.status === 'Applied' && entry.appliedAt) {
+        const daysSince = Math.floor((Date.now() - Date.parse(entry.appliedAt)) / 86400000);
+        if (daysSince >= 3) dueText = `Follow up due (${daysSince}d)`;
+      }
+      due.textContent = dueText;
+      due.classList.toggle('is-overdue', Boolean(dueText));
       due.hidden = due.textContent === '';
     }
 
     status.addEventListener('change', () => {
       entry.status = status.value;
+      item.dataset.stage = entry.status;
       if (entry.status === 'Applied' && !entry.appliedAt) entry.appliedAt = today();
       updateDue();
+      onStageChange?.(job, entry.status);
       recordChange(`${job.title} moved to ${entry.status}.`);
       if (stageFilter !== 'All' || viewMode === 'board') render();
     });
@@ -727,6 +1528,46 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     controls.append(statusLabel, dateControl);
 
     const actions = element('div', 'tracker-actions');
+    const stageIdx = STATUSES.indexOf(entry.status);
+    if (stageIdx >= 0 && stageIdx < 3) {
+      const nextStage = STATUSES[stageIdx + 1];
+      const advBtn = element('button', 'tracker-button sl-advance-btn', `${nextStage} →`);
+      advBtn.type = 'button';
+      advBtn.title = `Advance quest directly to ${nextStage}`;
+      advBtn.addEventListener('click', () => {
+        entry.status = nextStage;
+        if (entry.status === 'Applied' && !entry.appliedAt) entry.appliedAt = today();
+        onStageChange?.(job, entry.status);
+        recordChange(`${job.title} advanced to ${entry.status}.`);
+        render();
+      });
+      actions.append(advBtn);
+    }
+    if ((entry.status === 'Interviewing' || entry.status === 'Offer') && !entry.extracted) {
+      const ariseBtn = element('button', 'tracker-button sl-extract-btn', '⚡ ARISE');
+      ariseBtn.type = 'button';
+      ariseBtn.title = 'Extract Shadow General into your Shadow Army';
+      ariseBtn.addEventListener('click', () => {
+        entry.extracted = true;
+        onExtractShadow?.(job, entry.status);
+        recordChange(`Shadow Extracted: ${job.company || job.title} promoted to Shadow Army!`);
+        render();
+      });
+      actions.append(ariseBtn);
+    }
+    for (const [daysAdd, lbl] of [[1, '+1d'], [3, '+3d'], [7, '+7d']]) {
+      const qBtn = element('button', 'tracker-button sl-quick-date-btn', lbl);
+      qBtn.type = 'button';
+      qBtn.title = `Set follow-up reminder ${daysAdd} day${daysAdd === 1 ? '' : 's'} from today`;
+      qBtn.addEventListener('click', () => {
+        const target = new Date(Date.now() + daysAdd * 86400000).toISOString().slice(0, 10);
+        entry.followUp = target;
+        date.value = target;
+        updateDue();
+        recordChange(`Follow-up set to ${target} for ${job.title}.`);
+      });
+      actions.append(qBtn);
+    }
     const cmpLabel = element('label', 'tracker-compare-check');
     const cmpBox = document.createElement('input');
     cmpBox.type = 'checkbox';
@@ -753,6 +1594,20 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
       details.addEventListener('click', () => onOpen({ ...job }));
       actions.append(details);
     }
+    if (onFollowUp && entry.status === 'Applied' && entry.appliedAt && Math.floor((Date.now() - Date.parse(entry.appliedAt)) / 86400000) >= 3) {
+      const followBtn = element('button', 'tracker-button', 'Follow up');
+      followBtn.type = 'button';
+      followBtn.addEventListener('click', () => onFollowUp({ ...job }));
+      actions.append(followBtn);
+    }
+    const icsBtn = element('button', 'tracker-button', '📅 .ics');
+    icsBtn.type = 'button';
+    icsBtn.title = 'Download calendar reminder (.ics) for follow-up or interview';
+    icsBtn.addEventListener('click', () => {
+      downloadIcsReminder(entry);
+      feedback.textContent = `Downloaded calendar reminder for ${job.title}.`;
+    });
+    actions.append(icsBtn);
     if (job.url) {
       const link = element('a', 'tracker-button', 'Open posting ↗');
       link.href = job.url;
@@ -793,22 +1648,89 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     return item;
   }
 
+  function renderStageFunnel() {
+    if (!entries.length) {
+      funnelBar.hidden = true;
+      return;
+    }
+    const counts = countsByStage();
+    const total = entries.length;
+    funnelBar.hidden = false;
+    const track = element('div', 'sl-funnel-track');
+    const legend = element('div', 'sl-funnel-legend');
+    const stageMeta = [
+      ['Saved', '◈ Saved', '#38bdf8'],
+      ['Applied', '⚔ Applied', '#6366f1'],
+      ['Interviewing', '⚡ Boss', '#a855f7'],
+      ['Offer', '👑 Offer', '#fbbf24'],
+      ['Closed', '✦ Closed', '#64748b'],
+    ];
+    for (const [st, lbl, col] of stageMeta) {
+      const c = counts[st] || 0;
+      if (!c) continue;
+      const seg = element('div', 'sl-funnel-seg');
+      seg.style.width = `${(c / total) * 100}%`;
+      seg.style.background = col;
+      seg.title = `${st}: ${c} (${Math.round((c / total) * 100)}%)`;
+      track.append(seg);
+      legend.append(element('span', 'sl-funnel-lbl', `${lbl}: ${c}`));
+    }
+    const appliedOrMore = (counts.Applied || 0) + (counts.Interviewing || 0) + (counts.Offer || 0);
+    const bossOrMore = (counts.Interviewing || 0) + (counts.Offer || 0);
+    const saveToApply = total ? Math.round((appliedOrMore / total) * 100) : 0;
+    const applyToBoss = appliedOrMore ? Math.round((bossOrMore / appliedOrMore) * 100) : 0;
+    const conv = element('span', 'sl-funnel-conv', `CONV: Save→Apply ${saveToApply}% · Apply→Boss ${applyToBoss}%`);
+    legend.append(conv);
+    funnelBar.replaceChildren(track, legend);
+  }
+
   function renderBoard() {
+    const stageTitles = {
+      Saved: '◈ Saved Gates',
+      Applied: '⚔ Active Raids',
+      Interviewing: '⚡ Boss Fights',
+      Offer: '👑 S-Rank Loot',
+      Closed: '✦ Cleared',
+    };
     board.replaceChildren(
       ...STATUSES.map(stage => {
         const col = element('section', 'tracker-col');
+        col.dataset.stage = stage;
+        col.addEventListener('dragover', e => {
+          e.preventDefault();
+          col.classList.add('is-drop-target');
+        });
+        col.addEventListener('dragleave', () => col.classList.remove('is-drop-target'));
+        col.addEventListener('drop', e => {
+          e.preventDefault();
+          col.classList.remove('is-drop-target');
+          const jobId = e.dataTransfer?.getData('text/plain');
+          const moved = entries.find(item => item.job.id === jobId);
+          if (!moved || moved.status === stage) return;
+          moved.status = stage;
+          if (stage === 'Applied' && !moved.appliedAt) moved.appliedAt = today();
+          onStageChange?.(moved.job, stage);
+          recordChange(`${moved.job.title} moved to ${stage}.`);
+          render();
+        });
         const colEntries = entries.filter(e => e.status === stage);
         const colHead = element('div', 'tracker-col-head');
-        colHead.append(element('strong', '', stage), element('span', 'tracker-col-badge', String(colEntries.length)));
+        colHead.append(element('strong', '', stageTitles[stage] || stage), element('span', 'tracker-col-badge', String(colEntries.length)));
         col.append(colHead);
 
         const cards = element('div', 'tracker-col-cards');
         if (!colEntries.length) {
-          cards.append(element('p', 'tracker-col-empty', 'No roles'));
+          cards.append(element('p', 'tracker-col-empty', 'Drop quest here'));
         } else {
           for (const entry of colEntries) {
-            const card = element('article', 'tracker-mini-card');
-            card.append(element('strong', '', entry.job.title), element('small', '', entry.job.company));
+            const card = element('article', `tracker-mini-card${entry.starred ? ' is-starred' : ''}`);
+            card.draggable = true;
+            card.addEventListener('dragstart', e => {
+              card.classList.add('is-dragging');
+              e.dataTransfer?.setData('text/plain', entry.job.id);
+            });
+            card.addEventListener('dragend', () => card.classList.remove('is-dragging'));
+            card.append(element('strong', '', `${entry.starred ? '★ ' : ''}${entry.job.title}`), element('small', '', entry.job.company));
             if (entry.followUp) card.append(element('span', 'tracker-mini-date', `Follow-up: ${entry.followUp}`));
             const row = element('div', 'tracker-mini-actions');
             const moveSel = document.createElement('select');
@@ -821,6 +1743,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
             moveSel.value = entry.status;
             moveSel.addEventListener('change', () => {
               entry.status = moveSel.value;
+              if (entry.status === 'Applied' && !entry.appliedAt) entry.appliedAt = today();
+              onStageChange?.(entry.job, entry.status);
               recordChange(`${entry.job.title} moved to ${entry.status}.`);
               render();
             });
@@ -851,12 +1775,29 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
 
   function render() {
     updateSummary();
+    renderPulseCalendar();
+    renderStageFunnel();
     renderStageBar();
     listBtn.setAttribute('aria-pressed', String(viewMode === 'list'));
     boardBtn.setAttribute('aria-pressed', String(viewMode === 'board'));
     outreachBtn.setAttribute('aria-pressed', String(viewMode === 'outreach'));
 
-    const filtered = entries.filter(e => (stageFilter === 'All' || e.status === stageFilter) && matchesSearch(e));
+    clearClosedBtn.hidden = (countsByStage().Closed || 0) === 0;
+    const currentDay = today();
+    const filtered = entries.filter(e => {
+      if (stageFilter !== 'All' && e.status !== stageFilter) return false;
+      if (starredOnly && !e.starred) return false;
+      if (dueOnly && !(e.status !== 'Closed' && e.followUp && e.followUp <= currentDay)) return false;
+      if (activeDateFilter && e.appliedAt !== activeDateFilter && e.savedAt !== activeDateFilter) return false;
+      return matchesSearch(e);
+    });
+    if (sortBy === 'priority') {
+      filtered.sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
+    } else if (sortBy === 'due') {
+      filtered.sort((a, b) => (a.followUp || '9999-12-31').localeCompare(b.followUp || '9999-12-31'));
+    } else if (sortBy === 'company') {
+      filtered.sort((a, b) => (a.job.company || '').localeCompare(b.job.company || ''));
+    }
 
     if (viewMode === 'outreach') {
       list.hidden = true;
@@ -887,8 +1828,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
         emptySub.textContent = 'Try another stage filter or clear your search query.';
         emptyCta.hidden = true;
       } else {
-        emptyTitle.textContent = 'Your application pipeline is ready';
-        emptySub.textContent = 'Save or mark any job as Applied above to track stages, follow-ups, XP rank, and notes here.';
+        emptyTitle.textContent = 'NO ACTIVE QUESTS DETECTED';
+        emptySub.textContent = 'Save or mark any job as Applied in Find jobs to awaken your Hunter Status, XP rank, and Quest Log.';
         emptyCta.hidden = false;
       }
       list.replaceChildren(...filtered.map(createRow));
@@ -923,7 +1864,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `job-radar-ph-pipeline-${today()}.csv`;
+    a.download = `gatework-pipeline-${today()}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     feedback.textContent = `Exported ${entries.length} tracked role${entries.length === 1 ? '' : 's'} to CSV.`;
@@ -1007,10 +1948,28 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
       if (!silent) onChange?.(snapshot());
     },
     list: snapshot,
+    setSearch(q = '') {
+      searchQuery = String(q || '').trim();
+      searchInput.value = searchQuery;
+      if (viewMode === 'board' && searchQuery) viewMode = 'list';
+      render();
+    },
+    getSearch: () => searchQuery,
     getCounts: countsByStage,
     getGamification() {
       const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal });
-      return { ...computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays }), ...goalStats };
+      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays });
+      const classRanks = getClassRanks(hunterClass);
+      const curIdx = Math.max(0, RANKS.findIndex(r => r.name === base.rank.name));
+      return {
+        ...base,
+        rank: classRanks[curIdx] || base.rank,
+        nextRank: classRanks[curIdx + 1] || null,
+        hunterClass,
+        classLocked,
+        nameLocked,
+        ...goalStats,
+      };
     },
     getOutreach: () => outreach.map(o => ({ ...o })),
     getWeeklyGoal: () => weeklyGoal,
@@ -1020,5 +1979,22 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs }) {
       saveOutreach();
       render();
     },
+    editCallsign: promptLockCallsign,
+    lockClass(chosenClass) {
+      if (classLocked || !HUNTER_CLASSES.includes(chosenClass)) return false;
+      hunterClass = chosenClass;
+      classLocked = true;
+      try {
+        localStorage.setItem('gatework-hunter-class', hunterClass);
+        localStorage.setItem('gatework-class-locked', '1');
+      } catch {}
+      feedback.textContent = `Job Change Complete! Permanently awakened as ${hunterClass}.`;
+      renderRankAndGoal();
+      onChange?.(snapshot());
+      return true;
+    },
+    isClassLocked: () => classLocked,
+    getHunterClass: () => hunterClass,
+    getHunterProfile: buildHunterProfilePayload,
   };
 }

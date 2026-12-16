@@ -14,7 +14,6 @@ export const feeds = [
   { name: 'GitLab', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/gitlab/jobs?content=true' },
   { name: 'Anthropic', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/anthropic/jobs?content=true' },
   { name: 'OpenAI', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/openai' },
-  { name: 'xAI', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/xai/jobs?content=true' },
   { name: 'Cohere', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/cohere' },
   { name: 'Perplexity AI', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/perplexity' },
   { name: 'Linear', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/linear' },
@@ -417,7 +416,6 @@ export const feeds = [
   { name: 'JumpCloud', provider: 'lever', url: 'https://api.lever.co/v0/postings/jumpcloud?mode=json' },
   { name: 'OneTrust', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/onetrust/jobs?content=true' },
   { name: 'Bigid', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/bigid/jobs?content=true' },
-  { name: 'Cribl', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/cribl/jobs?content=true' },
   { name: 'Vector', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/vector' },
   { name: 'Didomi', provider: 'lever', url: 'https://api.lever.co/v0/postings/didomi?mode=json' },
   { name: 'Pendo', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/pendo/jobs?content=true' },
@@ -487,7 +485,6 @@ export const feeds = [
   { name: 'Prosper', provider: 'lever', url: 'https://api.lever.co/v0/postings/prosper?mode=json' },
   { name: 'Rover', provider: 'lever', url: 'https://api.lever.co/v0/postings/rover?mode=json' },
   { name: 'Gongio', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/gongio/jobs?content=true' },
-  { name: 'Regie', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/regie/jobs?content=true' },
   { name: 'Restream', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/restream' },
   { name: 'Take-Two', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/take2' },
   { name: 'Larian', provider: 'lever', url: 'https://api.lever.co/v0/postings/larian?mode=json' },
@@ -600,7 +597,7 @@ function normalize(raw, feed) {
 }
 
 export async function loadFeed(feed, fetcher = fetch) {
-  const response = await fetcher(feed.url, { signal: AbortSignal.timeout(15000), credentials: 'omit', cache: 'no-cache' });
+  const response = await fetcher(feed.url, { signal: AbortSignal.timeout(5500), credentials: 'omit', cache: 'default' });
   if (!response.ok) throw new Error('Job feed returned ' + response.status);
   const data = await response.json();
   const items = feed.provider === 'lever' ? data : data.jobs;
@@ -715,7 +712,9 @@ const ignoredWords = new Set(
 );
 
 function words(text) {
-  return (text.toLowerCase().match(/[a-z][a-z0-9+#-]{1,}/g) || []).map(word => word.replace(/s$/, ''));
+  return (text.toLowerCase().match(/[a-z][a-z0-9+#-]{1,}/g) || []).map(word =>
+    word.length <= 3 || /(?:ss|us|is)$/i.test(word) ? word : word.replace(/s$/, '')
+  );
 }
 
 function usefulWords(text) {
@@ -767,6 +766,9 @@ function keywordScore(job, keyword) {
   return 0;
 }
 
+const foreignLanguagePattern =
+  /\b(estonian|german|french|spanish|japanese|korean|mandarin|cantonese|arabic|portuguese|italian|dutch|polish|russian|turkish|vietnamese|thai|indonesian|bahasa|hindi|swedish|norwegian|danish|finnish|czech|hungarian|romanian|greek|hebrew|ukrainian|urdu|bengali|tamil|telugu)\b/i;
+
 function resumeScore(job, profile) {
   if (!profile) return 0;
   const title = new Set(usefulWords(job.title));
@@ -777,7 +779,12 @@ function resumeScore(job, profile) {
     const relevance = groupCount(job.title, group.pattern) ? 10 : groupCount(job.description, group.pattern) ? 3 : 0;
     return relevance * Math.min(group.strength, 4);
   });
-  return Math.max(0, ...roleMatches) + titleTerms.length * 5 + Math.min(contentTerms.length, 8);
+  let total = Math.max(0, ...roleMatches) + titleTerms.length * 5 + Math.min(contentTerms.length, 8);
+  const langMatch = String(job.title || '').match(foreignLanguagePattern);
+  if (langMatch && !profile.terms.includes(langMatch[1].toLowerCase())) {
+    total = Math.min(total, 6);
+  }
+  return total;
 }
 
 const countryPattern =
@@ -811,7 +818,7 @@ export function parseCompensationPhp(description) {
   if (!nums.length) return null;
   let amount = nums[0];
   const isHourly = /\/?\s*(?:hr|hour)\b/i.test(raw);
-  const isAnnual = /\/?\s*(?:yr|year|annum)\b|\bannual\b/i.test(raw) || (!isHourly && amount >= 25000 && /\$|USD|EUR|€/i.test(raw));
+  const isAnnual = /\/?\s*(?:yr|year|annum)\b|\bannual\b/i.test(raw) || (!isHourly && amount >= 15000 && /\$|USD|EUR|€/i.test(raw));
   if (isHourly) amount *= 160;
   else if (isAnnual) amount /= 12;
 
@@ -819,7 +826,7 @@ export function parseCompensationPhp(description) {
   if (/\$|USD/i.test(raw)) multiplier = 58;
   else if (/€|EUR/i.test(raw)) multiplier = 62;
   const phpMonthly = Math.round(amount * multiplier);
-  return Number.isFinite(phpMonthly) && phpMonthly > 0 ? { raw, phpMonthly } : null;
+  return Number.isFinite(phpMonthly) && phpMonthly >= 3000 ? { raw, phpMonthly } : null;
 }
 
 export function estimatePhTakeHome(grossPhp) {
@@ -855,14 +862,19 @@ export function analyzeJobFlags(job, now = Date.now()) {
   if (/(?:t\.me\/|telegram\s*(?:only|id|@)|whatsapp\s*(?:only|number)|dm\s+on\s+telegram)/i.test(text)) {
     flags.push({ level: 'warn', label: 'Messaging-only hiring', detail: 'Mentions Telegram/WhatsApp contact — verify company domain before sharing IDs.' });
   }
-  if (/(?:registration fee|training fee|pay for training|equipment deposit|security deposit|processing fee)/i.test(text)) {
-    flags.push({ level: 'warn', label: 'Fee / Deposit red flag', detail: 'Mentions an upfront fee or deposit — legitimate employers never charge applicants.' });
+  if (/(?:registration fee|training fee|pay for training|equipment deposit|security deposit|processing fee|buy your own equipment|wire transfer|crypto wallet)/i.test(text)) {
+    flags.push({ level: 'warn', label: 'Fee / Payment red flag', detail: 'Mentions an upfront fee, deposit, or crypto/wire payment — legitimate employers never charge applicants.' });
   }
   if (/(?:unpaid test|unpaid trial|unpaid assessment|free sample work)/i.test(text)) {
     flags.push({ level: 'warn', label: 'Unpaid test work', detail: 'Mentions an unpaid trial or sample task.' });
   }
-  if (job?.date > 0 && now - job.date > 60 * 86400000) {
-    flags.push({ level: 'info', label: 'Stale 60d+ (Ghost risk)', detail: 'Listed over 60 days ago — check if still actively hiring.' });
+  if (/(?:100%\s*commission|commission[- ]only|no base salary|unpaid internship)/i.test(text)) {
+    flags.push({ level: 'warn', label: 'Commission / Unpaid role', detail: 'Listed as commission-only or unpaid — confirm fixed base compensation before applying.' });
+  }
+  if (job?.date > 0 && now - job.date > 45 * 86400000) {
+    const daysOld = Math.floor((now - job.date) / 86400000);
+    const label = daysOld >= 60 ? 'Stale 60d+ (Ghost risk)' : 'Stale 45d+ (Ghost risk)';
+    flags.push({ level: 'info', label, detail: `Listed ${daysOld} days ago — check if still actively hiring.` });
   }
   return flags;
 }
@@ -880,7 +892,11 @@ export function dedupeJobs(jobs) {
     } else {
       const prevDesc = (prev.description || '').length;
       const nextDesc = (job.description || '').length;
-      if (nextDesc > prevDesc) map.set(key, job);
+      const winner = nextDesc > prevDesc ? { ...job } : { ...prev };
+      const otherSource = nextDesc > prevDesc ? prev.source : job.source;
+      const mergedSources = new Set([...(prev.alsoOn || []), ...(job.alsoOn || []), otherSource].filter(s => s && s !== winner.source));
+      if (mergedSources.size) winner.alsoOn = [...mergedSources];
+      map.set(key, winner);
     }
   }
   return [...map.values()];
@@ -992,6 +1008,8 @@ export function selectJobs(
     level = 'all',
     contractType = 'all',
     minPayPhp = 0,
+    hasPayOnly = false,
+    phExplicitOnly = false,
     hiddenIds = null,
     profile = null,
     sort = 'match',
@@ -1014,9 +1032,13 @@ export function selectJobs(
       if (!matchesTimezone(job, timezone)) return false;
       if (!matchesLevel(job, level)) return false;
       if (!matchesContractType(job, contractType)) return false;
-      if (minPayPhp > 0) {
+      if (minPayPhp > 0 || hasPayOnly) {
         const pay = parseCompensationPhp(job.description);
-        if (!pay || pay.phpMonthly < minPayPhp) return false;
+        if (!pay || (minPayPhp > 0 && pay.phpMonthly < minPayPhp)) return false;
+      }
+      if (phExplicitOnly) {
+        const hay = `${job.location || ''} ${job.title || ''} ${job.description || ''}`;
+        if (!countryPattern.test(hay) && !regionPattern.test(hay)) return false;
       }
       if (excludeTerms.length) {
         const hay = `${job.title || ''} ${job.company || ''} ${job.description || ''}`.toLowerCase();
@@ -1029,11 +1051,13 @@ export function selectJobs(
       job,
       keywordMatch: keywordScore(job, keyword),
       resumeMatch: resumeScore(job, profile),
+      payMonthly: sort === 'pay' ? parseCompensationPhp(job.description)?.phpMonthly || 0 : 0,
     }))
     .filter(item => item.keywordMatch && (!profile || item.resumeMatch >= 5))
     .sort((a, b) => {
       const byDate = (b.job.date || 0) - (a.job.date || 0);
       const byMatch = b.resumeMatch + b.keywordMatch - (a.resumeMatch + a.keywordMatch);
+      if (sort === 'pay') return b.payMonthly - a.payMonthly || byMatch || byDate;
       if (sort === 'company') return a.job.company.localeCompare(b.job.company) || byMatch || byDate;
       if (sort === 'smart') {
         const recencyPts = d => {

@@ -60,13 +60,6 @@ function platforms(q, location, days) {
       urlWith('https://jobs.cloudstaff.com/', { q: keyword }),
     ],
     [
-      'TU',
-      'TaskUs PH',
-      'PH AI & BPO',
-      'AI safety, content moderation, and customer support in PH',
-      urlWith('https://www.taskus.com/careers/', { search: keyword, location: 'Philippines' }),
-    ],
-    [
       'CNX',
       'Concentrix PH',
       'PH BPO & Tech',

@@ -1,8 +1,8 @@
-# Job Radar PH
+# GATEWORK — Hunter Job System
 
-A modern, privacy-first job discovery, résumé matching, application drafting, and pipeline tracking workspace built specifically for Philippine and remote opportunities — with optional passwordless Gmail OTP cloud sync.
+A Solo Leveling–inspired, privacy-first job discovery, résumé matching, application forging, and Quest Log pipeline workspace built for Philippine and remote opportunities — with optional passwordless Gmail OTP cloud sync.
 
-[Open the live site](https://job-radar-ph.vercel.app)
+[Open the live site](https://gatework-app.vercel.app)
 
 ## Features
 
