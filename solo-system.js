@@ -263,37 +263,49 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
   };
 }
 
-/** #12 Letter-by-letter anime System Typewriter narrator. */
-export function typewriteText(el, text, { speed = 18, onTick = null, signal = null } = {}) {
+/** #12 Smooth 60fps time-synced anime System Typewriter narrator (never crawls or stutters). */
+export function typewriteText(el, text, { speed = 8, maxDurationMs = 460, onTick = null, signal = null } = {}) {
   if (!el) return Promise.resolve();
   const full = String(text ?? '');
   const reduced =
     typeof window !== 'undefined' &&
     (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
       document.documentElement.dataset.fx === 'calm');
-  if (reduced || !full) {
+  if (reduced || !full || typeof requestAnimationFrame !== 'function') {
     el.textContent = full;
     return Promise.resolve();
   }
   el.textContent = '';
+  // Cap total duration so headlines & subtitles snap in crisply (~0.25s–0.46s) at 60fps
+  const totalMs = Math.max(140, Math.min(maxDurationMs, full.length * Math.min(speed, 10)));
   return new Promise(resolve => {
-    let i = 0;
-    const step = () => {
+    const start = performance.now();
+    let lastCount = 0;
+    let lastTickAt = 0;
+    const frame = now => {
       if (signal?.aborted) {
         el.textContent = full;
         resolve();
         return;
       }
-      i += 1;
-      el.textContent = full.slice(0, i);
-      if (onTick && i % 3 === 0 && full[i - 1] !== ' ') onTick();
-      if (i >= full.length) {
+      const progress = Math.min(1, (now - start) / totalMs);
+      const count = Math.max(1, Math.floor(progress * full.length));
+      if (count !== lastCount) {
+        el.textContent = full.slice(0, count);
+        if (onTick && now - lastTickAt >= 65 && full[count - 1] !== ' ') {
+          lastTickAt = now;
+          onTick();
+        }
+        lastCount = count;
+      }
+      if (progress >= 1) {
+        el.textContent = full;
         resolve();
         return;
       }
-      setTimeout(step, speed);
+      requestAnimationFrame(frame);
     };
-    step();
+    requestAnimationFrame(frame);
   });
 }
 
