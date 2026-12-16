@@ -829,7 +829,13 @@ byId('vault-save-btn')?.addEventListener('click', () => {
 });
 
 resumePanel.addEventListener('toggle', updateResumeMeta);
-resumeField.addEventListener('input', updateResumeMeta);
+let resumeMetaTimer = null;
+resumeField.addEventListener('input', () => {
+  const countEl = byId('resume-char-count');
+  if (countEl) countEl.textContent = `${resumeField.value.length.toLocaleString()} / 25,000 chars`;
+  clearTimeout(resumeMetaTimer);
+  resumeMetaTimer = setTimeout(updateResumeMeta, 180);
+});
 byId('stat-resume-card')?.addEventListener('click', () => {
   resumePanel.open = !resumePanel.open;
   updateResumeMeta();
@@ -1214,17 +1220,21 @@ role.addEventListener('input', () => {
   }
 });
 
+let topbarSearchTimer = null;
 byId('topbar-search')?.addEventListener('input', event => {
   const q = event.target.value;
-  if (activePageName === 'pipeline') {
-    tracker.setSearch?.(q);
-  } else if (activePageName === 'boards') {
-    filterJobBoards(q);
-  } else {
-    role.value = q;
-    updateFilterBadges();
-    resetResults({ sync: true });
-  }
+  clearTimeout(topbarSearchTimer);
+  topbarSearchTimer = setTimeout(() => {
+    if (activePageName === 'pipeline') {
+      tracker.setSearch?.(q);
+    } else if (activePageName === 'boards') {
+      filterJobBoards(q);
+    } else {
+      role.value = q;
+      updateFilterBadges();
+      resetResults({ sync: true });
+    }
+  }, 160);
 });
 
 byId('topbar-search')?.addEventListener('keydown', event => {
@@ -2437,8 +2447,11 @@ manual.addEventListener('submit', event => {
 
 byId('filters').addEventListener('input', event => {
   clearTimeout(filtersTimer);
-  if (event.target === role) filtersTimer = setTimeout(() => resetResults({ sync: true }), 150);
-  else resetResults({ sync: true });
+  if (event.target === role || event.target === excludeInput) {
+    filtersTimer = setTimeout(() => resetResults({ sync: true }), 180);
+  } else {
+    resetResults({ sync: true });
+  }
 });
 byId('filters').addEventListener('submit', event => {
   event.preventDefault();
@@ -4610,78 +4623,103 @@ document.addEventListener('pointermove', event => {
   card.style.setProperty('--my', `${Math.round(event.clientY - rect.top)}px`);
 }, { passive: true });
 
-// Floating Shadow Mana / System particles (Dark Mode only, surges dramatically on ARISE!)
+// Floating Shadow Mana / System particles (Zero-lag cached colors, no per-frame shadowBlur, pauses when modals open)
 (() => {
   const canvas = byId('mana-canvas');
   if (!canvas || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) return;
   let w = 0;
   let h = 0;
+  let cachedMint = '#38bdf8';
+  let cachedMint2 = '#818cf8';
+  let lastThemeCheck = 0;
+  let lastFrameAt = 0;
+  let modalOpenCached = false;
+  let lastModalCheck = 0;
+
+  const refreshPalette = () => {
+    const cs = getComputedStyle(document.documentElement);
+    cachedMint = cs.getPropertyValue('--mint').trim() || '#38bdf8';
+    cachedMint2 = cs.getPropertyValue('--mint-2').trim() || '#818cf8';
+  };
   const resize = () => {
     w = canvas.width = window.innerWidth;
     h = canvas.height = window.innerHeight;
   };
   resize();
-  window.addEventListener('resize', resize);
-  const particles = Array.from({ length: 64 }, (_, idx) => {
-    const deep = idx >= 40;
+  refreshPalette();
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('job-radar-theme-change', refreshPalette);
+
+  const particles = Array.from({ length: 34 }, (_, idx) => {
+    const deep = idx >= 20;
     return {
       x: Math.random() * w,
       y: Math.random() * h,
-      r: deep ? (0.7 + Math.random() * 1.1) : (1.2 + Math.random() * 2.5),
-      vy: deep ? (-0.12 - Math.random() * 0.25) : (-0.38 - Math.random() * 0.78),
-      vx: (Math.random() - 0.5) * (deep ? 0.16 : 0.36),
-      a: deep ? (0.14 + Math.random() * 0.28) : (0.28 + Math.random() * 0.62),
+      r: deep ? (0.8 + Math.random() * 1.1) : (1.3 + Math.random() * 2.1),
+      vy: deep ? (-0.14 - Math.random() * 0.26) : (-0.42 - Math.random() * 0.72),
+      vx: (Math.random() - 0.5) * (deep ? 0.16 : 0.34),
+      a: deep ? (0.16 + Math.random() * 0.28) : (0.3 + Math.random() * 0.58),
       deep,
     };
   });
-  function tick() {
-    if (!document.hidden && document.documentElement.dataset.theme !== 'light' && !fxCalmMode) {
+
+  function tick(ts) {
+    const now = Date.now();
+    const surging = now < manaSurgeUntil || shockwaves.length > 0 || cursorTrails.length > 0;
+    // Pause background canvas completely when typing inside any open dialog so Chrome never re-blurs behind modals
+    if (ts - lastModalCheck > 200) {
+      modalOpenCached = Boolean(document.querySelector('dialog[open]'));
+      lastModalCheck = ts;
+    }
+    const minInterval = surging ? 16 : 33; // 60fps during surges/shockwaves, smooth 30fps idle
+    if (!document.hidden && !modalOpenCached && document.documentElement.dataset.theme !== 'light' && !fxCalmMode && ts - lastFrameAt >= minInterval) {
+      lastFrameAt = ts;
+      if (ts - lastThemeCheck > 1500) {
+        refreshPalette();
+        lastThemeCheck = ts;
+      }
       ctx.clearRect(0, 0, w, h);
-      const surging = Date.now() < manaSurgeUntil;
-      const speedMul = surging ? 4.2 : 1;
-      const cssMint = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() || '#38bdf8';
-      const cssMint2 = getComputedStyle(document.documentElement).getPropertyValue('--mint-2').trim() || '#818cf8';
-      const accent = surging ? activeSurgeColor : cssMint;
-      const accent2 = surging ? cssMint : cssMint2;
-      // Cursor mana trails during class surge
+      const speedMul = now < manaSurgeUntil ? 4.0 : 1;
+      const accent = now < manaSurgeUntil ? activeSurgeColor : cachedMint;
+      const accent2 = now < manaSurgeUntil ? cachedMint : cachedMint2;
+
       for (let t = cursorTrails.length - 1; t >= 0; t--) {
         const tr = cursorTrails[t];
-        tr.a *= 0.89;
-        tr.r *= 0.95;
+        tr.a *= 0.88;
+        tr.r *= 0.94;
         if (tr.a < 0.04) {
           cursorTrails.splice(t, 1);
           continue;
         }
         ctx.beginPath();
-        ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
+        ctx.arc(tr.x, tr.y, tr.r * 2.1, 0, Math.PI * 2);
         ctx.fillStyle = activeSurgeColor;
+        ctx.globalAlpha = tr.a * 0.25;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
         ctx.globalAlpha = tr.a;
-        ctx.shadowColor = activeSurgeColor;
-        ctx.shadowBlur = 16;
         ctx.fill();
       }
-      // Expanding ARISE / Level-Up shockwave rings
+
       for (let s = shockwaves.length - 1; s >= 0; s--) {
         const sw = shockwaves[s];
-        sw.r += (sw.maxR - sw.r) * 0.08 + 12;
-        sw.alpha *= 0.93;
+        sw.r += (sw.maxR - sw.r) * 0.09 + 14;
+        sw.alpha *= 0.92;
         if (sw.alpha < 0.02 || sw.r >= sw.maxR) {
           shockwaves.splice(s, 1);
           continue;
         }
-        ctx.save();
         ctx.beginPath();
         ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
         ctx.strokeStyle = sw.color;
         ctx.lineWidth = 2.6;
         ctx.globalAlpha = sw.alpha;
-        ctx.shadowColor = sw.color;
-        ctx.shadowBlur = 24;
         ctx.stroke();
-        ctx.restore();
       }
+
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         p.x += p.vx * speedMul;
@@ -4689,17 +4727,24 @@ document.addEventListener('pointermove', event => {
         if (p.y < -12) { p.y = h + 12; p.x = Math.random() * w; }
         if (p.x < -12) p.x = w + 12;
         if (p.x > w + 12) p.x = -12;
+        const r = now < manaSurgeUntil ? p.r * 1.4 : p.r;
+        const col = i % 3 === 0 ? accent2 : accent;
+        const alpha = now < manaSurgeUntil ? Math.min(1, p.a + 0.28) : p.a;
+        ctx.fillStyle = col;
+        // Fast soft outer halo + crisp core (20x faster than ctx.shadowBlur!)
+        if (!p.deep) {
+          ctx.globalAlpha = alpha * 0.24;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = alpha;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, surging ? p.r * 1.45 : p.r, 0, Math.PI * 2);
-        ctx.fillStyle = i % 3 === 0 ? accent2 : accent;
-        ctx.globalAlpha = surging ? Math.min(1, p.a + 0.3) : p.a;
-        ctx.shadowColor = ctx.fillStyle;
-        ctx.shadowBlur = surging ? 22 : 12;
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Shadow lightning arcs linking close particles during class surge
-      if (surging) {
-        ctx.save();
+
+      if (now < manaSurgeUntil) {
         ctx.strokeStyle = activeSurgeColor;
         ctx.lineWidth = 1.1;
         for (let i = 0; i < particles.length; i += 2) {
@@ -4716,10 +4761,8 @@ document.addEventListener('pointermove', event => {
             }
           }
         }
-        ctx.restore();
       }
       ctx.globalAlpha = 1;
-      ctx.shadowBlur = 0;
     }
     requestAnimationFrame(tick);
   }

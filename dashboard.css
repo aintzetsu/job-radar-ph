@@ -4818,8 +4818,8 @@ dialog[open] {
 
 dialog::backdrop {
   background:
-    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mint, #38bdf8) 14%, rgba(3, 9, 24, 0.84)) 0%, rgba(1, 4, 14, 0.9) 72%);
-  backdrop-filter: blur(11px) saturate(145%);
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mint, #38bdf8) 14%, rgba(3, 9, 24, 0.86)) 0%, rgba(1, 4, 14, 0.92) 72%);
+  backdrop-filter: blur(4px);
 }
 
 [data-theme="light"] dialog::backdrop {
@@ -5062,7 +5062,8 @@ dialog::backdrop {
   top: 0;
   height: 36%;
   background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--sys-accent) 16%, transparent), transparent);
-  animation: slHoloSweep 4.8s linear infinite;
+  animation: slHoloSweep 1.6s ease-out 1 forwards;
+  will-change: transform, opacity;
 }
 
 .sl-sys-head {

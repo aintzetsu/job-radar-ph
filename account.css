@@ -43,7 +43,6 @@
   max-height: 90dvh;
   padding: 22px;
   background: var(--panel);
-  backdrop-filter: blur(22px) saturate(160%);
   color: var(--ink);
   border: 1.5px solid var(--mint);
   border-radius: 12px;

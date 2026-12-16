@@ -1,7 +1,6 @@
 .application-dialog {
   color: var(--ink, #eef6ff);
   background: var(--panel, #081124);
-  backdrop-filter: blur(24px) saturate(170%);
   border: 1px solid var(--line, rgba(56, 189, 248, 0.45));
   border-radius: 14px;
   padding: 0;

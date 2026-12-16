@@ -2288,9 +2288,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
   }
 
+  let trackerSearchTimer = null;
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value.trim();
-    render();
+    clearTimeout(trackerSearchTimer);
+    trackerSearchTimer = setTimeout(() => render(), 140);
   });
 
   listBtn.addEventListener('click', () => {

@@ -299,16 +299,28 @@ export function typewriteText(el, text, { speed = 18, onTick = null, signal = nu
 
 /** #9 Expanded Pure-WebAudio System Soundscape + Optional Dungeon Ambient Drone. */
 export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
+  let sfxCtx = null;
   let ambCtx = null;
   let ambNodes = null;
   let ambOn = false;
 
+  function getSharedCtx() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sfxCtx || sfxCtx.state === 'closed') {
+      sfxCtx = new AudioCtx();
+    }
+    if (sfxCtx.state === 'suspended') {
+      sfxCtx.resume().catch(() => {});
+    }
+    return sfxCtx;
+  }
+
   function play(kind = 'ping') {
     if (!isSfxEnabled()) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = getSharedCtx();
+      if (!ctx) return;
       const now = ctx.currentTime;
       const playNote = (freq, start, dur, type = 'sine', vol = 0.045) => {
         const osc = ctx.createOscillator();
@@ -325,7 +337,7 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
       };
 
       if (kind === 'tick') {
-        playNote(1320, 0, 0.03, 'square', 0.012);
+        playNote(1320, 0, 0.025, 'square', 0.01);
       } else if (kind === 'unfold') {
         playNote(440, 0, 0.14, 'sine', 0.032);
         playNote(880, 0.04, 0.22, 'triangle', 0.035);
@@ -353,7 +365,6 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
         playNote(659.25, 0, 0.24, 'sine', 0.04);
         playNote(987.77, 0.06, 0.28, 'sine', 0.035);
       }
-      setTimeout(() => ctx.close().catch(() => {}), 1500);
     } catch {}
   }
 
