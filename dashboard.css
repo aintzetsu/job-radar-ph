@@ -5305,6 +5305,13 @@ dialog::backdrop {
   text-align: center;
   padding: 24px 26px 26px;
 }
+.sl-intro-step {
+  display: grid;
+  gap: 12px;
+}
+.sl-intro-step[hidden] {
+  display: none;
+}
 .sl-intro-headline {
   margin: 0;
   font-family: var(--font-display);

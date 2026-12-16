@@ -768,12 +768,30 @@
         <span class="sl-sys-wing" aria-hidden="true"></span>
       </div>
       <div class="sl-sys-body sl-intro-body">
-        <p id="sl-intro-line1" class="sl-intro-headline"></p>
-        <p id="sl-intro-line2" class="sl-sys-message"></p>
-        <p id="sl-intro-warn" class="sl-intro-warn" hidden></p>
-        <div class="sl-sys-actions">
-          <button type="button" id="sl-intro-decline" class="sl-sys-btn-cancel">✕ Decline</button>
-          <button type="button" id="sl-intro-accept" class="sl-sys-btn-confirm">✓ Accept</button>
+        <form id="sl-intro-step-name" class="sl-intro-step">
+          <p id="sl-intro-name-head" class="sl-intro-headline">IDENTIFY YOURSELF, CANDIDATE.</p>
+          <p class="sl-sys-message">Enter the Hunter Callsign you want inscribed into the System.</p>
+          <div class="sl-sys-field">
+            <div class="sl-sys-input-wrap">
+              <input id="sl-intro-name-input" class="is-uppercase" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="E.G. JINWOO" required>
+            </div>
+            <div class="sl-sys-field-meta">
+              <span class="sl-sys-hint">Max 24 chars · Auto-formatted UPPERCASE</span>
+              <span id="sl-intro-name-count" class="sl-sys-count">0/24</span>
+            </div>
+          </div>
+          <div class="sl-sys-actions">
+            <button type="submit" id="sl-intro-name-next" class="sl-sys-btn-confirm">⚡ Register Callsign →</button>
+          </div>
+        </form>
+        <div id="sl-intro-step-accept" class="sl-intro-step" hidden>
+          <p id="sl-intro-line1" class="sl-intro-headline"></p>
+          <p id="sl-intro-line2" class="sl-sys-message"></p>
+          <p id="sl-intro-warn" class="sl-intro-warn" hidden></p>
+          <div class="sl-sys-actions">
+            <button type="button" id="sl-intro-decline" class="sl-sys-btn-cancel">✕ Decline</button>
+            <button type="button" id="sl-intro-accept" class="sl-sys-btn-confirm">✓ Accept &amp; Choose Class</button>
+          </div>
         </div>
       </div>
       <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>

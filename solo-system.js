@@ -435,8 +435,8 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
   };
 }
 
-/** #1 First-Time Player Awakening Intro ("You have acquired the qualifications to be a Player"). */
-export function showAwakeningIntro({ audio, onAccept, force = false } = {}) {
+/** #1 3-Step First-Time Player Awakening Intro: (1) Ask Name -> (2) "You have acquired the qualifications to be a Player" -> (3) Pick a Class. */
+export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccept, force = false } = {}) {
   if (!force) {
     try {
       if (localStorage.getItem(AWAKENED_INTRO_KEY) === '1') return false;
@@ -444,38 +444,95 @@ export function showAwakeningIntro({ audio, onAccept, force = false } = {}) {
   }
   const dlg = document.getElementById('sl-intro-dialog');
   if (!dlg) return false;
+  const tagEl = dlg.querySelector('#sl-intro-title');
+  const stepNameForm = dlg.querySelector('#sl-intro-step-name');
+  const nameHeadEl = dlg.querySelector('#sl-intro-name-head');
+  const nameInput = dlg.querySelector('#sl-intro-name-input');
+  const nameCount = dlg.querySelector('#sl-intro-name-count');
+  const stepAccept = dlg.querySelector('#sl-intro-step-accept');
   const line1 = dlg.querySelector('#sl-intro-line1');
   const line2 = dlg.querySelector('#sl-intro-line2');
   const warnEl = dlg.querySelector('#sl-intro-warn');
   const acceptBtn = dlg.querySelector('#sl-intro-accept');
   const declineBtn = dlg.querySelector('#sl-intro-decline');
+
+  let chosenName = String(initialName || '').trim().toUpperCase().slice(0, 24);
+  if (chosenName === 'HUNTER') chosenName = '';
   let declineClicks = 0;
   let ctrl = new AbortController();
 
+  // Reset to Step 1 (Ask Name)
+  if (tagEl) tagEl.textContent = 'STEP 1/3 · HUNTER REGISTRATION';
+  if (stepNameForm) stepNameForm.hidden = false;
+  if (stepAccept) stepAccept.hidden = true;
   if (warnEl) warnEl.hidden = true;
   if (line1) line1.textContent = '';
   if (line2) line2.textContent = '';
   dlg.classList.remove('is-danger-shake');
+  if (nameInput) nameInput.value = chosenName;
+  const syncCount = () => {
+    if (nameCount && nameInput) nameCount.textContent = `${nameInput.value.length}/24`;
+  };
+  syncCount();
 
   audio?.play('unfold');
   if (!dlg.open) dlg.showModal();
-
-  (async () => {
-    await typewriteText(line1, 'YOU HAVE ACQUIRED THE QUALIFICATIONS TO BE A PLAYER.', {
-      speed: 22,
+  if (nameHeadEl) {
+    typewriteText(nameHeadEl, 'IDENTIFY YOURSELF, CANDIDATE.', {
+      speed: 20,
       onTick: () => audio?.play('tick'),
       signal: ctrl.signal,
     });
-    await typewriteText(line2, 'Will you accept the System invitation and enter 500+ Live Dungeon Gates?', {
-      speed: 18,
-      signal: ctrl.signal,
-    });
-  })();
+  }
+  requestAnimationFrame(() => nameInput?.focus());
+
+  const goStep2 = () => {
+    ctrl.abort();
+    ctrl = new AbortController();
+    if (tagEl) tagEl.textContent = 'STEP 2/3 · SYSTEM NOTIFICATION';
+    if (stepNameForm) stepNameForm.hidden = true;
+    if (stepAccept) stepAccept.hidden = false;
+    audio?.play('unfold');
+    (async () => {
+      await typewriteText(
+        line1,
+        `${chosenName}, YOU HAVE ACQUIRED THE QUALIFICATIONS TO BE A PLAYER.`,
+        {
+          speed: 22,
+          onTick: () => audio?.play('tick'),
+          signal: ctrl.signal,
+        }
+      );
+      await typewriteText(
+        line2,
+        'Will you accept the System invitation, choose your starting Class, and enter 500+ Live Dungeon Gates?',
+        {
+          speed: 16,
+          signal: ctrl.signal,
+        }
+      );
+    })();
+  };
 
   const cleanup = () => {
     ctrl.abort();
+    stepNameForm?.removeEventListener('submit', handleNameSubmit);
+    nameInput?.removeEventListener('input', syncCount);
     acceptBtn?.removeEventListener('click', handleAccept);
     declineBtn?.removeEventListener('click', handleDecline);
+    dlg.removeEventListener('cancel', handleNativeCancel);
+  };
+
+  const handleNameSubmit = e => {
+    e.preventDefault();
+    const cleaned = String(nameInput?.value || '').trim().toUpperCase().slice(0, 24);
+    if (!cleaned) {
+      nameInput?.focus();
+      return;
+    }
+    chosenName = cleaned;
+    onSetName?.(chosenName);
+    goStep2();
   };
 
   const handleAccept = () => {
@@ -483,7 +540,7 @@ export function showAwakeningIntro({ audio, onAccept, force = false } = {}) {
     try { localStorage.setItem(AWAKENED_INTRO_KEY, '1'); } catch {}
     if (dlg.open) dlg.close();
     audio?.play('arise');
-    onAccept?.();
+    onAccept?.(chosenName);
   };
 
   const handleDecline = () => {
@@ -499,12 +556,19 @@ export function showAwakeningIntro({ audio, onAccept, force = false } = {}) {
           ? '[ ! ] WARNING: Your heart will stop in 0.02 seconds if you refuse. Will you accept?'
           : declineClicks === 2
             ? '[ ! ] SYSTEM OVERRIDE: 0.01 SECONDS REMAINING — ACCEPT TO AWAKEN!'
-            : '[ ! ] THE SYSTEM HAS CHOSEN YOU. PRESS [ ✓ ACCEPT ] TO CONTINUE.';
+            : '[ ! ] THE SYSTEM HAS CHOSEN YOU. PRESS [ ✓ ACCEPT & CHOOSE CLASS ] TO CONTINUE.';
     }
   };
 
+  const handleNativeCancel = () => {
+    cleanup();
+  };
+
+  stepNameForm?.addEventListener('submit', handleNameSubmit);
+  nameInput?.addEventListener('input', syncCount);
   acceptBtn?.addEventListener('click', handleAccept);
   declineBtn?.addEventListener('click', handleDecline);
+  dlg.addEventListener('cancel', handleNativeCancel);
   return true;
 }
 

@@ -3515,7 +3515,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '🪙 Open System Shop & Hunter Gold Inventory', hint: 'Shop', run: () => openSystemShop() },
     { group: 'SYSTEM ACTIONS', label: '🏆 Open Hunters Association Global Leaderboard', hint: 'Ranks', run: () => openLeaderboardDialog() },
     { group: 'SYSTEM ACTIONS', label: '🎉 Export "GATE CLEARED!" Victory Card PNG', hint: 'PNG', run: () => byId('sl-lic-victory')?.click() },
-    { group: 'SYSTEM ACTIONS', label: '🎬 Replay Player Awakening Intro ("[ ! ] Accept?")', hint: 'Intro', run: () => showAwakeningIntro({ audio: soloAudio, force: true, onAccept: () => openClassDialog(tracker.getHunterClass?.()) }) },
+    { group: 'SYSTEM ACTIONS', label: '🎬 Replay Player Awakening Intro (Name → Accept → Class)', hint: 'Intro', run: () => launchAwakeningSequence({ force: true }) },
     { group: 'SYSTEM ACTIONS', label: '📜 Inspect 12-Tier Class Ladder & 7 Titles', hint: 'Progress', run: () => openProgressionDialog() },
     { group: 'SYSTEM ACTIONS', label: '🎲 Enter Instant Random Dungeon', hint: 'D', run: () => byId('sl-instant-dungeon')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⛶ Toggle Raid Focus Mode (Full Workbench)', hint: 'F', run: () => byId('sl-focus-toggle')?.click() },
@@ -4554,16 +4554,43 @@ byId('sl-sandbox-add-gold')?.addEventListener('click', () => {
   playSystemChime('reward');
   showToast('Added +500 🪙 Sandbox Gold! Open System Shop to test purchases.');
 });
-byId('sl-sandbox-replay-intro')?.addEventListener('click', () => {
-  adminDialog?.close();
-  showAwakeningIntro({
+function launchAwakeningSequence({ force = false } = {}) {
+  const currentState = tracker.getHunterState?.() || {};
+  return showAwakeningIntro({
     audio: soloAudio,
-    force: true,
-    onAccept: () => {
+    initialName: currentState.hunterName || '',
+    force,
+    onSetName: chosenName => {
+      const signedIn = Boolean(account?.isSignedIn?.());
+      tracker.setHunterState?.(
+        {
+          hunterName: chosenName,
+          nameLocked: signedIn,
+        },
+        { silent: false }
+      );
+      updatePipelineStats();
+    },
+    onAccept: chosenName => {
       triggerShockwave('#38bdf8');
-      triggerSystemAlert('PLAYER REGISTERED', 'SYSTEM AWAKENING ACCEPTED · WELCOME TO GATEWORK', 'AWAKENING COMPLETE', { arise: true });
+      triggerSystemAlert(
+        `WELCOME, ${chosenName || 'PLAYER'}`,
+        'STEP 3/3 · CHOOSE YOUR STARTING HUNTER CLASS',
+        'AWAKENING ACCEPTED',
+        { arise: true }
+      );
+      setTimeout(() => {
+        if (!tracker.isClassLocked?.()) {
+          openClassDialog(tracker.getHunterClass?.());
+        }
+      }, 420);
     },
   });
+}
+
+byId('sl-sandbox-replay-intro')?.addEventListener('click', () => {
+  adminDialog?.close();
+  launchAwakeningSequence({ force: true });
 });
 byId('sl-sandbox-test-cutscene')?.addEventListener('click', () => {
   adminDialog?.close();
@@ -4587,19 +4614,13 @@ byId('sl-sandbox-toggle-penalty')?.addEventListener('click', () => {
   showToast(soloState.penaltyActive ? 'Penalty Zone ACTIVATED (check Status Window)' : 'Penalty Zone CLEARED');
 });
 
-// First-Time Player Awakening Intro OR Subtle System Boot Notification
+// First-Time Player Awakening Intro (Step 1: Name -> Step 2: Accept -> Step 3: Pick Class) OR Subtle System Boot Notification
 try {
   const hasAwakened = localStorage.getItem(AWAKENED_INTRO_KEY) === '1';
   if (!hasAwakened) {
     setTimeout(() => {
       if (!document.querySelector('dialog[open]')) {
-        showAwakeningIntro({
-          audio: soloAudio,
-          onAccept: () => {
-            triggerShockwave('#38bdf8');
-            triggerSystemAlert('WELCOME, PLAYER', 'SELECT YOUR STARTING CLASS OR SCAN 500+ GATES', 'SYSTEM INITIALIZED', { arise: true });
-          },
-        });
+        launchAwakeningSequence({ force: false });
       }
     }, 550);
   } else if (!sessionStorage.getItem('gatework-booted')) {
