@@ -1,0 +1,857 @@
+/**
+ * GATEWORK — Solo Leveling System Engine (solo-system.js)
+ * Houses:
+ *  - #1 First-Time Player Awakening Intro ("Will you accept?")
+ *  - #2 Daily Quest ("Strength Training") + Penalty Zone + Midnight PHT Timer
+ *  - #3 Interactive Dungeon Boss Battle (Interview Prep)
+ *  - #4 Interactive Shadow Extraction ("ARISE") + Named Commander Ranks
+ *  - #5 Red Gate & Double Dungeon Live Feed Modifiers
+ *  - #6 System Shop & Hunter Gold (Monarch Auras, License Frames, Consumables)
+ *  - #7 Live Mana Gate Radar Scanner
+ *  - #8 Hunters Association Global Leaderboard
+ *  - #9 Expanded WebAudio System Soundscape & Optional Dungeon Ambient Drone
+ *  - #10 LV.20 & LV.50 Dramatic Awakening Cutscene
+ *  - #11 "GATE CLEARED!" Victory Card PNG Generator
+ *  - #12 Typewriter System Narration
+ */
+
+import { CLASS_PROFILES, getClassRosterMeta, getMythicEvolution, isEvolvedClass } from './gamify.js';
+
+export const SOLO_STATE_KEY = 'gatework-solo-system-v1';
+export const AWAKENED_INTRO_KEY = 'gatework-awakened-intro-v1';
+
+export const SHOP_ITEMS = [
+  {
+    id: 'aura-abyss',
+    kind: 'aura',
+    accent: 'abyss',
+    name: 'Ashborn Abyss Aura',
+    icon: '🌑',
+    price: 80,
+    color: '#9333ea',
+    desc: 'Deep Shadow Monarch indigo-violet energy field with electric amethyst rails.',
+  },
+  {
+    id: 'aura-dragon',
+    kind: 'aura',
+    accent: 'dragon',
+    name: 'Antares Dragonflame Aura',
+    icon: '🐉',
+    price: 120,
+    color: '#f97316',
+    desc: 'Monarch of Destruction molten crimson-ember glow across the System HUD.',
+  },
+  {
+    id: 'aura-radiance',
+    kind: 'aura',
+    accent: 'radiance',
+    name: "Ruler's Radiance Aura",
+    icon: '✨',
+    price: 150,
+    color: '#38bdf8',
+    desc: 'Celestial brilliance of the Rulers — diamond white-cyan & gold energy refraction.',
+  },
+  {
+    id: 'frame-obsidian',
+    kind: 'frame',
+    frame: 'obsidian',
+    name: 'Obsidian Holo License Frame',
+    icon: '🖤',
+    price: 60,
+    color: '#6366f1',
+    desc: 'Upgrades your 3D Hunter License & PNG export with dark obsidian prism plating.',
+  },
+  {
+    id: 'frame-goldfoil',
+    kind: 'frame',
+    frame: 'goldfoil',
+    name: 'S-Rank Gold Foil License Frame',
+    icon: '👑',
+    price: 100,
+    color: '#fbbf24',
+    desc: 'National-Level Hunter brushed gold foil border & imperial seal glow.',
+  },
+  {
+    id: 'frame-glitch',
+    kind: 'frame',
+    frame: 'glitch',
+    name: 'Shadow Monarch Glitch Frame',
+    icon: '⚡',
+    price: 160,
+    color: '#c084fc',
+    desc: 'Chromatic violet-cyan sovereign glitch aura on your Hunter Association License.',
+  },
+  {
+    id: 'item-shield',
+    kind: 'consumable',
+    name: 'Streak Shield Scroll',
+    icon: '🛡',
+    price: 90,
+    color: '#22c55e',
+    desc: 'Automatically absorbs 1 missed day to block the Penalty Zone and protect your momentum.',
+  },
+  {
+    id: 'item-elixir',
+    kind: 'consumable',
+    name: 'Sovereign XP Elixir',
+    icon: '🧪',
+    price: 110,
+    color: '#38bdf8',
+    desc: 'Drink immediately to infuse +35 Bonus XP into your Hunter Awakening progression.',
+  },
+];
+
+/** Return current date string (YYYY-MM-DD) in Asia/Manila (PHT). */
+export function getPhtDateString(nowMs = Date.now()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(nowMs));
+    const y = parts.find(p => p.type === 'year')?.value;
+    const m = parts.find(p => p.type === 'month')?.value;
+    const d = parts.find(p => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {}
+  const d = new Date(nowMs + 8 * 3600000);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Return milliseconds remaining until next midnight Asia/Manila (PHT). */
+export function getMsUntilPhtMidnight(nowMs = Date.now()) {
+  const phtMs = nowMs + 8 * 3600000;
+  const dayMs = 86400000;
+  return dayMs - (phtMs % dayMs);
+}
+
+/** Format milliseconds as HH:MM:SS countdown string. */
+export function formatCountdown(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const s = String(totalSec % 60).padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
+/**
+ * #5 Red Gate & Double Dungeon Live Feed Classifier.
+ * Flags ultra-fresh high-match or high-compensation gates with special Solo Leveling events.
+ */
+export function getGateModifier(job, matchScore = 0, { phpMonthly = 0, nowMs = Date.now() } = {}) {
+  const ageHrs = job?.date ? Math.max(0, (nowMs - Number(job.date)) / 3600000) : Infinity;
+  const score = Number(matchScore) || 0;
+  const pay = Number(phpMonthly) || 0;
+  if ((ageHrs <= 8 && score >= 74) || pay >= 110000 || (score >= 86 && ageHrs <= 48)) {
+    return {
+      kind: 'double',
+      badge: '🌀 DOUBLE DUNGEON · 2× XP',
+      short: '🌀 DOUBLE',
+      mult: 2,
+      bonusGold: 40,
+      className: 'is-double-dungeon',
+      tip: 'Rare Double Dungeon detected — elite match or top-tier pay! Apply for 2× Bonus Gold & System glory.',
+    };
+  }
+  if ((ageHrs <= 24 && score >= 62) || pay >= 70000 || (ageHrs <= 6 && score >= 45)) {
+    return {
+      kind: 'red',
+      badge: '🔴 RED GATE · 1.5× XP',
+      short: '🔴 RED GATE',
+      mult: 1.5,
+      bonusGold: 20,
+      className: 'is-red-gate',
+      tip: 'Fresh high-priority Red Gate! Early applicants get massive interview advantage.',
+    };
+  }
+  return null;
+}
+
+/** #4 Named Commander Grade for Extracted Roles (tailored per class — Shadow Monarch gets iconic Igris/Beru/Bellion!). */
+export function getCommanderGrade(hunterClass = 'ASSASSIN', status = 'Interviewing', index = 0) {
+  const isShadow = hunterClass === 'SHADOW MONARCH';
+  if (isShadow) {
+    if (status === 'Offer') {
+      const top = ['BELLION · GRAND MARSHAL', 'BERU · MARSHAL GRADE', 'IGRIS · COMMANDER GRADE'];
+      return { rank: 'MARSHAL', title: top[index % top.length], icon: '👑', color: '#c084fc' };
+    }
+    const mid = ['IGRIS · KNIGHT COMMANDER', 'TANK · ELITE KNIGHT', 'TUSK · HIGH ORC MAGE', 'IRON · VANGUARD KNIGHT'];
+    return { rank: 'ELITE KNIGHT', title: mid[index % mid.length], icon: '⚔️', color: '#a855f7' };
+  }
+  const rm = getClassRosterMeta(hunterClass);
+  const unitLabel =
+    status === 'Offer'
+      ? (rm.offerTiers?.[index % (rm.offerTiers?.length || 1)] || rm.rosterTitle || 'COMMANDER')
+      : (rm.interviewTiers?.[index % (rm.interviewTiers?.length || 1)] || rm.rosterTitle || 'VANGUARD');
+  if (status === 'Offer') {
+    return { rank: 'S-GRADE', title: `APEX ${String(unitLabel).toUpperCase()}`, icon: '👑', color: rm.color || '#fbbf24' };
+  }
+  return { rank: 'A-GRADE', title: `ELITE ${String(unitLabel).toUpperCase()}`, icon: '✦', color: rm.color || '#38bdf8' };
+}
+
+/** #6 Compute total Hunter Gold earned minus spent. */
+export function computeHunterGold({ entries = [], outreach = [], streakDays = 0, soloState = null } = {}) {
+  const applied = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
+  const interviews = entries.filter(e => e.status === 'Interviewing').length;
+  const offers = entries.filter(e => e.status === 'Offer').length;
+  const extracted = entries.filter(e => e.extracted).length;
+  const earned =
+    applied * 20 +
+    interviews * 50 +
+    offers * 150 +
+    outreach.length * 25 +
+    extracted * 30 +
+    streakDays * 10 +
+    (Number(soloState?.bonusGold) || 0);
+  const spent = Number(soloState?.goldSpent) || 0;
+  return {
+    gold: Math.max(0, earned - spent),
+    earned,
+    spent,
+  };
+}
+
+export function defaultSoloState(todayPht = getPhtDateString()) {
+  return {
+    bonusXp: 0,
+    bonusGold: 0,
+    goldSpent: 0,
+    unlockedShopIds: [],
+    licenseFrame: 'default',
+    streakShields: 0,
+    leaderboardOptIn: true,
+    bossClears: 0,
+    penaltyActive: false,
+    lastActiveDate: '',
+    daily: {
+      date: todayPht,
+      reviewed: 0,
+      tailored: 0,
+      claimed: false,
+      reward: '',
+    },
+  };
+}
+
+/** Normalize persisted soloSystem object safely. */
+export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
+  const base = defaultSoloState(todayPht);
+  if (!raw || typeof raw !== 'object') return base;
+  const d = raw.daily && typeof raw.daily === 'object' ? raw.daily : {};
+  const sameDay = d.date === todayPht;
+  return {
+    bonusXp: Math.max(0, Math.min(10000, Math.floor(Number(raw.bonusXp) || 0))),
+    bonusGold: Math.max(0, Math.min(50000, Math.floor(Number(raw.bonusGold) || 0))),
+    goldSpent: Math.max(0, Math.min(50000, Math.floor(Number(raw.goldSpent) || 0))),
+    unlockedShopIds: Array.isArray(raw.unlockedShopIds) ? [...new Set(raw.unlockedShopIds.map(String))].slice(0, 20) : [],
+    licenseFrame: ['default', 'obsidian', 'goldfoil', 'glitch'].includes(raw.licenseFrame) ? raw.licenseFrame : 'default',
+    streakShields: Math.max(0, Math.min(10, Math.floor(Number(raw.streakShields) || 0))),
+    leaderboardOptIn: raw.leaderboardOptIn !== false,
+    bossClears: Math.max(0, Math.min(500, Math.floor(Number(raw.bossClears) || 0))),
+    penaltyActive: Boolean(raw.penaltyActive),
+    lastActiveDate: typeof raw.lastActiveDate === 'string' ? raw.lastActiveDate : '',
+    daily: sameDay
+      ? {
+          date: todayPht,
+          reviewed: Math.max(0, Math.min(99, Math.floor(Number(d.reviewed) || 0))),
+          tailored: Math.max(0, Math.min(99, Math.floor(Number(d.tailored) || 0))),
+          claimed: Boolean(d.claimed),
+          reward: typeof d.reward === 'string' ? d.reward : '',
+        }
+      : { date: todayPht, reviewed: 0, tailored: 0, claimed: false, reward: '' },
+  };
+}
+
+/** #12 Letter-by-letter anime System Typewriter narrator. */
+export function typewriteText(el, text, { speed = 18, onTick = null, signal = null } = {}) {
+  if (!el) return Promise.resolve();
+  const full = String(text ?? '');
+  const reduced =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+      document.documentElement.dataset.fx === 'calm');
+  if (reduced || !full) {
+    el.textContent = full;
+    return Promise.resolve();
+  }
+  el.textContent = '';
+  return new Promise(resolve => {
+    let i = 0;
+    const step = () => {
+      if (signal?.aborted) {
+        el.textContent = full;
+        resolve();
+        return;
+      }
+      i += 1;
+      el.textContent = full.slice(0, i);
+      if (onTick && i % 3 === 0 && full[i - 1] !== ' ') onTick();
+      if (i >= full.length) {
+        resolve();
+        return;
+      }
+      setTimeout(step, speed);
+    };
+    step();
+  });
+}
+
+/** #9 Expanded Pure-WebAudio System Soundscape + Optional Dungeon Ambient Drone. */
+export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
+  let ambCtx = null;
+  let ambNodes = null;
+  let ambOn = false;
+
+  function play(kind = 'ping') {
+    if (!isSfxEnabled()) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const playNote = (freq, start, dur, type = 'sine', vol = 0.045) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.exponentialRampToValueAtTime(vol, now + start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.04);
+      };
+
+      if (kind === 'tick') {
+        playNote(1320, 0, 0.03, 'square', 0.012);
+      } else if (kind === 'unfold') {
+        playNote(440, 0, 0.14, 'sine', 0.032);
+        playNote(880, 0.04, 0.22, 'triangle', 0.035);
+        playNote(1318.5, 0.09, 0.26, 'sine', 0.028);
+      } else if (kind === 'heartbeat') {
+        playNote(72, 0, 0.16, 'sine', 0.09);
+        playNote(60, 0.18, 0.2, 'sine', 0.075);
+      } else if (kind === 'crit') {
+        playNote(196, 0, 0.12, 'sawtooth', 0.06);
+        playNote(587.3, 0.03, 0.18, 'triangle', 0.055);
+        playNote(1174.7, 0.07, 0.28, 'sine', 0.045);
+      } else if (kind === 'reward') {
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => playNote(f, idx * 0.055, 0.36, 'triangle', 0.048));
+      } else if (kind === 'penalty') {
+        playNote(155.56, 0, 0.24, 'sawtooth', 0.05);
+        playNote(146.83, 0.22, 0.32, 'sawtooth', 0.055);
+      } else if (kind === 'cutscene') {
+        playNote(110, 0, 0.9, 'sawtooth', 0.055);
+        playNote(220, 0.12, 0.85, 'triangle', 0.048);
+        playNote(440, 0.28, 0.8, 'sine', 0.05);
+        playNote(880, 0.48, 0.9, 'sine', 0.042);
+      } else if (kind === 'arise') {
+        [146.8, 220, 440, 659.25].forEach((f, idx) => playNote(f, idx * 0.06, 0.72, idx === 0 ? 'sawtooth' : 'sine', 0.06));
+      } else {
+        playNote(659.25, 0, 0.24, 'sine', 0.04);
+        playNote(987.77, 0.06, 0.28, 'sine', 0.035);
+      }
+      setTimeout(() => ctx.close().catch(() => {}), 1500);
+    } catch {}
+  }
+
+  function setAmbience(enabled) {
+    ambOn = Boolean(enabled);
+    if (!ambOn) {
+      if (ambNodes) {
+        try {
+          ambNodes.osc1.stop();
+          ambNodes.osc2.stop();
+          ambNodes.lfo.stop();
+        } catch {}
+        ambNodes = null;
+      }
+      if (ambCtx) {
+        ambCtx.close().catch(() => {});
+        ambCtx = null;
+      }
+      return false;
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        ambOn = false;
+        return false;
+      }
+      ambCtx = new AudioCtx();
+      const master = ambCtx.createGain();
+      master.gain.value = 0.022;
+      const filter = ambCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 210;
+
+      const osc1 = ambCtx.createOscillator();
+      osc1.type = 'sine';
+      osc1.frequency.value = 55; // Deep A1 dungeon hum
+      const osc2 = ambCtx.createOscillator();
+      osc2.type = 'triangle';
+      osc2.frequency.value = 82.41; // E2 fifth drone
+
+      const lfo = ambCtx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.18;
+      const lfoGain = ambCtx.createGain();
+      lfoGain.gain.value = 65;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(master);
+      master.connect(ambCtx.destination);
+      osc1.start();
+      osc2.start();
+      lfo.start();
+      ambNodes = { osc1, osc2, lfo, master };
+      return true;
+    } catch {
+      ambOn = false;
+      return false;
+    }
+  }
+
+  return {
+    play,
+    setAmbience,
+    isAmbienceOn: () => ambOn,
+  };
+}
+
+/** #1 First-Time Player Awakening Intro ("You have acquired the qualifications to be a Player"). */
+export function showAwakeningIntro({ audio, onAccept, force = false } = {}) {
+  if (!force) {
+    try {
+      if (localStorage.getItem(AWAKENED_INTRO_KEY) === '1') return false;
+    } catch {}
+  }
+  const dlg = document.getElementById('sl-intro-dialog');
+  if (!dlg) return false;
+  const line1 = dlg.querySelector('#sl-intro-line1');
+  const line2 = dlg.querySelector('#sl-intro-line2');
+  const warnEl = dlg.querySelector('#sl-intro-warn');
+  const acceptBtn = dlg.querySelector('#sl-intro-accept');
+  const declineBtn = dlg.querySelector('#sl-intro-decline');
+  let declineClicks = 0;
+  let ctrl = new AbortController();
+
+  if (warnEl) warnEl.hidden = true;
+  if (line1) line1.textContent = '';
+  if (line2) line2.textContent = '';
+  dlg.classList.remove('is-danger-shake');
+
+  audio?.play('unfold');
+  if (!dlg.open) dlg.showModal();
+
+  (async () => {
+    await typewriteText(line1, 'YOU HAVE ACQUIRED THE QUALIFICATIONS TO BE A PLAYER.', {
+      speed: 22,
+      onTick: () => audio?.play('tick'),
+      signal: ctrl.signal,
+    });
+    await typewriteText(line2, 'Will you accept the System invitation and enter 500+ Live Dungeon Gates?', {
+      speed: 18,
+      signal: ctrl.signal,
+    });
+  })();
+
+  const cleanup = () => {
+    ctrl.abort();
+    acceptBtn?.removeEventListener('click', handleAccept);
+    declineBtn?.removeEventListener('click', handleDecline);
+  };
+
+  const handleAccept = () => {
+    cleanup();
+    try { localStorage.setItem(AWAKENED_INTRO_KEY, '1'); } catch {}
+    if (dlg.open) dlg.close();
+    audio?.play('arise');
+    onAccept?.();
+  };
+
+  const handleDecline = () => {
+    declineClicks += 1;
+    audio?.play('heartbeat');
+    dlg.classList.remove('is-danger-shake');
+    void dlg.offsetWidth;
+    dlg.classList.add('is-danger-shake');
+    if (warnEl) {
+      warnEl.hidden = false;
+      warnEl.textContent =
+        declineClicks === 1
+          ? '[ ! ] WARNING: Your heart will stop in 0.02 seconds if you refuse. Will you accept?'
+          : declineClicks === 2
+            ? '[ ! ] SYSTEM OVERRIDE: 0.01 SECONDS REMAINING — ACCEPT TO AWAKEN!'
+            : '[ ! ] THE SYSTEM HAS CHOSEN YOU. PRESS [ ✓ ACCEPT ] TO CONTINUE.';
+    }
+  };
+
+  acceptBtn?.addEventListener('click', handleAccept);
+  declineBtn?.addEventListener('click', handleDecline);
+  return true;
+}
+
+/** #10 Dramatic Full-Screen LV.20 / LV.50 Awakening Cutscene with Typewriter Narration. */
+export function playAwakeningCutscene({ stage = 'lv20', baseClass, targetClass, stat, mythicForm = null, audio, onComplete } = {}) {
+  const overlay = document.getElementById('sl-cutscene-overlay');
+  if (!overlay) {
+    onComplete?.();
+    return;
+  }
+  const tagEl = overlay.querySelector('#sl-cut-tag');
+  const narEl = overlay.querySelector('#sl-cut-narration');
+  const crestEl = overlay.querySelector('#sl-cut-crest');
+  const nameEl = overlay.querySelector('#sl-cut-name');
+  const subEl = overlay.querySelector('#sl-cut-sub');
+  const skipBtn = overlay.querySelector('#sl-cut-skip');
+  const isMythic = stage === 'lv50' && mythicForm;
+
+  overlay.dataset.stage = isMythic ? 'mythic' : 'lv20';
+  overlay.style.setProperty('--cut-color', isMythic ? (mythicForm.color || '#fbbf24') : (CLASS_PROFILES[targetClass]?.color || '#a855f7'));
+  overlay.hidden = false;
+  if (tagEl) tagEl.textContent = isMythic ? '👑 LV.50 STRONGEST EVOLUTION' : '⚡ LV.20 HIDDEN JOB CHANGE';
+  if (crestEl) {
+    crestEl.textContent = isMythic ? mythicForm.crest : (CLASS_PROFILES[targetClass]?.crest || '⚡');
+    crestEl.classList.remove('is-revealed');
+  }
+  if (nameEl) {
+    nameEl.textContent = isMythic ? mythicForm.name : targetClass;
+    nameEl.classList.remove('is-revealed');
+  }
+  if (subEl) {
+    subEl.textContent = isMythic
+      ? `${baseClass} ▸ ${targetClass} ▸ ${mythicForm.name} · ${mythicForm.surgeLabel}`
+      : `${baseClass} ▸ ${targetClass} · 12-TIER LADDER TRANSFORMED!`;
+    subEl.classList.remove('is-revealed');
+  }
+
+  let finished = false;
+  const ctrl = new AbortController();
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    ctrl.abort();
+    skipBtn?.removeEventListener('click', finish);
+    overlay.hidden = true;
+    onComplete?.();
+  };
+  skipBtn?.addEventListener('click', finish);
+
+  audio?.play('cutscene');
+  (async () => {
+    const beat1 = isMythic
+      ? `THE ARCHITECT RECOGNIZES YOUR LV.50 SOVEREIGNTY, ${targetClass}...`
+      : `THE SYSTEM RECOGNIZES YOUR DOMINANT ${stat || 'MANA'} RESONANCE...`;
+    await typewriteText(narEl, beat1, { speed: 22, onTick: () => audio?.play('tick'), signal: ctrl.signal });
+    if (finished) return;
+    await new Promise(r => setTimeout(r, 550));
+    if (finished) return;
+
+    const beat2 = isMythic
+      ? 'SHATTERING THE FINAL MYTHIC SEAL — BEHOLD YOUR STRONGEST FORM!'
+      : 'BREAKING THE HIDDEN EVOLUTION SEAL — ARISE INTO YOUR NEW CLASS!';
+    await typewriteText(narEl, beat2, { speed: 20, onTick: () => audio?.play('tick'), signal: ctrl.signal });
+    if (finished) return;
+
+    audio?.play('arise');
+    crestEl?.classList.add('is-revealed');
+    nameEl?.classList.add('is-revealed');
+    subEl?.classList.add('is-revealed');
+    await new Promise(r => setTimeout(r, 2300));
+    finish();
+  })();
+}
+
+/** #3 Interactive Dungeon Boss Battle inside Interview Prep Modal. */
+export function mountBossBattle(container, { job, questionsCount = 4, onBossDefeated, audio } = {}) {
+  if (!container) return null;
+  const totalHits = Math.max(3, Math.min(6, questionsCount));
+  let bossHp = 100;
+  let hits = 0;
+  let defeated = false;
+
+  const box = document.createElement('section');
+  box.className = 'sl-boss-arena';
+  box.innerHTML = `
+    <div class="sl-boss-head">
+      <div>
+        <span class="sl-boss-tag">⚔ DUNGEON BOSS ENCOUNTER</span>
+        <strong class="sl-boss-name">BOSS: ${(job?.company || 'EMPLOYER').toUpperCase()} — ${(job?.title || 'INTERVIEW GATE').toUpperCase()}</strong>
+      </div>
+      <span class="sl-boss-hp-num" id="sl-boss-hp-num">HP 100%</span>
+    </div>
+    <div class="sl-boss-track"><div class="sl-boss-fill" id="sl-boss-fill" style="width:100%"></div></div>
+    <div class="sl-boss-foot">
+      <span id="sl-boss-status">Master each interview question below to deal CRITICAL damage and clear the Dungeon!</span>
+      <span class="sl-boss-reward">CLEAR REWARD: +15 XP · +40 🪙 G</span>
+    </div>
+    <div class="sl-boss-dmg-layer" id="sl-boss-dmg-layer" aria-hidden="true"></div>
+  `;
+  container.prepend(box);
+
+  const hpNum = box.querySelector('#sl-boss-hp-num');
+  const hpFill = box.querySelector('#sl-boss-fill');
+  const statusEl = box.querySelector('#sl-boss-status');
+  const dmgLayer = box.querySelector('#sl-boss-dmg-layer');
+
+  function dealHit(label = 'CRITICAL HIT!') {
+    if (defeated) return;
+    hits += 1;
+    const dmg = Math.ceil(100 / totalHits);
+    bossHp = hits >= totalHits ? 0 : Math.max(0, bossHp - dmg);
+    if (hpFill) hpFill.style.width = `${bossHp}%`;
+    if (hpNum) hpNum.textContent = bossHp > 0 ? `HP ${bossHp}%` : 'DEFEATED ✦';
+    box.classList.remove('is-hit');
+    void box.offsetWidth;
+    box.classList.add('is-hit');
+    audio?.play('crit');
+
+    if (dmgLayer) {
+      const pop = document.createElement('span');
+      pop.className = 'sl-boss-dmg-pop';
+      pop.textContent = `${label} -${dmg}%`;
+      pop.style.left = `${22 + Math.round(Math.random() * 54)}%`;
+      dmgLayer.append(pop);
+      setTimeout(() => pop.remove(), 950);
+    }
+
+    if (bossHp <= 0 && !defeated) {
+      defeated = true;
+      box.classList.add('is-cleared');
+      if (statusEl) statusEl.textContent = '🏆 DUNGEON CLEARED! Interview Boss defeated — +15 Bonus XP & +40 Hunter Gold awarded!';
+      audio?.play('reward');
+      onBossDefeated?.(job);
+    } else if (statusEl) {
+      statusEl.textContent = `Boss staggered! ${totalHits - hits} more question${totalHits - hits === 1 ? '' : 's'} mastered to clear the Dungeon.`;
+    }
+  }
+
+  return { dealHit };
+}
+
+/** #4 Interactive Shadow Extraction ("ARISE") Modal for Interviewing / Offer Roles. */
+export function openExtractionModal({ job, status, hunterClass, audio, onConfirm } = {}) {
+  const dlg = document.getElementById('sl-extract-dialog');
+  if (!dlg || !job) return;
+  const rm = getClassRosterMeta(hunterClass);
+  const grade = getCommanderGrade(hunterClass, status, Math.floor(Math.random() * 4));
+  const isShadow = hunterClass === 'SHADOW MONARCH';
+
+  dlg.style.setProperty('--ext-color', grade.color || '#a855f7');
+  const tagEl = dlg.querySelector('#sl-ext-tag');
+  const titleEl = dlg.querySelector('#sl-ext-title');
+  const descEl = dlg.querySelector('#sl-ext-desc');
+  const gradeEl = dlg.querySelector('#sl-ext-grade');
+  const confirmBtn = dlg.querySelector('#sl-ext-confirm');
+  const skipBtn = dlg.querySelector('#sl-ext-skip');
+
+  if (tagEl) tagEl.textContent = isShadow ? 'SHADOW EXTRACTION POSSIBLE' : `${hunterClass} RECRUITMENT POSSIBLE`;
+  if (titleEl) titleEl.textContent = isShadow ? 'A R I S E' : rm.surgeTitle;
+  if (descEl) {
+    descEl.textContent = `Dense mana residue detected at ${job.company || 'Employer'} (${job.title}). Extract this ${status} quest into your ${rm.rosterTitle} as a Named Commander?`;
+  }
+  if (gradeEl) gradeEl.textContent = `${grade.icon} ${grade.title} · +30 🪙 G`;
+  if (confirmBtn) confirmBtn.textContent = isShadow ? '⚡ ARISE — EXTRACT SHADOW' : `⚡ ${rm.surgeLabel} — RECRUIT`;
+
+  const cleanup = () => {
+    confirmBtn?.removeEventListener('click', handleYes);
+    skipBtn?.removeEventListener('click', handleNo);
+  };
+  const handleYes = () => {
+    cleanup();
+    if (dlg.open) dlg.close();
+    audio?.play('arise');
+    onConfirm?.({ job, grade });
+  };
+  const handleNo = () => {
+    cleanup();
+    if (dlg.open) dlg.close();
+  };
+
+  confirmBtn?.addEventListener('click', handleYes);
+  skipBtn?.addEventListener('click', handleNo);
+  audio?.play('unfold');
+  if (!dlg.open) dlg.showModal();
+}
+
+/** #7 Render Interactive Live Mana Gate Radar Scanner SVG/DOM inside #sl-mana-radar. */
+export function renderManaRadar(container, matches, { onSelectJob } = {}) {
+  if (!container) return;
+  const top = (matches || []).slice(0, 14);
+  if (!top.length) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+
+  const blipsHtml = top
+    .map((m, idx) => {
+      const score = Math.round(m.resumeMatch?.score ?? Math.max(35, 84 - idx * 4));
+      const rank = score >= 80 ? 'S' : score >= 60 ? 'A' : 'B';
+      // Higher match = closer to radar center!
+      const radiusPct = Math.max(12, Math.min(44, 46 - ((score - 25) / 75) * 32));
+      const angleRad = ((idx * 137.5) % 360) * (Math.PI / 180);
+      const x = 50 + Math.cos(angleRad) * radiusPct;
+      const y = 50 + Math.sin(angleRad) * radiusPct;
+      return `<button type="button" class="sl-radar-blip is-${rank.toLowerCase()}" data-radar-idx="${idx}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="[${rank}-RANK · ${score}%] ${String(m.job.title || '').replaceAll('"', '&quot;')} @ ${String(m.job.company || '').replaceAll('"', '&quot;')}" aria-label="${rank}-Rank gate: ${String(m.job.title || '').replaceAll('"', '&quot;')}"></button>`;
+    })
+    .join('');
+
+  const sCount = top.filter(m => (m.resumeMatch?.score ?? 0) >= 80).length;
+  const aCount = top.filter(m => {
+    const s = m.resumeMatch?.score ?? 0;
+    return s >= 60 && s < 80;
+  }).length;
+
+  container.innerHTML = `
+    <div class="sl-radar-dish" aria-label="Live Mana Gate Radar">
+      <div class="sl-radar-ring r1"></div>
+      <div class="sl-radar-ring r2"></div>
+      <div class="sl-radar-ring r3"></div>
+      <div class="sl-radar-cross"></div>
+      <div class="sl-radar-sweep"></div>
+      ${blipsHtml}
+    </div>
+    <div class="sl-radar-info">
+      <div class="sl-radar-head">
+        <strong>◈ MANA GATE RADAR</strong>
+        <span class="sl-radar-counts">${sCount} S-RANK · ${aCount} A-RANK DETECTED</span>
+      </div>
+      <p id="sl-radar-readout">Click any glowing mana blip to lock onto that Dungeon Gate immediately.</p>
+      <div class="sl-radar-legend">
+        <span><i class="dot-s"></i> S-Rank (80%+)</span>
+        <span><i class="dot-a"></i> A-Rank (60%+)</span>
+        <span><i class="dot-b"></i> B-Rank Gate</span>
+      </div>
+    </div>
+  `;
+
+  const readout = container.querySelector('#sl-radar-readout');
+  container.querySelectorAll('[data-radar-idx]').forEach(btn => {
+    const idx = Number(btn.dataset.radarIdx);
+    const item = top[idx];
+    if (!item) return;
+    btn.addEventListener('mouseenter', () => {
+      if (readout) {
+        const sc = item.resumeMatch ? `${Math.round(item.resumeMatch.score)}% Match · ` : '';
+        readout.textContent = `LOCKED: ${sc}${item.job.title} @ ${item.job.company || 'Employer'}`;
+      }
+    });
+    btn.addEventListener('click', () => onSelectJob?.(item.job));
+  });
+}
+
+/** #11 Export 1200x630 "GATE CLEARED!" Social Victory Card PNG (LinkedIn / Discord ready). */
+export function exportVictoryCardPng({ profile, mythicForm = null, company = '', role = '', frame = 'default' } = {}) {
+  if (!profile) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 630;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const isGold = frame === 'goldfoil' || Boolean(mythicForm);
+  const accent = isGold ? '#fbbf24' : frame === 'glitch' ? '#c084fc' : profile.color || '#38bdf8';
+
+  const bg = ctx.createLinearGradient(0, 0, 1200, 630);
+  bg.addColorStop(0, '#040a1a');
+  bg.addColorStop(0.5, '#07142e');
+  bg.addColorStop(1, '#02050f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1200, 630);
+
+  // Subtle blueprint grid
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= 1200; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 630); ctx.stroke();
+  }
+  for (let y = 0; y <= 630; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1200, y); ctx.stroke();
+  }
+
+  // Outer energy frame & glowing top/bottom projection rails
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(26, 26, 1148, 578);
+
+  const railGrad = ctx.createLinearGradient(120, 0, 1080, 0);
+  railGrad.addColorStop(0, 'transparent');
+  railGrad.addColorStop(0.45, accent);
+  railGrad.addColorStop(0.5, '#ffffff');
+  railGrad.addColorStop(0.55, accent);
+  railGrad.addColorStop(1, 'transparent');
+  ctx.fillStyle = railGrad;
+  ctx.fillRect(120, 24, 960, 5);
+  ctx.fillRect(120, 601, 960, 5);
+
+  // Header kicker
+  ctx.fillStyle = accent;
+  ctx.font = '700 22px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('[ ! ] SYSTEM NOTIFICATION  ·  GATEWORK HUNTER SYSTEM', 600, 88);
+
+  // Main Headline
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 66px sans-serif';
+  ctx.fillText('DUNGEON GATE CLEARED!', 600, 174);
+
+  // Guild / Offer Line
+  const targetCompany = company || (profile.guild && profile.guild !== 'SOLO HUNTER' ? profile.guild : 'NEW CAREER MILESTONE');
+  ctx.fillStyle = accent;
+  ctx.font = '700 30px sans-serif';
+  ctx.fillText(role ? `${role.toUpperCase().slice(0, 44)}  @  ${targetCompany.toUpperCase().slice(0, 26)}` : `GUILD JOINED: ${targetCompany.toUpperCase()}`, 600, 232);
+
+  // Hunter identity block
+  const classLabel = mythicForm ? `${mythicForm.name} [LV.50 MYTHIC]` : profile.hunterClass;
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  ctx.fillRect(90, 272, 1020, 116);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(90, 272, 1020, 116);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = accent;
+  ctx.font = '800 44px sans-serif';
+  ctx.fillText(`[${profile.grade || 'E'}]`, 124, 344);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 34px sans-serif';
+  ctx.fillText(`PLAYER: ${profile.name}`, 250, 326);
+  ctx.fillStyle = '#bae6fd';
+  ctx.font = '600 22px monospace';
+  ctx.fillText(`CLASS: ${classLabel}  ·  LV.${profile.level}  ·  ${Number(profile.xp || 0).toLocaleString()} XP`, 250, 364);
+
+  // 5 Stats Strip
+  const stats = Array.isArray(profile.stats) ? profile.stats : [];
+  stats.forEach(([k, v], i) => {
+    const bx = 90 + i * 208;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.fillRect(bx, 418, 188, 102);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.strokeRect(bx, 418, 188, 102);
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = '700 18px monospace';
+    ctx.fillText(k, bx + 20, 452);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 36px sans-serif';
+    ctx.fillText(String(v), bx + 20, 500);
+  });
+
+  // Footer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 18px monospace';
+  ctx.fillText(`GATEWORK-APP.VERCEL.APP  ·  STREAK ${profile.streak || 0}D  ·  HUNTER VICTORY RECORD`, 600, 572);
+
+  const a = document.createElement('a');
+  const slug = String(profile.name || 'hunter').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `gatework-gate-cleared-${slug || 'hunter'}.png`;
+  a.click();
+}

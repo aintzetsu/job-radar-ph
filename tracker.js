@@ -1,5 +1,6 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
+import { getCommanderGrade } from './solo-system.js';
 import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
@@ -104,7 +105,7 @@ function downloadIcsReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onOpenEvolve, onEvolutionReady, onStatChange, onRequestSignIn, isSignedIn = () => false }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onOpenEvolve, onEvolutionReady, onStatChange, onRequestSignIn, isSignedIn = () => false, getBonusXp = () => 0 }) {
   let entries = [];
   let lastHunterLevel = null;
   let lastEvoUnlocked = null;
@@ -115,6 +116,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const savedSb = Number(sessionStorage.getItem('gatework-admin-sandbox-xp') || 0);
     if (Number.isFinite(savedSb) && savedSb > 0) adminSandboxXp = Math.min(25000, Math.floor(savedSb));
   } catch {}
+  const totalBonusXp = () => adminSandboxXp + Math.max(0, Math.floor(Number(getBonusXp?.()) || 0));
   let penaltyTimer = null;
   let outreach = [];
   let weeklyGoal = 15;
@@ -910,7 +912,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function renderRankAndGoal() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
@@ -1294,15 +1296,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     armyWrap.append(element('span', 'sl-army-label', `${rosterMeta.rosterTitle} (${summons.length} ${rosterMeta.unitPlural})`));
     if (summons.length) {
       const armyList = element('div', 'sl-army-list');
-      for (const s of summons) {
+      summons.forEach((s, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
+        const cmd = s.entry.extracted ? getCommanderGrade(hunterClass, s.entry.status, idx) : null;
         btn.className = `sl-summon-pill ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
-        btn.title = `${s.tier} · ${s.entry.job.title} (${s.entry.status}) — Click to inspect`;
-        btn.append(document.createTextNode(`${s.icon} `), element('b', '', s.tier), document.createTextNode(` · ${s.entry.job.company || s.entry.job.title}`));
+        const displayTier = cmd ? cmd.title : s.tier;
+        const displayIcon = cmd ? cmd.icon : s.icon;
+        btn.title = `${displayTier} · ${s.entry.job.title} (${s.entry.status}) — Click to inspect`;
+        btn.append(document.createTextNode(`${displayIcon} `), element('b', '', displayTier), document.createTextNode(` · ${s.entry.job.company || s.entry.job.title}`));
         btn.addEventListener('click', () => onOpen?.({ ...s.entry.job }));
         armyList.append(btn);
-      }
+      });
       armyWrap.append(armyList);
     } else {
       armyWrap.append(element('span', 'sl-army-empty', rosterMeta.emptyText));
@@ -1367,6 +1372,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       ['Offers', (st.offers || 0) * 50],
       ['Streak', (st.streakDays || 0) * 5],
       ...(rankStats.statBonusXp > 0 ? [['Stats', rankStats.statBonusXp]] : []),
+      ...(totalBonusXp() > 0 ? [['System', totalBonusXp()]] : []),
     ]) {
       xpBreak.append(element('span', `sl-xp-chip${val > 0 ? ' has-xp' : ''}`, `${lbl} +${val}`));
     }
@@ -1622,7 +1628,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildEvolutionPayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
+    const rankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
     const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
     const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
@@ -1644,7 +1650,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildHunterProfilePayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
@@ -1687,7 +1693,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildProgressionPayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
+    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
     const classRanks = getClassRanks(hunterClass);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
@@ -2403,7 +2409,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getCounts: countsByStage,
     getGamification() {
       const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: adminSandboxXp });
+      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
       const classRanks = getClassRanks(hunterClass);
       const curIdx = Math.max(0, RANKS.findIndex(r => r.name === base.rank.name));
       return {
@@ -2560,6 +2566,15 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getHunterClass: () => hunterClass,
     getHunterProfile: buildHunterProfilePayload,
     getProgression: buildProgressionPayload,
+    markExtracted(jobId) {
+      const id = String(jobId ?? '').trim();
+      const target = entries.find(e => e.job.id === id);
+      if (!target) return false;
+      target.extracted = true;
+      render();
+      recordChange(`${target.job.company || target.job.title} promoted to Named Commander!`);
+      return true;
+    },
     adminGetSandboxXp: () => adminSandboxXp,
     adminSetSandboxXp(amount = 0) {
       const next = Math.max(0, Math.min(25000, Math.floor(Number(amount) || 0)));

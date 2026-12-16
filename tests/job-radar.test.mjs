@@ -45,6 +45,8 @@ import {
 import { GET as authGet, POST as authPost } from '../api/auth.js';
 import { GET as syncGet, PUT as syncPut } from '../api/sync.js';
 import { GET as adminGet, POST as adminPost } from '../api/admin.js';
+import { GET as leaderboardGet } from '../api/leaderboard.js';
+import { computeHunterGold, getCommanderGrade, getGateModifier, normalizeSoloState, SHOP_ITEMS } from '../solo-system.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -1052,4 +1054,109 @@ test('Admin RBAC & /api/admin enforce 401/403, list registered users, unlock pro
     if (prevAdminEnv === undefined) delete process.env.ADMIN_EMAILS;
     else process.env.ADMIN_EMAILS = prevAdminEnv;
   }
+});
+
+test('Solo Leveling System: Gate Modifiers, Hunter Gold, Shop, Commander Grades & Privacy-Safe Leaderboard', async () => {
+  // #5 Red Gate & Double Dungeon classifiers
+  const nowMs = Date.UTC(2026, 11, 17, 6, 0);
+  const doubleGate = getGateModifier({ date: nowMs - 2 * 3600000 }, 82, { phpMonthly: 90000, nowMs });
+  assert.equal(doubleGate.kind, 'double');
+  assert.equal(doubleGate.mult, 2);
+
+  const redGate = getGateModifier({ date: nowMs - 10 * 3600000 }, 66, { phpMonthly: 55000, nowMs });
+  assert.equal(redGate.kind, 'red');
+  assert.equal(redGate.mult, 1.5);
+
+  const normalGate = getGateModifier({ date: nowMs - 100 * 3600000 }, 30, { phpMonthly: 35000, nowMs });
+  assert.equal(normalGate, null);
+
+  // #4 Commander grades isolate Shadow Monarch iconic marshals (Igris/Beru/Bellion)
+  const shadowCmd = getCommanderGrade('SHADOW MONARCH', 'Offer', 0);
+  assert.match(shadowCmd.title, /BELLION|BERU|IGRIS/);
+  const mageCmd = getCommanderGrade('MAGE', 'Offer', 0);
+  assert.ok(!/BELLION|BERU|IGRIS/.test(mageCmd.title));
+
+  // #6 Gold economy & Shop catalog
+  assert.ok(SHOP_ITEMS.length >= 8);
+  const ss = normalizeSoloState({ bonusGold: 100, goldSpent: 80, unlockedShopIds: ['aura-abyss'], licenseFrame: 'goldfoil' });
+  const gold = computeHunterGold({
+    entries: [{ status: 'Applied' }, { status: 'Offer', extracted: true }],
+    outreach: [{ date: '2026-12-17' }],
+    streakDays: 3,
+    soloState: ss,
+  });
+  // Applied(20*2) + Offer(150) + Outreach(25) + Extracted(30) + Streak(30) + Bonus(100) - Spent(80) = 295
+  assert.equal(gold.gold, 295);
+
+  // Cloud sanitization preserves soloSystem & Monarch accents
+  const cleanCloud = sanitizeUserState({
+    filters: {
+      accent: 'abyss',
+      soloSystem: { bonusXp: 50, bonusGold: 200, goldSpent: 80, unlockedShopIds: ['aura-abyss'], licenseFrame: 'glitch', streakShields: 2, leaderboardOptIn: false, bossClears: 3 },
+    },
+  });
+  assert.equal(cleanCloud.filters.accent, 'abyss');
+  assert.equal(cleanCloud.filters.soloSystem.licenseFrame, 'glitch');
+  assert.equal(cleanCloud.filters.soloSystem.leaderboardOptIn, false);
+
+  // #8 Leaderboard returns ranked opted-in hunters and NEVER leaks emails or opted-out accounts
+  resetSchemaCacheForTests();
+  const sql = createMockSql();
+  async function seedHunter(email, callsign, hunterClass, bonusXp, optIn = true) {
+    const sent = [];
+    const req = await authPost(
+      new Request('https://gatework-app.vercel.app/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app' },
+        body: JSON.stringify({ action: 'request-otp', email }),
+      }),
+      { sqlClient: sql, mailer: async m => sent.push(m) }
+    );
+    const { challengeId } = await req.json();
+    const ver = await authPost(
+      new Request('https://gatework-app.vercel.app/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app' },
+        body: JSON.stringify({ action: 'verify-otp', challengeId, code: sent[0].code }),
+      }),
+      { sqlClient: sql }
+    );
+    const cookie = ver.headers.get('set-cookie').split(';')[0];
+    await syncPut(
+      new Request('https://gatework-app.vercel.app/api/sync', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({
+          mode: 'replace',
+          state: {
+            resumeText: 'Secret Resume',
+            applications: [{ job: { id: 'j1', title: 'QA', company: 'RWS' }, status: 'Offer' }],
+            filters: {
+              hunterProfile: { hunterName: callsign, hunterClass, mythicAscended: hunterClass === 'SHADOW MONARCH' },
+              soloSystem: { bonusXp, leaderboardOptIn: optIn, bossClears: 2 },
+            },
+          },
+        }),
+      }),
+      { sqlClient: sql }
+    );
+    return cookie;
+  }
+
+  const c1 = await seedHunter('top@gmail.com', 'JINWOO', 'SHADOW MONARCH', 1300, true);
+  await seedHunter('mid@gmail.com', 'CHAHAE', 'MAGE', 200, true);
+  await seedHunter('hidden@gmail.com', 'STEALTH', 'ASSASSIN', 2000, false);
+
+  const lbResp = await leaderboardGet(
+    new Request('https://gatework-app.vercel.app/api/leaderboard', { headers: { cookie: c1 } }),
+    { sqlClient: sql }
+  );
+  assert.equal(lbResp.status, 200);
+  const lbBody = await lbResp.json();
+  assert.equal(lbBody.totalHunters, 2);
+  assert.equal(lbBody.rankings[0].callsign, 'JINWOO');
+  assert.equal(lbBody.rankings[0].mythicAscended, true);
+  assert.equal(lbBody.currentUserRank, 1);
+  assert.equal(lbBody.rankings.some(r => r.callsign === 'STEALTH'), false);
+  assert.equal('email' in lbBody.rankings[0], false, 'Leaderboard must never expose email addresses');
 });

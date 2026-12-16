@@ -4,6 +4,26 @@ import { initResumeImport } from './resume-import.js';
 import { initApplication } from './application.js';
 import { initAccount } from './account.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
+import {
+  AWAKENED_INTRO_KEY,
+  computeHunterGold,
+  createSoloAudio,
+  defaultSoloState,
+  exportVictoryCardPng,
+  formatCountdown,
+  getGateModifier,
+  getMsUntilPhtMidnight,
+  getPhtDateString,
+  mountBossBattle,
+  normalizeSoloState,
+  openExtractionModal,
+  playAwakeningCutscene,
+  renderManaRadar,
+  SHOP_ITEMS,
+  showAwakeningIntro,
+  SOLO_STATE_KEY,
+  typewriteText,
+} from './solo-system.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
 import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS } from './gamify.js';
 import {
@@ -154,6 +174,33 @@ let filtersTimer;
 let currentMatches = [];
 let applyingCloudState = false;
 let account = null;
+let soloState = normalizeSoloState(readLocal(SOLO_STATE_KEY, null));
+const soloAudio = createSoloAudio({ isSfxEnabled: () => sfxEnabled });
+
+function saveSoloState({ sync = true, rerender = true } = {}) {
+  soloState = normalizeSoloState(soloState);
+  writeLocal(SOLO_STATE_KEY, soloState);
+  if (rerender) {
+    renderDailyQuestPanel();
+    updatePipelineStats();
+  }
+  if (sync && !applyingCloudState) account?.scheduleSync();
+}
+
+function noteDailyActivity(kind) {
+  const todayPht = getPhtDateString();
+  if (soloState.daily.date !== todayPht) {
+    soloState = normalizeSoloState(soloState, todayPht);
+  }
+  if (soloState.penaltyActive) {
+    soloState.penaltyActive = false;
+    showToast('✓ Penalty Zone cleared! System restored to normal.');
+  }
+  soloState.lastActiveDate = todayPht;
+  if (kind === 'review') soloState.daily.reviewed = Math.min(99, (soloState.daily.reviewed || 0) + 1);
+  if (kind === 'tailor') soloState.daily.tailored = Math.min(99, (soloState.daily.tailored || 0) + 1);
+  saveSoloState({ sync: kind === 'tailor', rerender: true });
+}
 
 function localIsoDate(daysOffset = 0) {
   const d = new Date();
@@ -253,6 +300,9 @@ function openResume() {
 
 const application = initApplication({
   getResume: () => resumeText,
+  onGenerated: () => {
+    noteDailyActivity('tailor');
+  },
   onMissingResume: () => {
     openResume();
     showToast('Add or paste your résumé first to generate a tailored application.');
@@ -282,9 +332,11 @@ const application = initApplication({
 const tracker = initTracker({
   container: byId('application-tracker'),
   isSignedIn: () => Boolean(account?.isSignedIn?.()),
+  getBonusXp: () => soloState?.bonusXp || 0,
   onChange: () => {
     updateSaveButton();
     updatePipelineStats();
+    renderDailyQuestPanel();
     if (allJobs.length) renderResults();
     if (!applyingCloudState) account?.scheduleSync();
   },
@@ -324,16 +376,36 @@ const tracker = initTracker({
     showToast('Backup restored');
   },
   onStageChange: (job, status) => {
+    const entry = tracker.list().find(e => e.job.id === job.id);
     if (status === 'Interviewing') {
-      triggerSystemAlert('BOSS ENCOUNTER', `${job.company || 'Employer'} Interview · +30 XP`, 'RED GATE ALERT');
+      triggerSystemAlert('BOSS ENCOUNTER', `${job.company || 'Employer'} Interview · +30 XP · +50 G`, 'RED GATE ALERT');
       addSessionXp(30);
       spawnXpPopup('+30 XP · BOSS');
       triggerShockwave('#a855f7');
     } else if (status === 'Offer') {
-      triggerSystemAlert('S-RANK REWARD', `${job.title} Offer · +50 XP`, 'DUNGEON CLEARED', { arise: true });
+      triggerSystemAlert('S-RANK REWARD', `${job.title} Offer · +50 XP · +150 G`, 'DUNGEON CLEARED', { arise: true });
       addSessionXp(50);
       spawnXpPopup('+50 XP · S-RANK', { gold: true });
       triggerShockwave('#fbbf24');
+    }
+    if ((status === 'Interviewing' || status === 'Offer') && !entry?.extracted) {
+      setTimeout(() => {
+        if (document.querySelector('dialog[open]')) return;
+        openExtractionModal({
+          job,
+          status,
+          hunterClass: tracker.getHunterClass?.() || 'ASSASSIN',
+          audio: soloAudio,
+          onConfirm: ({ grade }) => {
+            tracker.markExtracted?.(job.id);
+            soloState.bonusGold = (soloState.bonusGold || 0) + 30;
+            saveSoloState({ sync: true });
+            manaSurgeUntil = Date.now() + 2600;
+            triggerShockwave(grade?.color || '#a855f7');
+            spawnXpPopup(`${grade?.icon || '⚡'} ${grade?.rank || 'COMMANDER'} · +30 G`, { gold: true });
+          },
+        });
+      }, 1550);
     }
   },
   onLevelUp: (lvl, grade) => {
@@ -393,6 +465,7 @@ function getLocalStateSnapshot() {
       outreach: tracker.getOutreach?.() || [],
       weeklyGoal: tracker.getWeeklyGoal?.() || 15,
       hunterProfile: tracker.getHunterState?.() || null,
+      soloSystem: soloState,
       geminiKey: (() => { try { return localStorage.getItem('job-radar-gemini-key') || ''; } catch { return ''; } })(),
     },
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
@@ -448,7 +521,7 @@ function applyCloudWorkspaceState(cloud) {
         writeLocal(resumeVaultKey, resumeVault);
         renderResumeVault();
       }
-      if (['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar'].includes(cloud.filters.accent)) {
+      if (['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar', 'abyss', 'dragon', 'radiance'].includes(cloud.filters.accent)) {
         applyAccent(cloud.filters.accent, { silent: true });
       }
       if (Array.isArray(cloud.filters.savedSearches)) {
@@ -464,6 +537,11 @@ function applyCloudWorkspaceState(cloud) {
       }
       if (cloud.filters.hunterProfile && typeof cloud.filters.hunterProfile === 'object') {
         tracker.setHunterState?.(cloud.filters.hunterProfile, { silent: true });
+      }
+      if (cloud.filters.soloSystem && typeof cloud.filters.soloSystem === 'object') {
+        soloState = normalizeSoloState(cloud.filters.soloSystem);
+        writeLocal(SOLO_STATE_KEY, soloState);
+        renderDailyQuestPanel();
       }
       renderSavedSearches();
     }
@@ -652,7 +730,7 @@ window.addEventListener('hashchange', () => {
 byId('hero-open-resume')?.addEventListener('click', openResume);
 
 function applyAccent(accent = 'emerald', { silent = false } = {}) {
-  currentAccent = ['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar'].includes(accent) ? accent : 'emerald';
+  currentAccent = ['emerald', 'cyan', 'violet', 'amber', 'crimson', 'jade', 'ice', 'solar', 'abyss', 'dragon', 'radiance'].includes(accent) ? accent : 'emerald';
   document.documentElement.dataset.accent = currentAccent;
   writeLocal(accentKey, currentAccent);
   document.querySelectorAll('#accent-picker [data-accent]').forEach(btn => {
@@ -1544,6 +1622,14 @@ function makeRow({ job, resumeMatch }) {
     row.dataset.gateTier = 'fresh';
   }
   const payInfo = parseCompensationPhp(job.description);
+  const rawMatchPct = profile && resumeMatch >= 10 ? Math.min(98, Math.max(18, Math.round(resumeMatch * 2.1))) : 0;
+  const gateMod = getGateModifier(job, rawMatchPct, { phpMonthly: payInfo?.phpMonthly || 0 });
+  if (gateMod) {
+    row.classList.add(gateMod.className);
+    const modEl = element('span', gateMod.badge, `sl-mod-badge ${gateMod.kind === 'double' ? 'is-double' : 'is-red'}`);
+    modEl.title = gateMod.tip;
+    badges.append(modEl);
+  }
   if (payInfo) {
     const shortPay = payInfo.raw.length <= 22 ? payInfo.raw : `~₱${Math.round(payInfo.phpMonthly / 1000)}k/mo`;
     badges.append(element('span', shortPay, 'job-tag pay'));
@@ -1643,6 +1729,9 @@ function renderHighlightedDescription(container, text, prof) {
 }
 
 function showJob(job) {
+  if (job?.id && selectedJob?.id !== job.id) {
+    noteDailyActivity('review');
+  }
   selectedJob = job;
   recentJobs = [job, ...recentJobs.filter(r => r.id !== job.id)].slice(0, 6);
   writeLocal(recentJobsKey, recentJobs);
@@ -1697,10 +1786,22 @@ function showJob(job) {
     const applied = tracker.markApplied(job);
     updateSaveButton();
     if (applied) {
-      triggerSystemAlert('QUEST ACCEPTED', `${job.company || 'Employer'} · +10 XP`, 'NOTIFICATION');
+      const payInfoNow = parseCompensationPhp(job.description);
+      const fitNow = profile ? analyzeJobFit(job, profile) : null;
+      const modNow = getGateModifier(job, fitNow?.pct || 0, { phpMonthly: payInfoNow?.phpMonthly || 0 });
+      if (modNow?.bonusGold) {
+        soloState.bonusGold = (soloState.bonusGold || 0) + modNow.bonusGold;
+        saveSoloState({ sync: true });
+      }
+      noteDailyActivity('apply');
+      triggerSystemAlert(
+        modNow ? `${modNow.short} CLEARED` : 'QUEST ACCEPTED',
+        `${job.company || 'Employer'} · +10 XP${modNow ? ` · +${modNow.bonusGold} 🪙 BONUS GOLD` : ' · +20 🪙 G'}`,
+        'NOTIFICATION'
+      );
       addSessionXp(10);
-      spawnXpPopup('+10 XP · APPLIED');
-      triggerShockwave('#38bdf8');
+      spawnXpPopup(modNow ? `+10 XP · +${modNow.bonusGold} G` : '+10 XP · APPLIED', { gold: Boolean(modNow) });
+      triggerShockwave(modNow?.kind === 'double' ? '#a855f7' : modNow?.kind === 'red' ? '#f43f5e' : '#38bdf8');
     }
     message.textContent = applied ? 'Marked as Applied in your Quest Log.' : 'Already marked as Applied.';
   });
@@ -1988,6 +2089,14 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days) {
   updateGateRadar(rawMatches);
   const matches = filterByGateRank(rawMatches);
   currentMatches = matches;
+  renderManaRadar(byId('sl-mana-radar'), matches, {
+    onSelectJob: picked => {
+      showJob(picked);
+      markSelection();
+      playSystemChime('ping');
+      detail?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    },
+  });
 
   const totalText = loading && !allJobs.length ? 'Loading…' : `${matches.length} ${matches.length === 1 ? 'job' : 'jobs'}`;
   byId('result-count').textContent = totalText;
@@ -2381,10 +2490,18 @@ function openPrepDialog(job) {
   const enhancements = enhanceResumeBullets(resumeText, job);
 
   const prepSec = element('section', '', 'prep-section');
-  prepSec.append(element('h3', '1. Tailored Interview Questions & Talking Points'));
+  prepSec.append(element('h3', '1. Tailored Interview Questions & Boss Strikes'));
+  let bossCtrl = null;
   for (const q of questions) {
     const card = element('div', '', 'prep-card');
-    card.append(element('span', q.type, 'job-tag match'), element('strong', q.question), element('p', q.tip));
+    const strikeBtn = button('⚔ Strike Boss (Mastered)', () => {
+      if (strikeBtn.dataset.hit === '1') return;
+      strikeBtn.dataset.hit = '1';
+      strikeBtn.className = 'sl-boss-strike-btn is-mastered';
+      strikeBtn.textContent = '✓ MASTERED · CRITICAL HIT!';
+      bossCtrl?.dealHit('CRITICAL HIT!');
+    }, 'sl-boss-strike-btn');
+    card.append(element('span', q.type, 'job-tag match'), element('strong', q.question), element('p', q.tip), strikeBtn);
     prepSec.append(card);
   }
 
@@ -2433,6 +2550,21 @@ function openPrepDialog(job) {
   }
 
   body.replaceChildren(prepSec, emailSec, bulletSec);
+  bossCtrl = mountBossBattle(body, {
+    job,
+    questionsCount: questions.length,
+    audio: soloAudio,
+    onBossDefeated: () => {
+      soloState.bonusXp = (soloState.bonusXp || 0) + 15;
+      soloState.bonusGold = (soloState.bonusGold || 0) + 40;
+      soloState.bossClears = (soloState.bossClears || 0) + 1;
+      saveSoloState({ sync: true });
+      tracker.refreshIdentity?.();
+      addSessionXp(15);
+      spawnXpPopup('🏆 BOSS CLEARED · +15 XP · +40 G', { gold: true });
+      triggerShockwave('#fbbf24');
+    },
+  });
   const aiPrepBtn = prepDialog.querySelector('.prep-ai-btn');
   if (aiPrepBtn) {
     aiPrepBtn.onclick = async () => {
@@ -2837,15 +2969,23 @@ evolveConfirmBtn?.addEventListener('click', async () => {
       triggerShockwave(activeSurgeColor);
       setTimeout(() => triggerShockwave('#fbbf24'), 200);
       evolveDialog?.close();
-      triggerSystemAlert(
-        `${res.mythicForm.crest} ${res.mythicForm.name}`,
-        `LV.50 STRONGEST EVOLUTION · ${res.mythicForm.surgeLabel} UNLOCKED!`,
-        'MYTHIC ASCENSION',
-        { arise: true }
-      );
-      playSystemChime('levelup');
-      spawnXpPopup(`👑 ${res.mythicForm.name}`, { gold: true });
-      setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1650);
+      playAwakeningCutscene({
+        stage: 'lv50',
+        baseClass: res.baseClass,
+        targetClass: res.hunterClass,
+        mythicForm: res.mythicForm,
+        audio: soloAudio,
+        onComplete: () => {
+          triggerSystemAlert(
+            `${res.mythicForm.crest} ${res.mythicForm.name}`,
+            `LV.50 STRONGEST EVOLUTION · ${res.mythicForm.surgeLabel} UNLOCKED!`,
+            'MYTHIC ASCENSION',
+            { arise: true }
+          );
+          spawnXpPopup(`👑 ${res.mythicForm.name}`, { gold: true });
+          setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1200);
+        },
+      });
     } else if (res?.reason) {
       showToast(res.reason);
     }
@@ -2865,6 +3005,7 @@ evolveConfirmBtn?.addEventListener('click', async () => {
     });
     if (!ok) return;
   }
+  const evoBefore = tracker.getEvolutionPayload?.();
   const res = tracker.evolveClass?.(pendingEvolutionTarget);
   if (res?.ok) {
     updatePipelineStats();
@@ -2876,15 +3017,23 @@ evolveConfirmBtn?.addEventListener('click', async () => {
     triggerShockwave(activeSurgeColor);
     setTimeout(() => triggerShockwave('#38bdf8'), 200);
     evolveDialog?.close();
-    triggerSystemAlert(
-      `${info.crest || '⚡'} ${res.hunterClass}`,
-      `${res.baseClass} ▸ ${res.hunterClass} · 12-TIER LADDER TRANSFORMED! (NEXT: LV.50)`,
-      'LV.20 HIDDEN CLASS AWAKENED',
-      { arise: true }
-    );
-    playSystemChime('levelup');
-    spawnXpPopup(`✦ ${res.hunterClass}`, { gold: true });
-    setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1550);
+    playAwakeningCutscene({
+      stage: 'lv20',
+      baseClass: res.baseClass,
+      targetClass: res.hunterClass,
+      stat: evoBefore?.recommendedBranch?.stat || 'MANA',
+      audio: soloAudio,
+      onComplete: () => {
+        triggerSystemAlert(
+          `${info.crest || '⚡'} ${res.hunterClass}`,
+          `${res.baseClass} ▸ ${res.hunterClass} · 12-TIER LADDER TRANSFORMED! (NEXT: LV.50)`,
+          'LV.20 HIDDEN CLASS AWAKENED',
+          { arise: true }
+        );
+        spawnXpPopup(`✦ ${res.hunterClass}`, { gold: true });
+        setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1200);
+      },
+    });
   } else if (res?.reason) {
     showToast(res.reason);
   }
@@ -3039,6 +3188,12 @@ function openHunterLicense(profileData) {
   gradeEl.textContent = data.grade;
   gradeEl.style.setProperty('--lic-color', data.color || '#38bdf8');
   licenseCard?.style.setProperty('--lic-color', data.color || '#38bdf8');
+  if (licenseCard) {
+    licenseCard.classList.remove('frame-obsidian', 'frame-goldfoil', 'frame-glitch');
+    if (soloState.licenseFrame && soloState.licenseFrame !== 'default') {
+      licenseCard.classList.add(`frame-${soloState.licenseFrame}`);
+    }
+  }
   byId('sl-lic-name').textContent = data.name;
   byId('sl-lic-rank').textContent = data.title;
   byId('sl-lic-guild').textContent = `GUILD: ${data.guild} · CLASS: ${data.hunterClass}${data.classLocked ? ' 🔒' : ''}`;
@@ -3064,6 +3219,20 @@ byId('sl-lic-export')?.addEventListener('click', () => {
   if (!lastLicenseData) return;
   exportLicensePng(lastLicenseData);
   showToast('Downloaded Hunter License PNG card');
+});
+byId('sl-lic-victory')?.addEventListener('click', () => {
+  const data = lastLicenseData || tracker.getHunterProfile?.();
+  if (!data) return;
+  const offer = tracker.list().find(e => e.status === 'Offer');
+  exportVictoryCardPng({
+    profile: data,
+    mythicForm: tracker.getMythicForm?.(),
+    company: offer?.job?.company || data.guild,
+    role: offer?.job?.title || '',
+    frame: soloState.licenseFrame,
+  });
+  playSystemChime('reward');
+  showToast('Downloaded "DUNGEON GATE CLEARED!" Victory Card PNG');
 });
 
 // 12-Tier Class Awakening Ladder & 7 Titles Inspector Modal
@@ -3330,6 +3499,10 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '↻ Scan All 500+ Live Dungeon Gates', hint: 'Refresh', run: () => byId('refresh-jobs')?.click() },
     { group: 'SYSTEM ACTIONS', label: sfxEnabled ? '🔇 Mute System HUD Sound Effects' : '🔊 Enable System HUD Sound Effects', hint: 'SFX', run: () => byId('sfx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🪪 Inspect 3D Hunter Association License', hint: 'L', run: () => openHunterLicense() },
+    { group: 'SYSTEM ACTIONS', label: '🪙 Open System Shop & Hunter Gold Inventory', hint: 'Shop', run: () => openSystemShop() },
+    { group: 'SYSTEM ACTIONS', label: '🏆 Open Hunters Association Global Leaderboard', hint: 'Ranks', run: () => openLeaderboardDialog() },
+    { group: 'SYSTEM ACTIONS', label: '🎉 Export "GATE CLEARED!" Victory Card PNG', hint: 'PNG', run: () => byId('sl-lic-victory')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🎬 Replay Player Awakening Intro ("[ ! ] Accept?")', hint: 'Intro', run: () => showAwakeningIntro({ audio: soloAudio, force: true, onAccept: () => openClassDialog(tracker.getHunterClass?.()) }) },
     { group: 'SYSTEM ACTIONS', label: '📜 Inspect 12-Tier Class Ladder & 7 Titles', hint: 'Progress', run: () => openProgressionDialog() },
     { group: 'SYSTEM ACTIONS', label: '🎲 Enter Instant Random Dungeon', hint: 'D', run: () => byId('sl-instant-dungeon')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⛶ Toggle Raid Focus Mode (Full Workbench)', hint: 'F', run: () => byId('sl-focus-toggle')?.click() },
@@ -3444,44 +3617,22 @@ consoleDialog?.addEventListener('click', e => {
 });
 
 function playSystemChime(kind = 'ping') {
-  if (!sfxEnabled) return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const freqs =
-      kind === 'arise' ? [146.8, 220, 440, 659.25]
-      : kind === 'levelup' ? [523.25, 659.25, 783.99, 1046.5]
-      : kind === 'quest' ? [587.33, 880, 1174.66]
-      : [659.25, 987.77];
-    freqs.forEach((f, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = kind === 'arise' && i === 0 ? 'sawtooth' : 'sine';
-      osc.frequency.setValueAtTime(f, now + i * 0.06);
-      gain.gain.setValueAtTime(0.0001, now + i * 0.06);
-      gain.gain.exponentialRampToValueAtTime(kind === 'arise' ? 0.065 : 0.045, now + i * 0.06 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + (kind === 'arise' ? 0.75 : 0.32));
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + i * 0.06);
-      osc.stop(now + i * 0.06 + (kind === 'arise' ? 0.8 : 0.36));
-    });
-    setTimeout(() => ctx.close().catch(() => {}), 1200);
-  } catch {}
+  soloAudio.play(kind);
 }
 
+let alertTypeCtrl = null;
 function triggerSystemAlert(title, sub = '', tag = 'NOTIFICATION', { arise = false } = {}) {
   const el = byId('sl-system-alert');
   if (!el) return;
   clearTimeout(alertTimer);
+  alertTypeCtrl?.abort();
+  alertTypeCtrl = new AbortController();
   const tagEl = byId('sl-alert-tag');
   const titleEl = byId('sl-alert-title');
   const subEl = byId('sl-alert-sub');
   if (tagEl) tagEl.textContent = tag;
   if (titleEl) titleEl.textContent = title;
-  if (subEl) subEl.textContent = sub;
+  if (subEl) typewriteText(subEl, sub, { speed: 14, signal: alertTypeCtrl.signal });
   el.classList.toggle('is-arise', arise);
   el.hidden = false;
   const vig = byId('sl-vignette');
@@ -3497,7 +3648,7 @@ function triggerSystemAlert(title, sub = '', tag = 'NOTIFICATION', { arise = fal
     box.style.animation = '';
   }
   playSystemChime(arise ? 'arise' : 'quest');
-  alertTimer = setTimeout(() => { el.hidden = true; }, 1480);
+  alertTimer = setTimeout(() => { el.hidden = true; }, 1750);
 }
 
 const sfxBtn = byId('sfx-toggle');
@@ -3987,6 +4138,7 @@ byId('sl-sandbox-reset-all')?.addEventListener('click', async () => {
       hiddenIds = new Set();
       mutedCompanies = new Set();
       recentJobs = [];
+      soloState = defaultSoloState();
       sessionXpEarned = 0;
       const sXpEl = byId('sl-session-xp');
       if (sXpEl) sXpEl.textContent = 'SESSION: +0 XP';
@@ -4000,11 +4152,14 @@ byId('sl-sandbox-reset-all')?.addEventListener('click', async () => {
         localStorage.removeItem(mutedCompaniesKey);
         localStorage.removeItem(recentJobsKey);
         localStorage.removeItem(filtersKey);
+        localStorage.removeItem(SOLO_STATE_KEY);
+        localStorage.removeItem(AWAKENED_INTRO_KEY);
         localStorage.removeItem('job-radar-gemini-key');
         sessionStorage.removeItem('gatework-admin-sandbox-xp');
       } catch {}
 
       applyAccent('emerald', { silent: true });
+      renderDailyQuestPanel();
       renderResumeProfiles();
       renderResumeVault();
       renderSavedSearches();
@@ -4083,9 +4238,358 @@ document.addEventListener('click', e => {
   setInterval(rotate, 5200);
 })();
 
-// Subtle System Awakening boot notification once per session
+// ===== #2 Daily Quest ("Strength Training"), #6 System Shop, #8 Leaderboard & #9 Ambience =====
+function getCurrentGoldInfo() {
+  const g = tracker.getGamification?.();
+  return computeHunterGold({
+    entries: tracker.list(),
+    outreach: tracker.getOutreach?.() || [],
+    streakDays: g?.streakDays || 0,
+    soloState,
+  });
+}
+
+function renderDailyQuestPanel() {
+  const mount = byId('sl-daily-quest-mount');
+  if (!mount) return;
+  const todayPht = getPhtDateString();
+  if (soloState.daily.date !== todayPht) {
+    if (soloState.lastActiveDate && soloState.lastActiveDate < todayPht) {
+      const gapDays = Math.round((Date.parse(todayPht) - Date.parse(soloState.lastActiveDate)) / 86400000);
+      if (gapDays >= 2) {
+        if (soloState.streakShields > 0) {
+          soloState.streakShields -= 1;
+          soloState.penaltyActive = false;
+          showToast('🛡 Streak Shield Scroll consumed — Penalty Zone blocked!');
+        } else {
+          soloState.penaltyActive = true;
+        }
+      }
+    }
+    soloState = normalizeSoloState(soloState, todayPht);
+    writeLocal(SOLO_STATE_KEY, soloState);
+  }
+
+  const entries = tracker.list();
+  const outreach = tracker.getOutreach?.() || [];
+  const appliedToday = entries.filter(e => e.appliedAt === todayPht).length;
+  const outreachToday = outreach.filter(o => o.date === todayPht).length;
+  const reviewed = soloState.daily.reviewed || 0;
+  const tailoredOrOutreach = (soloState.daily.tailored || 0) + outreachToday;
+
+  const t1Done = appliedToday >= 3;
+  const t2Done = reviewed >= 5;
+  const t3Done = tailoredOrOutreach >= 1;
+  const allDone = t1Done && t2Done && t3Done;
+  const goldInfo = getCurrentGoldInfo();
+
+  const card = element('div', '', `sl-dq-card${soloState.penaltyActive ? ' is-penalty' : ''}`);
+  const head = element('div', '', 'sl-dq-head');
+  const titleWrap = element('div', '', 'sl-dq-title-wrap');
+  titleWrap.append(
+    element('span', soloState.penaltyActive ? '[ ! ] PENALTY QUEST: SURVIVE' : '[ ! ] DAILY QUEST · STRENGTH TRAINING', 'sl-modal-kicker')
+  );
+  const rightMeta = element('div', '', 'sl-dq-title-wrap');
+  const timerEl = element('span', `⏳ ${formatCountdown(getMsUntilPhtMidnight())} PHT`, 'sl-dq-timer');
+  timerEl.id = 'sl-dq-timer';
+  const goldBtn = button(`🪙 ${goldInfo.gold.toLocaleString()} G · Shop`, () => openSystemShop(), 'sl-dq-gold-pill');
+  const ranksBtn = button('🏆 Rankings', () => openLeaderboardDialog(), 'mini-pill');
+  rightMeta.append(timerEl, goldBtn, ranksBtn);
+  head.append(titleWrap, rightMeta);
+  card.append(head);
+
+  if (soloState.penaltyActive) {
+    const pBar = element('div', '', 'sl-dq-penalty-bar');
+    pBar.append(
+      element('span', '⚠ PENALTY ZONE ACTIVE — You missed a day! Inspect or apply to 1 Dungeon Gate to survive and clear the Penalty.'),
+      button('⚔ Enter Live Gates', () => setActivePage('jobs'), 'mini-pill')
+    );
+    card.append(pBar);
+  }
+
+  const tasksWrap = element('div', '', 'sl-dq-tasks');
+  for (const [label, cur, goal, done] of [
+    ['Apply to Dungeon Gates', appliedToday, 3, t1Done],
+    ['Review Live Gates', reviewed, 5, t2Done],
+    ['Forge Draft / Send Outreach', tailoredOrOutreach, 1, t3Done],
+  ]) {
+    const row = element('div', '', `sl-dq-task${done ? ' is-done' : ''}`);
+    row.append(element('span', `${done ? '✓' : '◇'} ${label}`), element('b', `[${Math.min(cur, goal)}/${goal}]`));
+    tasksWrap.append(row);
+  }
+  card.append(tasksWrap);
+
+  if (allDone && !soloState.daily.claimed) {
+    const rewBar = element('div', '', 'sl-dq-rewards');
+    rewBar.append(element('span', '🎁 DAILY QUEST COMPLETE — CHOOSE YOUR REWARD:'));
+    const claim = (key, label, fn) => {
+      rewBar.append(
+        button(label, () => {
+          soloState.daily.claimed = true;
+          soloState.daily.reward = key;
+          fn();
+          saveSoloState({ sync: true });
+          tracker.refreshIdentity?.();
+          playSystemChime('reward');
+          triggerSystemAlert('DAILY QUEST REWARD', `${label} CLAIMED!`, 'QUEST COMPLETE', { arise: true });
+          spawnXpPopup(`🎁 ${label}`, { gold: true });
+        }, 'mini-pill')
+      );
+    };
+    claim('xp', '⚡ +25 Bonus XP', () => { soloState.bonusXp += 25; addSessionXp(25); });
+    claim('ap', '✦ +50 XP Ability Surge', () => { soloState.bonusXp += 50; addSessionXp(50); });
+    claim('gold', '🪙 +100 Hunter Gold', () => { soloState.bonusGold += 100; });
+    card.append(rewBar);
+  } else if (soloState.daily.claimed) {
+    const claimedNote = element('div', '', 'sl-dq-rewards');
+    claimedNote.append(element('span', `✓ DAILY QUEST CLEARED TODAY · Reward claimed (${soloState.daily.reward || 'bonus'}) · Resets at midnight PHT.`));
+    card.append(claimedNote);
+  }
+
+  mount.replaceChildren(card);
+}
+
+renderDailyQuestPanel();
+setInterval(() => {
+  const t = byId('sl-dq-timer');
+  if (t) t.textContent = `⏳ ${formatCountdown(getMsUntilPhtMidnight())} PHT`;
+}, 1000);
+
+// #6 System Shop Modal
+const shopDialog = byId('sl-shop-dialog');
+function renderSystemShop() {
+  const grid = byId('sl-shop-grid');
+  const badge = byId('sl-shop-gold-badge');
+  const invBar = byId('sl-shop-inventory-bar');
+  if (!grid) return;
+  const goldInfo = getCurrentGoldInfo();
+  if (badge) badge.textContent = `🪙 ${goldInfo.gold.toLocaleString()} G`;
+  if (invBar) {
+    invBar.textContent = `WALLET: ${goldInfo.gold.toLocaleString()} G  ·  STREAK SHIELDS: ${soloState.streakShields}  ·  LICENSE FRAME: ${soloState.licenseFrame.toUpperCase()}  ·  BOSS CLEARS: ${soloState.bossClears}`;
+  }
+
+  grid.replaceChildren(
+    ...SHOP_ITEMS.map(item => {
+      const owned = item.kind !== 'consumable' && soloState.unlockedShopIds.includes(item.id);
+      const equipped =
+        (item.kind === 'aura' && currentAccent === item.accent) ||
+        (item.kind === 'frame' && soloState.licenseFrame === item.frame);
+      const card = element('div', '', `sl-shop-card${owned ? ' is-owned' : ''}`);
+      card.style.setProperty('--item-color', item.color);
+      const head = element('div', '', 'sl-shop-card-head');
+      head.append(
+        element('strong', `${item.icon} ${item.name}`),
+        element('span', owned ? (equipped ? 'EQUIPPED ✓' : 'OWNED ✓') : `🪙 ${item.price} G`, 'sl-shop-price')
+      );
+      const desc = element('p', item.desc);
+      let actionBtn;
+      if (owned) {
+        actionBtn = button(equipped ? '✓ Active' : 'Equip Now', () => {
+          if (item.kind === 'aura') {
+            applyAccent(item.accent);
+            triggerShockwave(item.color);
+            showToast(`Equipped ${item.name}!`);
+          } else if (item.kind === 'frame') {
+            soloState.licenseFrame = item.frame;
+            saveSoloState({ sync: true });
+            showToast(`Equipped ${item.name}!`);
+          }
+          playSystemChime('quest');
+          renderSystemShop();
+        }, equipped ? 'mini-pill' : 'primary');
+        actionBtn.disabled = equipped;
+      } else {
+        const canAfford = goldInfo.gold >= item.price;
+        actionBtn = button(canAfford ? `Buy · ${item.price} G` : `Need ${item.price - goldInfo.gold} more G`, () => {
+          if (getCurrentGoldInfo().gold < item.price) return;
+          soloState.goldSpent = (soloState.goldSpent || 0) + item.price;
+          if (item.id === 'item-shield') {
+            soloState.streakShields = Math.min(10, (soloState.streakShields || 0) + 1);
+            showToast('🛡 Purchased Streak Shield Scroll!');
+          } else if (item.id === 'item-elixir') {
+            soloState.bonusXp = (soloState.bonusXp || 0) + 35;
+            addSessionXp(35);
+            tracker.refreshIdentity?.();
+            showToast('🧪 Drank Sovereign XP Elixir — +35 Bonus XP!');
+          } else {
+            if (!soloState.unlockedShopIds.includes(item.id)) soloState.unlockedShopIds.push(item.id);
+            if (item.kind === 'aura') applyAccent(item.accent);
+            if (item.kind === 'frame') soloState.licenseFrame = item.frame;
+            showToast(`Unlocked & equipped ${item.name}!`);
+          }
+          saveSoloState({ sync: true });
+          playSystemChime('reward');
+          triggerShockwave(item.color);
+          renderSystemShop();
+        }, canAfford ? 'primary' : 'mini-pill');
+        actionBtn.disabled = !canAfford;
+      }
+      card.append(head, desc, actionBtn);
+      return card;
+    })
+  );
+}
+
+function openSystemShop() {
+  if (!shopDialog) return;
+  renderSystemShop();
+  playSystemChime('unfold');
+  if (!shopDialog.open) shopDialog.showModal();
+}
+byId('sl-shop-btn')?.addEventListener('click', () => {
+  const m = byId('sl-hud-menu');
+  if (m) m.open = false;
+  openSystemShop();
+});
+byId('sl-shop-close')?.addEventListener('click', () => shopDialog?.close());
+shopDialog?.addEventListener('click', e => {
+  if (e.target === shopDialog) shopDialog.close();
+});
+
+// #8 Hunters Association Global Leaderboard
+const lbDialog = byId('sl-leaderboard-dialog');
+const lbListEl = byId('sl-lb-list');
+const lbStatusEl = byId('sl-lb-status');
+const lbBadgeEl = byId('sl-lb-badge');
+const lbOptInCheck = byId('sl-lb-optin');
+
+async function loadLeaderboard() {
+  if (!lbListEl) return;
+  if (lbOptInCheck) lbOptInCheck.checked = soloState.leaderboardOptIn !== false;
+  if (lbStatusEl) lbStatusEl.textContent = 'Scanning Hunters Association Registry…';
+  try {
+    const resp = await fetch('/api/leaderboard', { credentials: 'same-origin' });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.ok) {
+      if (lbStatusEl) lbStatusEl.textContent = data?.error || 'Could not load rankings.';
+      return;
+    }
+    const list = Array.isArray(data.rankings) ? data.rankings : [];
+    if (lbBadgeEl) {
+      lbBadgeEl.textContent = data.currentUserRank ? `YOUR RANK #${data.currentUserRank}` : `${data.totalHunters || list.length} HUNTERS`;
+    }
+    if (lbStatusEl) {
+      lbStatusEl.textContent = list.length
+        ? `Showing top ${list.length} opted-in Hunters across GATEWORK.`
+        : 'No public Hunters ranked yet — sign in and complete quests to claim #1!';
+    }
+    lbListEl.replaceChildren(
+      ...list.map(h => {
+        const row = element('div', '', `sl-lb-row${h.isSelf ? ' is-self' : ''}`);
+        const left = element('div', '', 'sl-lb-left');
+        const medal = h.rank === 1 ? '🥇' : h.rank === 2 ? '🥈' : h.rank === 3 ? '🥉' : `#${h.rank}`;
+        left.append(element('span', medal, 'sl-lb-rank'));
+        const idCol = element('div', '', 'sl-admin-user-id');
+        const nameLine = document.createElement('strong');
+        nameLine.textContent = `${h.crest} ${h.callsign}${h.isSelf ? ' (YOU)' : ''}`;
+        const classLabel = h.mythicAscended && h.mythicName ? `👑 ${h.mythicName}` : h.hunterClass;
+        idCol.append(nameLine, element('span', `${classLabel}${h.guild ? ` · 🛡 ${h.guild}` : ''}`));
+        left.append(idCol);
+
+        const right = element('div', '', 'sl-admin-user-badges');
+        right.append(
+          element('span', `LV.${h.level} [${h.rankGrade}]`, `sl-admin-pill${h.mythicAscended ? ' is-mythic' : ''}`),
+          element('span', `${h.xp.toLocaleString()} XP`, 'sl-admin-pill')
+        );
+        if (h.bossClears) right.append(element('span', `⚔ ${h.bossClears} Bosses`, 'sl-admin-pill'));
+        row.append(left, right);
+        return row;
+      })
+    );
+  } catch {
+    if (lbStatusEl) lbStatusEl.textContent = 'Network error loading Hunters Association Rankings.';
+  }
+}
+
+function openLeaderboardDialog() {
+  if (!lbDialog) return;
+  playSystemChime('unfold');
+  if (!lbDialog.open) lbDialog.showModal();
+  loadLeaderboard();
+}
+byId('sl-ranks-btn')?.addEventListener('click', () => {
+  const m = byId('sl-hud-menu');
+  if (m) m.open = false;
+  openLeaderboardDialog();
+});
+byId('sl-lb-close')?.addEventListener('click', () => lbDialog?.close());
+lbDialog?.addEventListener('click', e => {
+  if (e.target === lbDialog) lbDialog.close();
+});
+byId('sl-lb-refresh')?.addEventListener('click', loadLeaderboard);
+lbOptInCheck?.addEventListener('change', () => {
+  soloState.leaderboardOptIn = Boolean(lbOptInCheck.checked);
+  saveSoloState({ sync: true });
+  showToast(soloState.leaderboardOptIn ? 'Visible on Hunters Association Rankings' : 'Hidden from public rankings');
+});
+
+// #9 Ambient Dungeon Synth Drone Toggle
+const ambBtn = byId('sl-ambience-toggle');
+ambBtn?.addEventListener('click', () => {
+  const next = !soloAudio.isAmbienceOn();
+  const active = soloAudio.setAmbience(next);
+  ambBtn.setAttribute('aria-pressed', String(active));
+  ambBtn.textContent = active ? '🎵 Drone: On' : '🎵 Drone: Off';
+  showToast(active ? 'Dungeon Ambient Synth Drone ON' : 'Dungeon Ambient Synth Drone OFF');
+});
+
+// Admin Sandbox buttons for the new Solo Leveling systems
+byId('sl-sandbox-add-gold')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
+  soloState.bonusGold = (soloState.bonusGold || 0) + 500;
+  saveSoloState({ sync: false });
+  playSystemChime('reward');
+  showToast('Added +500 🪙 Sandbox Gold! Open System Shop to test purchases.');
+});
+byId('sl-sandbox-replay-intro')?.addEventListener('click', () => {
+  adminDialog?.close();
+  showAwakeningIntro({
+    audio: soloAudio,
+    force: true,
+    onAccept: () => {
+      triggerShockwave('#38bdf8');
+      triggerSystemAlert('PLAYER REGISTERED', 'SYSTEM AWAKENING ACCEPTED · WELCOME TO GATEWORK', 'AWAKENING COMPLETE', { arise: true });
+    },
+  });
+});
+byId('sl-sandbox-test-cutscene')?.addEventListener('click', () => {
+  adminDialog?.close();
+  const curCls = tracker.getHunterClass?.() || 'SHADOW MONARCH';
+  const target = isEvolvedClass(curCls) ? curCls : 'SHADOW MONARCH';
+  const mythic = MYTHIC_EVOLUTIONS[target];
+  playAwakeningCutscene({
+    stage: tracker.isMythicAscended?.() ? 'lv50' : 'lv20',
+    baseClass: getBaseClass(target),
+    targetClass: target,
+    stat: 'INT',
+    mythicForm: tracker.isMythicAscended?.() ? mythic : null,
+    audio: soloAudio,
+  });
+});
+byId('sl-sandbox-toggle-penalty')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
+  soloState.penaltyActive = !soloState.penaltyActive;
+  saveSoloState({ sync: false });
+  if (soloState.penaltyActive) playSystemChime('penalty');
+  showToast(soloState.penaltyActive ? 'Penalty Zone ACTIVATED (check Status Window)' : 'Penalty Zone CLEARED');
+});
+
+// First-Time Player Awakening Intro OR Subtle System Boot Notification
 try {
-  if (!sessionStorage.getItem('gatework-booted')) {
+  const hasAwakened = localStorage.getItem(AWAKENED_INTRO_KEY) === '1';
+  if (!hasAwakened) {
+    setTimeout(() => {
+      if (!document.querySelector('dialog[open]')) {
+        showAwakeningIntro({
+          audio: soloAudio,
+          onAccept: () => {
+            triggerShockwave('#38bdf8');
+            triggerSystemAlert('WELCOME, PLAYER', 'SELECT YOUR STARTING CLASS OR SCAN 500+ GATES', 'SYSTEM INITIALIZED', { arise: true });
+          },
+        });
+      }
+    }, 550);
+  } else if (!sessionStorage.getItem('gatework-booted')) {
     sessionStorage.setItem('gatework-booted', '1');
     const callsign = (localStorage.getItem('gatework-hunter-name') || 'HUNTER').toUpperCase();
     setTimeout(() => {

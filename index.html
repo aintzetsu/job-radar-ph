@@ -62,6 +62,12 @@
             <div class="sl-hud-pop-toggles">
               <button type="button" id="sl-fx-toggle" class="mini-pill" aria-pressed="true" title="Toggle System Visual FX intensity (Max / Calm)">✦ FX: Max</button>
               <button type="button" id="sfx-toggle" class="mini-pill" aria-pressed="true" title="Toggle System HUD sound effects">🔊 SFX</button>
+              <button type="button" id="sl-ambience-toggle" class="mini-pill" aria-pressed="false" title="Toggle Dungeon Ambient Synth Drone">🎵 Drone: Off</button>
+            </div>
+            <span class="sl-hud-pop-label">HUNTER MODULES</span>
+            <div class="sl-hud-pop-toggles">
+              <button type="button" id="sl-shop-btn" class="mini-pill" title="Open System Shop &amp; spend Hunter Gold">🪙 Shop</button>
+              <button type="button" id="sl-ranks-btn" class="mini-pill" title="Open Hunters Association Global Leaderboard">🏆 Rankings</button>
             </div>
           </div>
         </details>
@@ -289,6 +295,7 @@
         </div>
       </div>
       <div id="sl-gate-radar" class="sl-gate-radar" hidden></div>
+      <div id="sl-mana-radar" class="sl-mana-radar" hidden></div>
       <div class="workbench">
         <div class="results-pane">
           <div class="result-tools">
@@ -330,6 +337,7 @@
 
     <div data-page="pipeline" hidden>
     <section id="tracker-area" class="results" aria-label="Application tracker">
+      <div id="sl-daily-quest-mount" class="sl-daily-quest-mount"></div>
       <div id="application-tracker"></div>
     </section>
     </div>
@@ -570,6 +578,7 @@
       </div>
       <div class="sl-license-actions">
         <button type="button" id="sl-lic-export">🖼 Download PNG Card</button>
+        <button type="button" id="sl-lic-victory">🏆 Gate Cleared Card</button>
         <button type="button" id="sl-lic-copy" class="primary">📋 Copy License Text</button>
         <button type="button" id="sl-lic-close">Close</button>
       </div>
@@ -666,6 +675,10 @@
             <button type="button" id="sl-sandbox-trigger-surge" class="mini-pill">✦ Trigger Current Class / Mythic Surge</button>
             <button type="button" id="sl-sandbox-trigger-license" class="mini-pill">🪪 Inspect Hunter License</button>
             <button type="button" id="sl-sandbox-trigger-ladder" class="mini-pill">📜 Inspect 12-Tier Ladder</button>
+            <button type="button" id="sl-sandbox-add-gold" class="mini-pill is-gold">🪙 +500 Sandbox Gold</button>
+            <button type="button" id="sl-sandbox-replay-intro" class="mini-pill">🎬 Replay Awakening Intro</button>
+            <button type="button" id="sl-sandbox-test-cutscene" class="mini-pill">⚡ Test Awakening Cutscene</button>
+            <button type="button" id="sl-sandbox-toggle-penalty" class="mini-pill">⚠ Toggle Penalty Zone</button>
           </div>
         </section>
 
@@ -744,6 +757,106 @@
       <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
     </div>
   </dialog>
+  <dialog id="sl-intro-dialog" class="sl-sys-dialog sl-intro-dialog" aria-labelledby="sl-intro-title">
+    <div class="sl-sys-shell">
+      <div class="sl-sys-rail sl-sys-rail-top" aria-hidden="true"><span></span></div>
+      <div class="sl-sys-scan" aria-hidden="true"></div>
+      <div class="sl-sys-head">
+        <span class="sl-sys-wing" aria-hidden="true"></span>
+        <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
+        <span id="sl-intro-title" class="sl-sys-tag">NOTIFICATION · PLAYER AWAKENING</span>
+        <span class="sl-sys-wing" aria-hidden="true"></span>
+      </div>
+      <div class="sl-sys-body sl-intro-body">
+        <p id="sl-intro-line1" class="sl-intro-headline"></p>
+        <p id="sl-intro-line2" class="sl-sys-message"></p>
+        <p id="sl-intro-warn" class="sl-intro-warn" hidden></p>
+        <div class="sl-sys-actions">
+          <button type="button" id="sl-intro-decline" class="sl-sys-btn-cancel">✕ Decline</button>
+          <button type="button" id="sl-intro-accept" class="sl-sys-btn-confirm">✓ Accept</button>
+        </div>
+      </div>
+      <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
+    </div>
+  </dialog>
+
+  <dialog id="sl-shop-dialog" class="sl-console-dialog sl-shop-dialog" aria-labelledby="sl-shop-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>🪙</span></span>
+        <strong id="sl-shop-title">SYSTEM SHOP · HUNTER INVENTORY</strong>
+        <kbd id="sl-shop-gold-badge">0 G</kbd>
+      </div>
+      <div class="sl-shop-body">
+        <p class="sl-class-intro">Spend Hunter Gold earned from clearing Dungeon Gates, Daily Quests, Boss Battles, and Extractions on exclusive Monarch Auras, License Frames, and Consumables.</p>
+        <div id="sl-shop-inventory-bar" class="sl-shop-inventory-bar"></div>
+        <div id="sl-shop-grid" class="sl-shop-grid"></div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <span class="sl-admin-foot-note">Gold earned: Applied +20G · Outreach +25G · Interview +50G · Offer +150G · Daily +100G</span>
+        <button type="button" id="sl-shop-close" class="primary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sl-leaderboard-dialog" class="sl-console-dialog sl-leaderboard-dialog" aria-labelledby="sl-lb-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>🏆</span></span>
+        <strong id="sl-lb-title">HUNTERS ASSOCIATION · GLOBAL RANKINGS</strong>
+        <kbd id="sl-lb-badge">TOP 50</kbd>
+      </div>
+      <div class="sl-lb-body">
+        <div class="sl-lb-toolbar">
+          <label class="sl-sandbox-check"><input type="checkbox" id="sl-lb-optin" checked> <span>Display my Hunter Callsign &amp; Rank publicly (never shows email)</span></label>
+          <button type="button" id="sl-lb-refresh" class="mini-pill">↻ Refresh</button>
+        </div>
+        <p id="sl-lb-status" class="sl-admin-status" role="status"></p>
+        <div id="sl-lb-list" class="sl-lb-list"></div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <span class="sl-admin-foot-note">Privacy guaranteed: only Callsign, Class, Mythic Form, Level, XP &amp; Guild are shown.</span>
+        <button type="button" id="sl-lb-close" class="primary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sl-extract-dialog" class="sl-sys-dialog sl-extract-dialog" aria-labelledby="sl-ext-title">
+    <div class="sl-sys-shell">
+      <div class="sl-sys-rail sl-sys-rail-top" aria-hidden="true"><span></span></div>
+      <div class="sl-sys-scan" aria-hidden="true"></div>
+      <div class="sl-sys-head">
+        <span class="sl-sys-wing" aria-hidden="true"></span>
+        <span class="sl-diamond" aria-hidden="true"><span>⚡</span></span>
+        <span id="sl-ext-tag" class="sl-sys-tag">SHADOW EXTRACTION POSSIBLE</span>
+        <span class="sl-sys-wing" aria-hidden="true"></span>
+      </div>
+      <div class="sl-sys-body sl-ext-body">
+        <h2 id="sl-ext-title" class="sl-ext-arise">A R I S E</h2>
+        <div id="sl-ext-grade" class="sl-ext-grade">⚔️ ELITE COMMANDER · +30 🪙 G</div>
+        <p id="sl-ext-desc" class="sl-sys-message"></p>
+        <div class="sl-sys-actions">
+          <button type="button" id="sl-ext-skip" class="sl-sys-btn-cancel">Skip</button>
+          <button type="button" id="sl-ext-confirm" class="sl-sys-btn-confirm">⚡ ARISE — EXTRACT</button>
+        </div>
+      </div>
+      <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
+    </div>
+  </dialog>
+
+  <div id="sl-cutscene-overlay" class="sl-cutscene-overlay" hidden>
+    <div class="sl-cutscene-inner">
+      <div class="sl-sys-rail sl-sys-rail-top" aria-hidden="true"><span></span></div>
+      <span id="sl-cut-tag" class="sl-cut-tag">⚡ LV.20 HIDDEN JOB CHANGE</span>
+      <p id="sl-cut-narration" class="sl-cut-narration"></p>
+      <div id="sl-cut-crest" class="sl-cut-crest">⚡</div>
+      <h2 id="sl-cut-name" class="sl-cut-name">SHADOW MONARCH</h2>
+      <p id="sl-cut-sub" class="sl-cut-sub"></p>
+      <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
+      <button type="button" id="sl-cut-skip" class="sl-close-btn sl-cut-skip">Skip Cutscene ›</button>
+    </div>
+  </div>
+
   <div id="sl-vignette" class="sl-vignette" aria-hidden="true"></div>
   <button type="button" id="sl-scroll-top" class="sl-scroll-top" aria-label="Launch back to top" title="Back to top" hidden>▲</button>
   <div id="sl-xp-layer" class="sl-xp-layer" aria-hidden="true"></div>
