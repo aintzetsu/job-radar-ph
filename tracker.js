@@ -1603,10 +1603,10 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const stageTrack = element('div', 'sl-evo-stage-track');
     const stageNodes = [
       { n: 1, tag: 'LV.1 BASE', val: baseClass },
-      { n: 2, tag: 'LV.15 2ND', val: classStage >= 2 ? (classHistory.stage2 || '2ND CLASS') : '❓ ???' },
-      { n: 3, tag: 'LV.30 3RD', val: classStage >= 3 ? (classHistory.stage3 || '3RD CLASS') : '❓ ???' },
-      { n: 4, tag: 'LV.50 MONARCH', val: classStage >= 4 ? (classHistory.stage4 || hunterClass) : '❓ ???' },
-      { n: 5, tag: 'LV.80 MYTHIC', val: classStage >= 5 ? (classHistory.stage5 || stageVis.name) : '❓ ???' },
+      { n: 2, tag: 'LV.25 2ND', val: classStage >= 2 ? (classHistory.stage2 || '2ND CLASS') : '❓ ???' },
+      { n: 3, tag: 'LV.50 3RD', val: classStage >= 3 ? (classHistory.stage3 || '3RD CLASS') : '❓ ???' },
+      { n: 4, tag: 'LV.75 MONARCH', val: classStage >= 4 ? (classHistory.stage4 || hunterClass) : '❓ ???' },
+      { n: 5, tag: 'LV.100 MYTHIC', val: classStage >= 5 ? (classHistory.stage5 || stageVis.name) : '❓ ???' },
     ];
     for (const stg of stageNodes) {
       const pill = element(

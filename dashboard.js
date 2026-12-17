@@ -2831,8 +2831,8 @@ function openClassDialog(currentCls) {
       }
       if (classWarnText) {
         classWarnText.textContent = signedIn
-          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. Your ${statHints} build unlocks a 5-Stage Secret Path: LV.15 2nd Class → LV.30 3rd Class Stat-Combo → LV.50 Monarch → LV.80 Mythic! Weapons & class skills are strictly locked to ${pendingClassChoice}.`
-          : `5-Stage Secret Path: LV.15 2nd Class → LV.30 3rd Class Stat-Combo → LV.50 Monarch → LV.80 Mythic! Weapons & class skills are strictly restricted to ${pendingClassChoice}. Switch freely as a guest, or sign in to bind.`;
+          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. Your ${statHints} build unlocks a 5-Stage Secret Path: LV.25 2nd Class → LV.50 3rd Class Stat-Combo → LV.75 Monarch → LV.100 Mythic! Weapons & class skills are strictly locked to ${pendingClassChoice}.`
+          : `5-Stage Secret Path: LV.25 2nd Class → LV.50 3rd Class Stat-Combo → LV.75 Monarch → LV.100 Mythic! Weapons & class skills are strictly restricted to ${pendingClassChoice}. Switch freely as a guest, or sign in to bind.`;
       }
       if (classConfirmBtn) {
         classConfirmBtn.disabled = false;
@@ -2873,10 +2873,10 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
   pendingNextStage = five.nextReady && five.nextStage ? five.nextStage : 0;
 
   const stageLabels = {
-    2: 'STAGE 2 · 2ND CLASS PROMOTION (LV.15)',
-    3: 'STAGE 3 · 3RD CLASS STAT-COMBO (LV.30)',
-    4: 'STAGE 4 · MONARCH ASCENSION (LV.50)',
-    5: 'STAGE 5 · MYTHIC CLASS TRANSCENDENCE (LV.80)',
+    2: 'STAGE 2 · 2ND CLASS PROMOTION (LV.25)',
+    3: 'STAGE 3 · 3RD CLASS STAT-COMBO (LV.50)',
+    4: 'STAGE 4 · MONARCH ASCENSION (LV.75)',
+    5: 'STAGE 5 · MYTHIC CLASS TRANSCENDENCE (LV.100)',
   };
 
   const titleEl = byId('sl-evolve-title');
@@ -2903,10 +2903,10 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
     const h = five.history || {};
     const nodes = [
       { n: 1, tag: 'STG 1 · LV.1', name: five.baseClass },
-      { n: 2, tag: 'STG 2 · LV.15', name: five.stage >= 2 ? (h.stage2 || '2ND CLASS') : '❓ ???' },
-      { n: 3, tag: 'STG 3 · LV.30', name: five.stage >= 3 ? (h.stage3 || '3RD COMBO') : '❓ ???' },
-      { n: 4, tag: 'STG 4 · LV.50', name: five.stage >= 4 ? (h.stage4 || 'MONARCH') : '❓ ???' },
-      { n: 5, tag: 'STG 5 · LV.80', name: five.stage >= 5 ? (h.stage5 || 'MYTHIC') : '❓ ???' },
+      { n: 2, tag: 'STG 2 · LV.25', name: five.stage >= 2 ? (h.stage2 || '2ND CLASS') : '❓ ???' },
+      { n: 3, tag: 'STG 3 · LV.50', name: five.stage >= 3 ? (h.stage3 || '3RD COMBO') : '❓ ???' },
+      { n: 4, tag: 'STG 4 · LV.75', name: five.stage >= 4 ? (h.stage4 || 'MONARCH') : '❓ ???' },
+      { n: 5, tag: 'STG 5 · LV.100', name: five.stage >= 5 ? (h.stage5 || 'MYTHIC') : '❓ ???' },
     ];
     evolvePathEl.replaceChildren(
       ...nodes.map(st => {
@@ -2923,12 +2923,12 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
     } else {
       const pct = Math.min(100, Math.round((five.xp / Math.max(1, five.nextMinXp)) * 100));
       const comboExplain = five.nextStage === 3
-        ? ` Your Stage 2 stat (<b>${five.stage2Stat}</b>) combines with your dominant stat at LV.30 (Pure ${five.stage2Stat} or Hybrid ${five.stage2Stat} × Stat) to forge 1 of 5 hidden non-Monarch 3rd Classes!`
+        ? ` Your Stage 2 stat (<b>${five.stage2Stat}</b>) combines with your dominant stat at LV.50 (Pure ${five.stage2Stat} or Hybrid ${five.stage2Stat} × Stat) to forge 1 of 5 hidden non-Monarch 3rd Classes!`
         : five.nextStage === 2
-          ? ' 5 hidden non-Monarch 2nd Classes await based on your dominant build stat!'
+          ? ' 5 hidden non-Monarch 2nd Classes await at LV.25 based on your dominant build stat!'
           : five.nextStage === 4
-            ? ' 5 hidden Sovereign Monarchs await at LV.50 based on your dominant build stat!'
-            : ' 5 hidden Transcendent Mythic Classes await at LV.80!';
+            ? ' 5 hidden Sovereign Monarchs await at LV.75 based on your dominant build stat!'
+            : ' 5 hidden Transcendent Mythic Classes await at LV.100!';
       evolveStatusEl.innerHTML = `<div class="sl-evo-banner${five.nextReady ? ' is-done' : ''}"><strong>${vis.crest} ACTIVE (${vis.stageShort}): ${vis.name}</strong><span>${five.nextReady ? `LV.${five.nextMinLevel} achieved (${five.xp.toLocaleString()} XP)! Your <b>${five.nextStage === 3 ? (five.recommendedNext?.comboTag || five.recommendedNext?.stat) : five.recommendedNext?.stat}</b> resonance shattered the Stage ${five.nextStage} seal — click below to reveal &amp; awaken!` : `Reach LV.${five.nextMinLevel} (${five.nextMinXp.toLocaleString()} XP) — ${five.nextXpNeeded.toLocaleString()} XP remaining.${comboExplain}`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
     }
   }
@@ -2941,7 +2941,7 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
       const card = document.createElement('div');
       card.className = `sl-evolve-card${isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
       card.style.setProperty('--cls-color', vis.color || baseInfo.color || '#38bdf8');
-      const pathPill = five.nextStage === 3 && br.comboTag ? `${br.comboTag} · LV.30` : `${br.stat} PATH · LV.${five.nextMinLevel}`;
+      const pathPill = five.nextStage === 3 && br.comboTag ? `${br.comboTag} · LV.50` : `${br.stat} PATH · LV.${five.nextMinLevel}`;
       const stateLabel = isReadyBranch
         ? '★ SEAL BROKEN · READY'
         : isBuildMatch
@@ -2949,13 +2949,13 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
           : `🔒 SEALED · +${br.neededPoints} ${br.stat}`;
       const secretDesc = five.nextStage === 3
         ? (br.isPure
-          ? `Pure ${br.stat} build continuation (${br.comboTag}). Hidden non-Monarch 3rd Class — revealed only upon breaking the LV.30 seal.`
+          ? `Pure ${br.stat} build continuation (${br.comboTag}). Hidden non-Monarch 3rd Class — revealed only upon breaking the LV.50 seal.`
           : `Hybrid Stat-Combo (${br.comboTag})! Combining Stage 2 ${five.stage2Stat} with dominant ${br.stat} unlocks a unique hidden 3rd Class.`)
         : five.nextStage === 2
-          ? `Secret non-Monarch 2nd Class for ${five.baseClass} bound to ${br.stat}. Hidden until LV.15 awakening.`
+          ? `Secret non-Monarch 2nd Class for ${five.baseClass} bound to ${br.stat}. Hidden until LV.25 awakening.`
           : five.nextStage === 4
-            ? `Secret Sovereign Monarch Ascension bound to ${br.stat}. Unlocks full Monarch Ladder & Roster at LV.50.`
-            : `Secret Transcendent Mythic Class bound to ${br.stat}. Ultimate LV.80 apex form.`;
+            ? `Secret Sovereign Monarch Ascension bound to ${br.stat}. Unlocks full Monarch Ladder & Roster at LV.75.`
+            : `Secret Transcendent Mythic Class bound to ${br.stat}. Ultimate LV.100 apex form.`;
       card.innerHTML = `
         <div class="sl-evolve-card-top">
           <span class="sl-evolve-stat-pill">${pathPill}</span>
@@ -2977,7 +2977,7 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
     apexCard.style.setProperty('--cls-color', vis.color || '#c084fc');
     apexCard.innerHTML = `
       <div class="sl-evolve-card-top">
-        <span class="sl-evolve-stat-pill">STAGE 5 · LV.80 MYTHIC APEX</span>
+        <span class="sl-evolve-stat-pill">STAGE 5 · LV.100 MYTHIC APEX</span>
         <span class="sl-evolve-state">🌌 TRANSCENDENT</span>
       </div>
       <div class="sl-class-card-head"><span>${vis.crest}</span><span>${vis.name}</span></div>
@@ -3545,7 +3545,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '✦ Toggle System Visual FX (Max / Calm)', hint: 'FX', run: () => byId('sl-fx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Base Class (6 Main)' : '⚔ Switch Base Class (6 Main · Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
-    { group: 'SYSTEM ACTIONS', label: '⚡ Open 5-Stage Evolution Chamber (LV.15 → 30 → 50 → 80)', hint: 'Evolve', run: () => openEvolveDialog() },
+    { group: 'SYSTEM ACTIONS', label: '⚡ Open 5-Stage Evolution Chamber (LV.25 → 50 → 75 → 100)', hint: 'Evolve', run: () => openEvolveDialog() },
     ...(account?.isAdmin?.()
       ? [{ group: 'ADMIN ARCHITECT', label: '👑 Open Admin Console & Experiment Lab (Registered Users)', hint: 'Admin', run: () => openAdminConsole('users') }]
       : []),

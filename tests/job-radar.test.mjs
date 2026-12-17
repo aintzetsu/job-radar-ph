@@ -1163,10 +1163,10 @@ test('Solo Leveling System: Gate Modifiers, Hunter Gold, Shop, Commander Grades 
 });
 
 test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 combos, Monarch Stage 4 & Mythic Stage 5', () => {
-  assert.equal(STAGE_THRESHOLDS[2].minLevel, 15);
-  assert.equal(STAGE_THRESHOLDS[3].minLevel, 30);
-  assert.equal(STAGE_THRESHOLDS[4].minLevel, 50);
-  assert.equal(STAGE_THRESHOLDS[5].minLevel, 80);
+  assert.equal(STAGE_THRESHOLDS[2].minLevel, 25);
+  assert.equal(STAGE_THRESHOLDS[3].minLevel, 50);
+  assert.equal(STAGE_THRESHOLDS[4].minLevel, 75);
+  assert.equal(STAGE_THRESHOLDS[5].minLevel, 100);
 
   let s2Count = 0;
   let s3Count = 0;
@@ -1195,12 +1195,12 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
   assert.equal(s4Count, 30);
   assert.equal(s5Count, 30);
 
-  // Pure INT -> INT vs Hybrid INT -> STR diverge cleanly at Stage 3
+  // Pure INT -> INT vs Hybrid INT -> STR diverge cleanly at Stage 3 (LV.50 / 1,225 XP)
   const pureInt = computeFiveStageEvolution({
     baseClass: 'ASSASSIN',
     currentStage: 2,
     classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
-    xp: 725,
+    xp: 1225,
     statAlloc: { INT: 20, STR: 2 },
   });
   assert.equal(pureInt.nextStage, 3);
@@ -1212,19 +1212,19 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
     baseClass: 'ASSASSIN',
     currentStage: 2,
     classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
-    xp: 725,
+    xp: 1225,
     statAlloc: { INT: 5, STR: 25 },
   });
   assert.equal(hybridIntStr.recommendedNext.name, 'DEATH KNIGHT');
   assert.equal(hybridIntStr.recommendedNext.comboTag, 'INT × STR');
 
-  // Stage 4 Monarch unlocks at LV.50 (1,225 XP) & Stage 5 Mythic at LV.80 (1,975 XP)
-  const s4 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1225, statAlloc: { INT: 40 } });
+  // Stage 4 Monarch unlocks at LV.75 (1,850 XP) & Stage 5 Mythic at LV.100 (2,475 XP)
+  const s4 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1850, statAlloc: { INT: 40 } });
   assert.equal(s4.nextStage, 4);
   assert.equal(s4.nextReady, true);
   assert.equal(s4.recommendedNext.name, 'SHADOW MONARCH');
 
-  const s5 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 1975, statAlloc: { INT: 40 } });
+  const s5 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 2475, statAlloc: { INT: 40 } });
   assert.equal(s5.nextStage, 5);
   assert.equal(s5.nextReady, true);
   assert.equal(s5.recommendedNext.name, 'ETERNAL SHADOW SOVEREIGN');

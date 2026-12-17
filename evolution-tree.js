@@ -1,19 +1,19 @@
 /**
  * GATEWORK — 5-Stage Stat-Combo Class Evolution Tree (evolution-tree.js)
  *
- * Stage 1 (LV.1  /    0 XP): 6 Starting Base Classes
- * Stage 2 (LV.15 /  350 XP): 2nd Class Promotion — NO Monarchs · 5 stat branches per Base Class (30 classes)
- * Stage 3 (LV.30 /  725 XP): 3rd Class Mastery   — NO Monarchs · 5 stat-COMBO branches per (Base + Stage 2 Stat) (150 unique combos!)
- * Stage 4 (LV.50 / 1225 XP): Monarch Ascension   — 5 Sovereign Monarchs per Base Class (30 Monarchs)
- * Stage 5 (LV.80 / 1975 XP): Mythic Class        — 5 Transcendent Mythics per Base Class (30 Mythics)
+ * Stage 1 (LV.1   /    0 XP): 6 Starting Base Classes
+ * Stage 2 (LV.25  /  600 XP): 2nd Class Promotion — NO Monarchs · 5 stat branches per Base Class (30 classes)
+ * Stage 3 (LV.50  / 1225 XP): 3rd Class Mastery   — NO Monarchs · 5 stat-COMBO branches per (Base + Stage 2 Stat) (150 unique combos!)
+ * Stage 4 (LV.75  / 1850 XP): Monarch Ascension   — 5 Sovereign Monarchs per Base Class (30 Monarchs)
+ * Stage 5 (LV.100 / 2475 XP): Mythic Class        — 5 Transcendent Mythics per Base Class (30 Mythics)
  */
 
 export const STAGE_THRESHOLDS = {
   1: { stage: 1, minLevel: 1, minXp: 0, label: 'STAGE 1 · BASE CLASS' },
-  2: { stage: 2, minLevel: 15, minXp: 350, label: 'STAGE 2 · 2ND CLASS' },
-  3: { stage: 3, minLevel: 30, minXp: 725, label: 'STAGE 3 · 3RD CLASS (STAT COMBO)' },
-  4: { stage: 4, minLevel: 50, minXp: 1225, label: 'STAGE 4 · MONARCH ASCENSION' },
-  5: { stage: 5, minLevel: 80, minXp: 1975, label: 'STAGE 5 · MYTHIC CLASS' },
+  2: { stage: 2, minLevel: 25, minXp: 600, label: 'STAGE 2 · 2ND CLASS' },
+  3: { stage: 3, minLevel: 50, minXp: 1225, label: 'STAGE 3 · 3RD CLASS (STAT COMBO)' },
+  4: { stage: 4, minLevel: 75, minXp: 1850, label: 'STAGE 4 · MONARCH ASCENSION' },
+  5: { stage: 5, minLevel: 100, minXp: 2475, label: 'STAGE 5 · MYTHIC CLASS' },
 };
 
 /** Stage 2 — 2nd Class (NO Monarchs yet! 5 stat branches per Base Class). */
@@ -478,8 +478,8 @@ export function computeFiveStageEvolution({
     xp,
     nextStage,
     nextStageLabel: nextThresh?.label || 'MAX STAGE · MYTHIC APEX',
-    nextMinLevel: nextThresh?.minLevel || 80,
-    nextMinXp: nextThresh?.minXp || 1975,
+    nextMinLevel: nextThresh?.minLevel || 100,
+    nextMinXp: nextThresh?.minXp || 2475,
     nextXpNeeded,
     nextReady,
     stage2Stat,
