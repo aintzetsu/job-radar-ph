@@ -499,3 +499,246 @@ export function computeFiveStageEvolution({
     },
   };
 }
+
+function toTitleCase(str = '') {
+  return String(str)
+    .toLowerCase()
+    .replace(/\b([a-z])/g, m => m.toUpperCase())
+    .replace(/\bOf\b/g, 'of')
+    .replace(/\bThe\b/g, 'the');
+}
+
+function extractCoreWord(className = '') {
+  const clean = String(className || '')
+    .replace(/[·\-]/g, ' ')
+    .replace(/\b(MONARCH|OF|THE|GRAND|ETERNAL|SUPREME|ABSOLUTE|PRIMORDIAL|IMMORTAL|TRANSCENDENT|FRAGMENT)\b/gi, '')
+    .trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  return words[0] || String(className || 'HUNTER').split(/\s+/)[0] || 'HUNTER';
+}
+
+/**
+ * Transform all 12 Awakening Ladder tiers dynamically for EVERY Evolution Stage (Stages 1..5).
+ * Stage 2 & Stage 3 NEVER contain "Monarch" — Stage 4 unlocks Monarch tiers, Stage 5 unlocks Mythic Apex tiers!
+ */
+export function getStageClassRanks({
+  stage = 1,
+  activeName = 'ASSASSIN',
+  activeColor = '#38bdf8',
+  baseRanks = [],
+  exactProfile = null,
+} = {}) {
+  const stg = Math.max(1, Math.min(5, Math.floor(Number(stage) || 1)));
+  if (stg === 1 || !baseRanks.length) return baseRanks;
+
+  const titleName = toTitleCase(activeName);
+  const core = toTitleCase(extractCoreWord(activeName));
+
+  // If Stage 2 has a hand-crafted non-Monarch profile in CLASS_PROFILES, use it (scrubbing any stray "Monarch" from tier 12)
+  if (stg === 2 && exactProfile?.tiers?.length === 12) {
+    return baseRanks.map((r, idx) => {
+      const [rawTitle, rawPerk] = exactProfile.tiers[idx];
+      const safeTitle = /monarch/i.test(rawTitle) ? `Grand ${titleName}` : rawTitle;
+      const safePerk = /monarch/i.test(rawPerk) ? `Mastery peak of the ${titleName} path` : rawPerk;
+      return { ...r, slTitle: safeTitle, perk: safePerk };
+    });
+  }
+
+  // If Stage 4 has an exact hand-crafted Monarch profile (e.g. SHADOW MONARCH, FROST MONARCH, IRON MONARCH, BEAST MONARCH), keep its iconic ladder!
+  if (stg === 4 && exactProfile?.tiers?.length === 12) {
+    return baseRanks.map((r, idx) => {
+      const [slTitle, perk] = exactProfile.tiers[idx];
+      return { ...r, slTitle, perk };
+    });
+  }
+
+  const tierTemplates =
+    stg === 2
+      ? [
+          [`${titleName} Initiate`, `First awakening on the ${titleName} 2nd-class path`],
+          [`${core} Disciple`, `Sharpening ${titleName} instincts across live gates`],
+          [`${core} Seeker`, `Targeting high-fit openings with ${titleName} focus`],
+          [`${core} Adept`, `Steady momentum and cleaner screening clears`],
+          [`${titleName} Raider`, `Consistent raid velocity across active boards`],
+          [`${core} Specialist`, `Dialed-in ${titleName} precision on tailored apps`],
+          [`${core} Vanguard`, `Commanding attention in technical & recruiter screens`],
+          [`Red Gate ${core}`, `Thriving under high-difficulty interview pressure`],
+          [`${core} Guild Captain`, `Leading elite follow-up and referral loops`],
+          [`S-Rank ${titleName}`, `S-Rank mastery of the ${titleName} discipline`],
+          [`National ${core} Master`, `Nation-tier execution across flagship gates`],
+          [`Grand ${titleName}`, `Peak 2nd-Class mastery — ready for LV.50 Stat-Combo`],
+        ]
+      : stg === 3
+        ? [
+            [`${titleName} Neophyte`, `Awakened 3rd-Class Stat-Combo: ${titleName}`],
+            [`${core} Striker`, `Fusing dual-stat synergy into every application`],
+            [`${core} Tactician`, `Precision gate targeting powered by combo stats`],
+            [`${titleName} Blade`, `Cutting through early screening funnels effortlessly`],
+            [`${core} Veteran`, `Unbroken raid cadence with hybrid versatility`],
+            [`${titleName} Duelist`, `Dominating live interviews with dual-build agility`],
+            [`${core} Commander`, `Orchestrating multi-company loops simultaneously`],
+            [`Red Gate ${titleName}`, `Unstoppable under S-Rank boss interview gauntlets`],
+            [`${core} High Lord`, `Commanding executive leverage and warm referrals`],
+            [`S-Rank ${titleName}`, `S-Rank 3rd-Class Stat-Combo authority`],
+            [`National ${titleName}`, `National-level mastery before Monarch Ascension`],
+            [`Transcendent ${titleName}`, `Absolute 3rd-Class peak — ready for LV.75 Monarch`],
+          ]
+        : stg === 4
+          ? [
+              [`${core} Heir`, `First Monarch mana surging from ${titleName}`],
+              [`${core} Vessel`, `Channeling sovereign presence into live raids`],
+              [`${core} Sovereign-in-Waiting`, `Commanding high-match S/A-Rank gates`],
+              [`${core} Marshal`, `Crushing early screens with Monarch authority`],
+              [`${core} Warlord`, `Relentless sovereign output across remote boards`],
+              [`${core} Archlord`, `Bending interview rubrics to your Monarch build`],
+              [`${core} Dominion`, `Expanding your sovereign domain across offers`],
+              [`Red Gate ${titleName}`, `Turning Red Gates into effortless triumphs`],
+              [`Imperial ${core} Lord`, `Commanding top-band offers and referrals`],
+              [`S-Rank ${titleName}`, `True S-Rank Monarch presence recognized worldwide`],
+              [`National ${titleName}`, `National-Level Sovereign surpassing Association limits`],
+              [`${titleName}`, `Crowned Stage 4 Sovereign — ${activeName}`],
+            ]
+          : [
+              [`Mythic ${core} Spark`, `First transcendent echo of ${titleName}`],
+              [`Mythic ${core} Herald`, `Unmeasurable mana radiating across every board`],
+              [`Astral ${core} Walker`, `Effortlessly clearing flagship remote gates`],
+              [`Celestial ${core}`, `Perfected ATS craft with mythic precision`],
+              [`Sovereign ${core} Paragon`, `Unrivaled interview presence and composure`],
+              [`Mythic ${core} Dominator`, `Sweeping multi-round boss gauntlets cleanly`],
+              [`Eternal ${core} Warden`, `Zero fatigue, unbreakable career momentum`],
+              [`Red Gate Mythic ${core}`, `Conquering Double Dungeons on first contact`],
+              [`Transcendent ${core} Emperor`, `Commanding top-tier offers across global markets`],
+              [`S-Rank Mythic ${core}`, `Beyond S-Rank — crystal-shattering authority`],
+              [`Apex ${titleName}`, `Standing above National Hunters and Monarchs alike`],
+              [`${titleName}`, `Stage 5 Mythic Transcendence — Absolute Peak`],
+            ];
+
+  return baseRanks.map((r, idx) => {
+    const [slTitle, perk] = tierTemplates[idx] || [r.slTitle, r.perk];
+    return {
+      ...r,
+      slTitle,
+      perk,
+      ...(idx === 11 && activeColor ? { color: activeColor } : {}),
+    };
+  });
+}
+
+/**
+ * Transform all 7 Achievement Titles dynamically for EVERY Evolution Stage (Stages 1..5).
+ */
+export function getStageClassTitles({
+  stage = 1,
+  activeName = 'ASSASSIN',
+  activeCrest = '⚔️',
+  baseTitles = [],
+  exactProfile = null,
+} = {}) {
+  const stg = Math.max(1, Math.min(5, Math.floor(Number(stage) || 1)));
+  if (stg === 1 || !baseTitles.length) return baseTitles;
+
+  // Stage 2 or Stage 4 exact hand-crafted titles if available
+  if ((stg === 2 || stg === 4) && exactProfile?.titles?.length === 7) {
+    return baseTitles.map((t, i) => {
+      const custom = exactProfile.titles[i];
+      const safeName = stg === 2 && /monarch/i.test(custom.name)
+        ? custom.name.replace(/monarch/gi, 'Master')
+        : custom.name;
+      return { ...t, name: safeName, icon: custom.icon };
+    });
+  }
+
+  const core = toTitleCase(extractCoreWord(activeName));
+  const titleName = toTitleCase(activeName);
+  const templates =
+    stg === 2
+      ? [
+          [`${core} Awakened`, activeCrest],
+          [`${core} First Strike`, '⚔️'],
+          [`${core} Raider`, '◈'],
+          [`${core} Boss Slayer`, '⚡'],
+          [`${core} Chosen`, '👑'],
+          [`${core} Iron Will`, '🔥'],
+          [`Grand ${titleName}`, '❖'],
+        ]
+      : stg === 3
+        ? [
+            [`${core} Ascendant`, activeCrest],
+            [`Combo First Blood`, '⚔️'],
+            [`${core} Gate Breaker`, '◈'],
+            [`${core} Vanquisher`, '⚡'],
+            [`${core} Crowned`, '👑'],
+            [`Unbroken ${core}`, '🔥'],
+            [`Apex ${titleName}`, '❖'],
+          ]
+        : stg === 4
+          ? [
+              [`${core} Monarch Awakened`, activeCrest],
+              [`Sovereign First Blood`, '⚔️'],
+              [`${core} Dominion`, '◈'],
+              [`Monarch Boss Slayer`, '⚡'],
+              [`Sovereign Crown`, '👑'],
+              [`Immortal ${core} Will`, '🔥'],
+              [`${titleName}`, '👑'],
+            ]
+          : [
+              [`Mythic Awakened`, activeCrest],
+              [`Transcendent Blood`, '⚔️'],
+              [`Cosmic Gate Raider`, '◈'],
+              [`Mythic Godslayer`, '⚡'],
+              [`Eternal Crown`, '👑'],
+              [`Unmeasurable Will`, '🔥'],
+              [`${titleName}`, '🌌'],
+            ];
+
+  return baseTitles.map((t, i) => ({
+    ...t,
+    name: templates[i]?.[0] || t.name,
+    icon: templates[i]?.[1] || t.icon,
+  }));
+}
+
+/**
+ * Transform the Active Roster Box (e.g. CITADEL GARRISON -> BASTION GARRISON -> ADAMANT CITADEL GUARD -> IRON LEGION -> MYTHIC HOST)
+ * dynamically for EVERY Evolution Stage (Stages 1..5). Keeps SHADOW ARMY & ARISE strictly exclusive to SHADOW MONARCH!
+ */
+export function getStageRosterMeta({
+  stage = 1,
+  activeName = 'ASSASSIN',
+  activeCrest = '⚔️',
+  activeColor = '#38bdf8',
+  baseRoster = null,
+  exactRoster = null,
+} = {}) {
+  const stg = Math.max(1, Math.min(5, Math.floor(Number(stage) || 1)));
+  if (stg === 1 || !baseRoster) return baseRoster;
+  if (activeName === 'SHADOW MONARCH' && exactRoster) return exactRoster;
+  if ((stg === 2 || stg === 4) && exactRoster) return exactRoster;
+
+  const upper = String(activeName || 'HUNTER').toUpperCase();
+  const core = extractCoreWord(upper).toUpperCase();
+  const suffix =
+    stg === 2 ? 'ORDER' : stg === 3 ? 'VANGUARD' : stg === 4 ? 'DOMINION' : 'MYTHIC HOST';
+  const unitPlural =
+    stg === 2 ? 'ACTIVE DISCIPLES' : stg === 3 ? 'ELITE COMBO UNITS' : stg === 4 ? 'SOVEREIGN COMMANDERS' : 'MYTHIC CHAMPIONS';
+  const surgeVerb =
+    stg === 2 ? 'SURGE' : stg === 3 ? 'OVERDRIVE' : stg === 4 ? 'DOMINION' : 'TRANSCENDENCE';
+
+  return {
+    ...baseRoster,
+    rosterTitle: `${upper} ${suffix}`,
+    unitPlural,
+    emptyText: `No ${unitPlural.toLowerCase()} yet — mark a quest Applied or Interviewing to rally your ${upper} ${suffix}.`,
+    offerTiers: stg >= 5 ? [`MYTHIC ${core}`, 'TRANSCENDENT'] : stg === 4 ? [`${core} MARSHAL`, 'SOVEREIGN'] : [`GRAND ${core}`, 'APEX'],
+    interviewTiers: stg >= 4 ? [`${core} GENERAL`, 'ELITE'] : [`${core} CAPTAIN`, 'STRIKER'],
+    appliedTier: core,
+    actionLabel: `${activeCrest} RALLY`,
+    actionTitle: `Promote this role into your ${upper} ${suffix}`,
+    actionLog: `${upper} Unit Promoted`,
+    alertTag: `${upper} ${surgeVerb}`,
+    surgeLabel: `${activeCrest} ${core} ${surgeVerb}`,
+    surgeTitle: `${core} ${surgeVerb}`,
+    surgeSub: `${upper} ${surgeVerb} ACTIVATED · PRIORITY GATES ONLINE`,
+    color: activeColor || baseRoster.color,
+  };
+}

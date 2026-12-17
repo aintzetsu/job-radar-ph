@@ -1,6 +1,9 @@
 export {
   computeFiveStageEvolution,
   getStage3Branches,
+  getStageClassRanks,
+  getStageClassTitles,
+  getStageRosterMeta,
   pickDominantBranch,
   STAGE_THRESHOLDS,
   STAGE2_CLASSES,

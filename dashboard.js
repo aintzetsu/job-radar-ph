@@ -489,7 +489,7 @@ const tracker = initTracker({
   onEvolutionReady: payload => openEvolveDialog(payload, { surprise: true }),
   onRequestSignIn: () => byId('account-btn')?.click(),
   onExtractShadow: (job, status) => {
-    const rm = getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
+    const rm = tracker.getActiveRosterMeta?.() || getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
     const tierLabel = rm.offerTiers?.[0] || rm.interviewTiers?.[0] || 'PROMOTED';
     manaSurgeUntil = Date.now() + 2200;
     triggerShockwave(rm.color);
@@ -670,13 +670,11 @@ function updatePipelineStats() {
   }
   const ariseBtn = byId('sl-arise-btn');
   if (ariseBtn) {
-    const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
-    const rm = getClassRosterMeta(hClass);
-    const mythic = tracker.getMythicForm?.();
-    ariseBtn.textContent = mythic ? mythic.surgeLabel : rm.surgeLabel;
-    ariseBtn.title = mythic
-      ? `${mythic.surgeTitle} — Activate ${mythic.name} Mythic Surge (Shift+A)`
-      : `${rm.surgeTitle} — Activate ${hClass} Class Surge (Shift+A)`;
+    const stageVis = tracker.getActiveStageVisual?.();
+    const hClass = stageVis?.name || tracker.getHunterClass?.() || 'ASSASSIN';
+    const rm = tracker.getActiveRosterMeta?.() || getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
+    ariseBtn.textContent = rm.surgeLabel;
+    ariseBtn.title = `${rm.surgeTitle} — Activate ${hClass} ${stageVis?.stage >= 5 ? 'Mythic' : 'Class'} Surge (Shift+A)`;
   }
   const interviewPill = byId('nav-interview-pill');
   if (interviewPill) {
@@ -3272,18 +3270,20 @@ function openProgressionDialog(progData) {
   if (!ladderDialog) return;
   const data = progData || tracker.getProgression?.();
   if (!data) return;
-  const { hunterClass, classProfile, classRanks, currentRankIdx, xp, hunterLevel, titlesDefs } = data;
+  const { hunterClass, baseClass, classStage, stageVis, classProfile, classRanks, currentRankIdx, xp, hunterLevel, titlesDefs } = data;
   const accent = classProfile?.color || '#38bdf8';
   ladderDialog.style.setProperty('--ladder-color', accent);
-  const baseCls = getBaseClass(hunterClass);
-  const mythic = tracker.getMythicForm?.();
+  const baseCls = baseClass || getBaseClass(hunterClass);
+  const stg = Number(classStage) || 1;
   const titleEl = byId('sl-ladder-title');
   if (titleEl) {
-    titleEl.textContent = mythic
-      ? `${mythic.crest} ${mythic.name} · LV.50 MYTHIC LADDER`
-      : baseCls !== hunterClass
-        ? `${classProfile?.crest || '⚔'} ${baseCls} ▸ ${hunterClass} · ASCENDED LADDER`
-        : `${classProfile?.crest || '⚔'} ${hunterClass} · LADDER & TITLES`;
+    titleEl.textContent = stg >= 5
+      ? `${stageVis?.crest || '🌌'} ${hunterClass} · STAGE 5 MYTHIC LADDER`
+      : stg >= 4
+        ? `${stageVis?.crest || '👑'} ${baseCls} ▸ ${hunterClass} · STAGE 4 MONARCH LADDER`
+        : stg >= 2
+          ? `${stageVis?.crest || '✦'} ${baseCls} ▸ ${hunterClass} · STAGE ${stg} LADDER`
+          : `${classProfile?.crest || '⚔'} ${hunterClass} · LADDER & TITLES`;
   }
   const unlockedCount = titlesDefs.filter(t => t.unlocked).length;
   const badgeEl = byId('sl-ladder-badge');

@@ -26,7 +26,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getEvolutionStatus, getMythicEvolution, getStage3Branches, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS } from '../gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS } from '../gamify.js';
 import { ACTIVE_SKILLS, canCastSkill, canEquipGear, computeGearBonuses, computeJejuRaidState, computeManaReading, curateInstantDungeonJobs, DUNGEON_KEY_TIERS, GEAR_CATALOG, getPhtWeekKey, sanitizeEquippedGear } from '../hunter-arsenal.js';
 import {
   buildSessionCookieHeader,
@@ -1228,6 +1228,42 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
   assert.equal(s5.nextStage, 5);
   assert.equal(s5.nextReady, true);
   assert.equal(s5.recommendedNext.name, 'ETERNAL SHADOW SOVEREIGN');
+
+  // Every Evolution Stage (2, 3, 4, 5) dynamically transforms all 12 Ladder Tiers, 7 Titles & Roster Box!
+  const tankBaseRanks = getClassRanks('TANK');
+  const tankBaseTitles = getClassTitles('TANK', { entriesCount: 1, appliedCount: 1 });
+  const tankBaseRoster = getClassRosterMeta('TANK');
+
+  const s2Ranks = getStageClassRanks({ stage: 2, activeName: 'BASTION', activeColor: '#94a3b8', baseRanks: tankBaseRanks });
+  const s2Titles = getStageClassTitles({ stage: 2, activeName: 'BASTION', activeCrest: '🛡️', baseTitles: tankBaseTitles });
+  const s2Roster = getStageRosterMeta({ stage: 2, activeName: 'BASTION', activeCrest: '🛡️', activeColor: '#94a3b8', baseRoster: tankBaseRoster });
+  assert.notEqual(s2Ranks[11].slTitle, tankBaseRanks[11].slTitle);
+  assert.equal(s2Ranks.some(r => /monarch/i.test(r.slTitle)), false, 'Stage 2 ladder must not contain Monarch');
+  assert.equal(s2Titles.some(t => /monarch/i.test(t.name)), false, 'Stage 2 titles must not contain Monarch');
+  assert.match(s2Roster.rosterTitle, /BASTION/);
+
+  const s3Ranks = getStageClassRanks({ stage: 3, activeName: 'ADAMANT CITADEL', activeColor: '#e2e8f0', baseRanks: tankBaseRanks });
+  const s3Titles = getStageClassTitles({ stage: 3, activeName: 'ADAMANT CITADEL', activeCrest: '💎', baseTitles: tankBaseTitles });
+  const s3Roster = getStageRosterMeta({ stage: 3, activeName: 'ADAMANT CITADEL', activeCrest: '💎', activeColor: '#e2e8f0', baseRoster: tankBaseRoster });
+  assert.notEqual(s3Ranks[11].slTitle, s2Ranks[11].slTitle);
+  assert.equal(s3Ranks.some(r => /monarch/i.test(r.slTitle)), false, 'Stage 3 ladder must not contain Monarch');
+  assert.match(s3Titles[6].name, /Adamant Citadel/i);
+  assert.match(s3Roster.rosterTitle, /ADAMANT CITADEL/);
+
+  const s4RosterShadow = getStageRosterMeta({
+    stage: 4,
+    activeName: 'SHADOW MONARCH',
+    activeCrest: '👑',
+    activeColor: '#a855f7',
+    baseRoster: getClassRosterMeta('ASSASSIN'),
+    exactRoster: getClassRosterMeta('SHADOW MONARCH'),
+  });
+  assert.equal(s4RosterShadow.rosterTitle, 'SHADOW ARMY');
+
+  const s5Ranks = getStageClassRanks({ stage: 5, activeName: 'IMMORTAL IRON SOVEREIGN', activeColor: '#e2e8f0', baseRanks: tankBaseRanks });
+  const s5Roster = getStageRosterMeta({ stage: 5, activeName: 'IMMORTAL IRON SOVEREIGN', activeCrest: '💠', activeColor: '#e2e8f0', baseRoster: tankBaseRoster });
+  assert.equal(s5Ranks[11].slTitle, 'Immortal Iron Sovereign');
+  assert.match(s5Roster.rosterTitle, /IMMORTAL IRON SOVEREIGN/);
 });
 
 test('strict class-restricted gear & skills block cross-class weapons, armor & skills', () => {

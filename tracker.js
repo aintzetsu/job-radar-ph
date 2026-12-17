@@ -1,7 +1,7 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -312,6 +312,31 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       isMythic: false,
     };
   };
+  const resolveStageRanks = (vis = resolveActiveStageVisual()) =>
+    getStageClassRanks({
+      stage: vis.stage,
+      activeName: vis.name,
+      activeColor: vis.color,
+      baseRanks: getClassRanks(hunterClass),
+      exactProfile: CLASS_PROFILES[vis.name] || null,
+    });
+  const resolveStageTitles = (metrics, vis = resolveActiveStageVisual()) =>
+    getStageClassTitles({
+      stage: vis.stage,
+      activeName: vis.name,
+      activeCrest: vis.crest,
+      baseTitles: getClassTitles(hunterClass, metrics),
+      exactProfile: CLASS_PROFILES[vis.name] || null,
+    });
+  const resolveStageRoster = (vis = resolveActiveStageVisual()) =>
+    getStageRosterMeta({
+      stage: vis.stage,
+      activeName: vis.name,
+      activeCrest: vis.crest,
+      activeColor: vis.color,
+      baseRoster: getClassRosterMeta(hunterClass),
+      exactRoster: CLASS_PROFILES[vis.name] ? getClassRosterMeta(vis.name) : null,
+    });
   const saveStatAlloc = () => {
     try { localStorage.setItem('gatework-stat-alloc', JSON.stringify(statAlloc)); } catch {}
   };
@@ -1015,14 +1040,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const baseRankStats = gearXpBonus > 0
       ? computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() + gearXpBonus })
       : preGearRank;
-    const classRanks = getClassRanks(hunterClass);
+    const stageVis = resolveActiveStageVisual();
+    const classRanks = resolveStageRanks(stageVis);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
     const classNextRank = classRanks[curRankIdx + 1] || null;
     const rankStats = { ...baseRankStats, rank: classRank, nextRank: classNextRank };
     const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
-    const rosterMeta = getClassRosterMeta(hunterClass);
-    const stageVis = resolveActiveStageVisual();
+    const rosterMeta = resolveStageRoster(stageVis);
     rankCard.style.setProperty('--class-color', stageVis.color || classProfile.color);
     const guildInfo = getEffectiveGuild();
 
@@ -1127,13 +1152,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const appliedPre = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
     const interviewPre = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const offerPre = entries.filter(e => e.status === 'Offer').length;
-    const titlesPre = getClassTitles(hunterClass, {
+    const titlesPre = resolveStageTitles({
       entriesCount: entries.length,
       appliedCount: appliedPre,
       interviewCount: interviewPre,
       offerCount: offerPre,
       streakDays: goalStats.streakDays,
-    });
+    }, stageVis);
     const unlockedTitleCount = titlesPre.filter(t => t.unlocked).length;
     const ladderBtn = element('button', 'sl-ladder-btn', `📜 Ladder · ${unlockedTitleCount}/${titlesPre.length}`);
     ladderBtn.type = 'button';
@@ -1412,18 +1437,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const statVisualRow = element('div', 'sl-stat-visual-row');
     statVisualRow.append(radarWrap, statMatrixWrap);
 
-    // Class-Specific Unlockable Hunter Titles & Achievement Medals (Image 1)
-    const titlesDefs = getClassTitles(hunterClass, {
+    // Class-Specific Unlockable Hunter Titles & Achievement Medals (transforms at EVERY stage!)
+    const titlesDefs = resolveStageTitles({
       entriesCount: entries.length,
       appliedCount,
       interviewCount,
       offerCount,
       streakDays: goalStats.streakDays,
-    });
+    }, stageVis);
     const titlesRow = element('div', 'sl-titles-row');
     for (const t of titlesDefs) {
       const chip = element('span', `sl-title-chip${t.unlocked ? ' is-unlocked' : ''}`, `${t.icon} ${t.name}`);
-      chip.title = t.unlocked ? `UNLOCKED (${hunterClass}) · ${t.req}` : `LOCKED (${hunterClass}) · ${t.req}`;
+      chip.title = t.unlocked ? `UNLOCKED (${stageVis.name}) · ${t.req}` : `LOCKED (${stageVis.name}) · ${t.req}`;
       titlesRow.append(chip);
     }
 
@@ -1463,11 +1488,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
     const unlockedRankCount = classRanks.filter(r => rankStats.xp >= r.minXp).length;
     const ladderSummary = document.createElement('summary');
-    ladderSummary.textContent = mythicForm
-      ? `${mythicForm.crest} ${mythicForm.name} MYTHIC LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
-      : evolvedNow
-        ? `${classProfile.crest} ${hunterClass} ASCENDED LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
-        : `${classProfile.crest} ${hunterClass} Awakening Ladder (${unlockedRankCount}/${classRanks.length} Tiers)`;
+    ladderSummary.textContent = stageVis.stage >= 5
+      ? `${stageVis.crest} ${stageVis.name} MYTHIC LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
+      : stageVis.stage >= 4
+        ? `${stageVis.crest} ${stageVis.name} MONARCH LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
+        : stageVis.stage >= 2
+          ? `${stageVis.crest} ${stageVis.name} [STG ${stageVis.stage}] LADDER (${unlockedRankCount}/${classRanks.length} Tiers)`
+          : `${stageVis.crest} ${stageVis.name} Awakening Ladder (${unlockedRankCount}/${classRanks.length} Tiers)`;
 
     const ladderProg = element('div', 'sl-ladder-prog');
     const ladderProgFill = element('div', 'sl-ladder-prog-fill');
@@ -1810,12 +1837,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const baseRankStats = gearXp > 0
       ? computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() + gearXp })
       : preGear;
-    const classRanks = getClassRanks(hunterClass);
+    const stageVis = resolveActiveStageVisual();
+    const classRanks = resolveStageRanks(stageVis);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
     const classRank = classRanks[curRankIdx] || baseRankStats.rank;
     const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
-    const stageVis = resolveActiveStageVisual();
-    const rosterMeta = getClassRosterMeta(hunterClass);
+    const rosterMeta = resolveStageRoster(stageVis);
     const guildInfo = getEffectiveGuild();
     const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
     const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
@@ -1856,22 +1883,37 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
   function buildProgressionPayload() {
     const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-    const baseRankStats = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
-    const classRanks = getClassRanks(hunterClass);
+    const gearBonuses = getGearBonuses?.() || { xpBonusPct: 0 };
+    const preGear = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
+    const gearXp = gearBonuses.xpBonusPct > 0 ? Math.round(preGear.xp * (gearBonuses.xpBonusPct / 100)) : 0;
+    const baseRankStats = gearXp > 0
+      ? computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() + gearXp })
+      : preGear;
+    const stageVis = resolveActiveStageVisual();
+    const classRanks = resolveStageRanks(stageVis);
     const curRankIdx = Math.max(0, RANKS.findIndex(r => r.name === baseRankStats.rank.name));
-    const classProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
+    const baseProfile = CLASS_PROFILES[hunterClass] || CLASS_PROFILES.ASSASSIN;
+    const classProfile = {
+      ...baseProfile,
+      crest: stageVis.crest || baseProfile.crest,
+      color: stageVis.color || baseProfile.color,
+      tagline: stageVis.blurb || baseProfile.tagline,
+    };
     const appliedCount = entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length;
     const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const offerCount = entries.filter(e => e.status === 'Offer').length;
-    const titlesDefs = getClassTitles(hunterClass, {
+    const titlesDefs = resolveStageTitles({
       entriesCount: entries.length,
       appliedCount,
       interviewCount,
       offerCount,
       streakDays: goalStats.streakDays,
-    });
+    }, stageVis);
     return {
-      hunterClass,
+      hunterClass: stageVis.name,
+      baseClass: getBaseClass(hunterClass),
+      classStage,
+      stageVis,
       classProfile,
       classRanks,
       currentRankIdx: curRankIdx,
@@ -2574,14 +2616,22 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getCounts: countsByStage,
     getGamification() {
       const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
-      const base = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
-      const classRanks = getClassRanks(hunterClass);
+      const gearBonuses = getGearBonuses?.() || { xpBonusPct: 0 };
+      const preGear = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
+      const gearXp = gearBonuses.xpBonusPct > 0 ? Math.round(preGear.xp * (gearBonuses.xpBonusPct / 100)) : 0;
+      const base = gearXp > 0
+        ? computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() + gearXp })
+        : preGear;
+      const stageVis = resolveActiveStageVisual();
+      const classRanks = resolveStageRanks(stageVis);
       const curIdx = Math.max(0, RANKS.findIndex(r => r.name === base.rank.name));
       return {
         ...base,
         rank: classRanks[curIdx] || base.rank,
         nextRank: classRanks[curIdx + 1] || null,
-        hunterClass,
+        hunterClass: stageVis.name,
+        baseClass: getBaseClass(hunterClass),
+        classStage,
         classLocked: isEffectiveClassLocked(),
         nameLocked: isEffectiveNameLocked(),
         statAlloc: { ...statAlloc },
@@ -2771,6 +2821,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getClassStage: () => classStage,
     getClassHistory: () => ({ ...classHistory }),
     getActiveStageVisual: resolveActiveStageVisual,
+    getActiveRosterMeta: resolveStageRoster,
     adminSetStage(targetStage = 1, statOverride = null, { sync = false } = {}) {
       const stg = Math.max(1, Math.min(5, Math.floor(Number(targetStage) || 1)));
       const base = getBaseClass(hunterClass);
