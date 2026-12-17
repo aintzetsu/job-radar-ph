@@ -6064,3 +6064,541 @@ dialog::backdrop {
 .sl-scanbeam {
   will-change: transform;
 }
+
+/* ===== 5-Stage Evolution Track, Quick Module Buttons, Active Buffs, Orb, Gear, Skills, Keys & Jeju Raid ===== */
+.sl-quick-mod-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--mint) 38%, var(--border));
+  background: color-mix(in srgb, var(--mint) 10%, rgba(7, 14, 30, 0.72));
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, background 140ms ease;
+}
+.sl-quick-mod-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 20%, rgba(7, 14, 30, 0.85));
+}
+[data-theme="light"] .sl-quick-mod-btn {
+  background: #eff6ff;
+  color: #0f172a;
+}
+
+.sl-evo-stage-track,
+.sl-evolve-path {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.sl-evolve-path {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+.sl-evo-stg-node {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(8, 16, 34, 0.65);
+  min-width: 0;
+}
+.sl-evo-stg-node small {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.sl-evo-stg-node b {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-evo-stg-node.is-current {
+  border-color: var(--class-color, var(--mint));
+  background: color-mix(in srgb, var(--class-color, var(--mint)) 16%, rgba(8, 16, 34, 0.85));
+}
+.sl-evo-stg-node.is-done {
+  border-color: rgba(34, 197, 94, 0.45);
+}
+.sl-evo-stg-node.is-locked {
+  opacity: 0.65;
+}
+[data-theme="light"] .sl-evo-stg-node {
+  background: #f8fafc;
+}
+@media (max-width: 680px) {
+  .sl-evo-stage-track,
+  .sl-evolve-path {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Active Skill Buffs Bar */
+.sl-active-buffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--mint) 45%, var(--border));
+  background: color-mix(in srgb, var(--mint) 10%, rgba(5, 11, 24, 0.88));
+}
+[data-theme="light"] .sl-active-buffs {
+  background: #ecfeff;
+}
+.sl-buff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--buff-color, #38bdf8);
+  background: color-mix(in srgb, var(--buff-color, #38bdf8) 16%, rgba(6, 12, 26, 0.85));
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+[data-theme="light"] .sl-buff-pill {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+/* Pipeline Daily Quest + Jeju Island Raid Grid */
+.sl-pipeline-quests-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.sl-pipeline-quests-grid > .sl-daily-quest-mount,
+.sl-pipeline-quests-grid > .sl-jeju-raid-mount {
+  margin-bottom: 0;
+}
+.sl-jeju-card {
+  height: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: linear-gradient(155deg, rgba(28, 8, 22, 0.92), rgba(9, 13, 28, 0.94));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sl-jeju-card.is-defeated {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: linear-gradient(155deg, rgba(28, 20, 8, 0.92), rgba(9, 13, 28, 0.94));
+}
+[data-theme="light"] .sl-jeju-card {
+  background: linear-gradient(155deg, #fff1f2, #f8fafc);
+}
+[data-theme="light"] .sl-jeju-card.is-defeated {
+  background: linear-gradient(155deg, #fefce8, #f8fafc);
+}
+.sl-jeju-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sl-jeju-tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fb7185;
+}
+.sl-jeju-card.is-defeated .sl-jeju-tag {
+  color: #fbbf24;
+}
+[data-theme="light"] .sl-jeju-tag {
+  color: #be123c;
+}
+.sl-jeju-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+.sl-jeju-hp-bar {
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  overflow: hidden;
+}
+[data-theme="light"] .sl-jeju-hp-bar {
+  background: #e2e8f0;
+}
+.sl-jeju-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #dc2626, #f43f5e, #fb7185);
+  transition: width 260ms ease;
+}
+.sl-jeju-hp-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.sl-jeju-dmg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sl-jeju-dmg-chips span {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.5);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+[data-theme="light"] .sl-jeju-dmg-chips span {
+  background: #ffffff;
+}
+.sl-jeju-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Mana Measurement Crystal Orb Modal */
+.sl-orb-dialog {
+  width: min(560px, 95vw);
+}
+.sl-orb-body {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+.sl-orb-stage {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 12px 0;
+}
+.sl-orb-crystal {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--orb-color, #38bdf8) 70%, #ffffff);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--orb-color, #38bdf8) 60%, #ffffff), color-mix(in srgb, var(--orb-color, #38bdf8) 28%, #071124) 62%, #040814 100%);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--orb-color, #38bdf8) 40%, transparent);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  user-select: none;
+  touch-action: none;
+  transition: transform 140ms ease, box-shadow 180ms ease;
+}
+.sl-orb-crystal.is-channeling {
+  transform: scale(1.06);
+  box-shadow: 0 0 46px color-mix(in srgb, var(--orb-color, #38bdf8) 75%, transparent);
+}
+.sl-orb-crystal.is-shattered {
+  --orb-color: #c084fc;
+  animation: sl-orb-shake 340ms ease;
+  box-shadow: 0 0 56px rgba(192, 132, 252, 0.85);
+}
+@keyframes sl-orb-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-6px, 3px, 0); }
+  45% { transform: translate3d(6px, -4px, 0); }
+  70% { transform: translate3d(-4px, -2px, 0); }
+}
+.sl-orb-ring {
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  border: 1.5px dashed color-mix(in srgb, var(--orb-color, #38bdf8) 55%, transparent);
+  pointer-events: none;
+}
+.sl-orb-cracks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+  fill: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+}
+.sl-orb-crystal.is-shattered .sl-orb-cracks {
+  opacity: 0.95;
+}
+.sl-orb-readout {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ffffff;
+  text-shadow: 0 0 12px rgba(0, 0, 0, 0.75);
+}
+.sl-orb-meter-wrap {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  text-align: center;
+}
+.sl-orb-meter-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.sl-orb-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #a855f7, #fbbf24);
+  transition: width 60ms linear;
+}
+.sl-orb-grade-out {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: 0.1em;
+  color: var(--orb-color, var(--mint));
+}
+.sl-orb-desc-out {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+/* Class-Restricted Gear Arsenal Modal */
+.sl-gear-dialog,
+.sl-skills-dialog,
+.sl-vaultkeys-dialog {
+  width: min(860px, 95vw);
+  max-height: 90vh;
+}
+.sl-gear-body,
+.sl-skills-body,
+.sl-vaultkeys-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  max-height: 68vh;
+  display: grid;
+  gap: 12px;
+}
+.sl-gear-class-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--mint) 40%, var(--border));
+  background: color-mix(in srgb, var(--mint) 10%, rgba(8, 16, 34, 0.75));
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--ink);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-theme="light"] .sl-gear-class-banner {
+  background: #f0f9ff;
+}
+.sl-gear-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .sl-gear-slots {
+    grid-template-columns: 1fr;
+  }
+}
+.sl-gear-slot-card {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(8, 16, 34, 0.7);
+  display: grid;
+  gap: 4px;
+}
+[data-theme="light"] .sl-gear-slot-card {
+  background: #f8fafc;
+}
+.sl-gear-slot-card small {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.sl-gear-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sl-gear-filter-row button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.sl-gear-filter-row button[aria-pressed="true"] {
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 16%, transparent);
+  color: var(--ink);
+  font-weight: 700;
+}
+.sl-gear-grid,
+.sl-skills-grid,
+.sl-vaultkeys-tiers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 10px;
+}
+.sl-gear-card,
+.sl-skill-card,
+.sl-key-card {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(9, 17, 36, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-theme="light"] .sl-gear-card,
+[data-theme="light"] .sl-skill-card,
+[data-theme="light"] .sl-key-card {
+  background: #ffffff;
+}
+.sl-gear-card.is-equipped,
+.sl-skill-card.is-active-buff {
+  border-color: var(--item-color, var(--mint));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--item-color, var(--mint)) 45%, transparent);
+}
+.sl-gear-card.is-class-locked,
+.sl-skill-card.is-class-locked {
+  opacity: 0.56;
+  border-style: dashed;
+}
+.sl-gear-card-top,
+.sl-skill-top,
+.sl-key-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.sl-gear-tier-pill {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #030712;
+  background: var(--item-color, #38bdf8);
+}
+.sl-class-lock-pill {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  color: #fb7185;
+  background: rgba(244, 63, 94, 0.1);
+}
+.sl-class-lock-pill.is-ok {
+  border-color: rgba(34, 197, 94, 0.5);
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.1);
+}
+[data-theme="light"] .sl-class-lock-pill {
+  color: #be123c;
+}
+[data-theme="light"] .sl-class-lock-pill.is-ok {
+  color: #15803d;
+}
+.sl-gear-desc,
+.sl-skill-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sl-gear-actions,
+.sl-key-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Secret Instant Dungeon Results */
+.sl-instant-dungeon-results {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(18, 14, 34, 0.85);
+  display: grid;
+  gap: 8px;
+}
+[data-theme="light"] .sl-instant-dungeon-results {
+  background: #fefce8;
+}
+.sl-inst-job-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(8, 16, 34, 0.7);
+}
+[data-theme="light"] .sl-inst-job-row {
+  background: #ffffff;
+}
+.sl-inst-job-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sl-inst-job-meta strong {
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+.sl-inst-job-meta small {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+/* Bloodlust Active Skill Highlight on Caution Jobs */
+html.sl-bloodlust-active .job-row.has-caution-flags {
+  border-color: rgba(244, 63, 94, 0.8) !important;
+  box-shadow: inset 3px 0 0 #f43f5e;
+}

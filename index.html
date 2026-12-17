@@ -66,6 +66,10 @@
             </div>
             <span class="sl-hud-pop-label">HUNTER MODULES</span>
             <div class="sl-hud-pop-toggles">
+              <button type="button" id="sl-orb-btn" class="mini-pill" title="Hunter Association Mana Measurement Crystal Orb">🔮 Orb</button>
+              <button type="button" id="sl-gear-btn" class="mini-pill" title="Class-Restricted Weapons, Armor &amp; Relics Arsenal">🗡️ Gear</button>
+              <button type="button" id="sl-skills-btn" class="mini-pill" title="Castable Active Skills &amp; Class Abilities">⚡ Skills</button>
+              <button type="button" id="sl-vaultkeys-btn" class="mini-pill" title="Dungeon Keys &amp; Secret Instant Dungeons">🔑 Keys</button>
               <button type="button" id="sl-shop-btn" class="mini-pill" title="Open System Shop &amp; spend Hunter Gold">🪙 Shop</button>
               <button type="button" id="sl-ranks-btn" class="mini-pill" title="Open Hunters Association Global Leaderboard">🏆 Rankings</button>
             </div>
@@ -89,6 +93,7 @@
   </header>
 
   <main>
+    <div id="sl-active-buffs" class="sl-active-buffs" hidden aria-live="polite"></div>
     <div data-page="jobs">
     <section class="hero hero-banner sl-window">
       <div class="sl-scanbeam" aria-hidden="true"></div>
@@ -337,7 +342,10 @@
 
     <div data-page="pipeline" hidden>
     <section id="tracker-area" class="results" aria-label="Application tracker">
-      <div id="sl-daily-quest-mount" class="sl-daily-quest-mount"></div>
+      <div class="sl-pipeline-quests-grid">
+        <div id="sl-daily-quest-mount" class="sl-daily-quest-mount"></div>
+        <div id="sl-jeju-raid-mount" class="sl-jeju-raid-mount"></div>
+      </div>
       <div id="application-tracker"></div>
     </section>
     </div>
@@ -521,7 +529,7 @@
         <kbd id="sl-class-badge">6 MAIN CLASSES</kbd>
       </div>
       <div class="sl-class-body">
-        <p class="sl-class-intro">Start at <strong>LV.1</strong> with 1 of the <strong>6 Main Classes</strong>. At <strong>LV.20 (475 XP)</strong>, your dominant <strong>Stat Build</strong> triggers a surprise <strong>Hidden Evolution</strong> — and at <strong>LV.50 (1,225 XP)</strong>, you awaken your <strong>Strongest Mythic Form</strong>:</p>
+        <p class="sl-class-intro">Start at <strong>LV.1</strong> with 1 of the <strong>6 Main Classes</strong>. Your Stat Build drives a <strong>5-Stage Secret Evolution Path</strong>: <strong>LV.15 2nd Class</strong> (5 branches, no Monarch) → <strong>LV.30 3rd Class Stat-Combo</strong> (5 pure/hybrid combos) → <strong>LV.50 Monarch Ascension</strong> → <strong>LV.80 Mythic Class</strong>:</p>
         <div id="sl-class-grid" class="sl-class-grid"></div>
         <div id="sl-class-warning" class="sl-class-warning is-guest">
           <strong>[ ℹ ] GUEST MODE · SWITCH ANYTIME</strong>
@@ -539,10 +547,11 @@
     <div class="sl-console-shell">
       <div class="sl-console-head">
         <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
-        <strong id="sl-evolve-title">CLASS EVOLUTION CHAMBER</strong>
-        <kbd id="sl-evolve-badge">LV.20 → LV.50</kbd>
+        <strong id="sl-evolve-title">5-STAGE CLASS EVOLUTION CHAMBER</strong>
+        <kbd id="sl-evolve-badge">STG 1 → 5</kbd>
       </div>
       <div class="sl-class-body">
+        <div id="sl-evolve-path" class="sl-evolve-path"></div>
         <div id="sl-evolve-status" class="sl-evolve-status"></div>
         <div id="sl-evolve-grid" class="sl-evolve-grid"></div>
         <p id="sl-evolve-hint" class="sl-evolve-hint"></p>
@@ -641,11 +650,11 @@
           <p class="sl-sandbox-note">Temporarily boosts your XP for this browser tab so you can test every Rank, Title, Ability Point pool, LV.20 Hidden Evolution, and LV.50 Strongest Mythic popup without creating fake job applications.</p>
           <div class="sl-sandbox-btn-row" id="sl-sandbox-xp-presets">
             <button type="button" class="mini-pill" data-sandbox-xp="0">LV.1 · 0 XP</button>
-            <button type="button" class="mini-pill" data-sandbox-xp="450">LV.19 · 450 XP</button>
-            <button type="button" class="mini-pill is-highlight" data-sandbox-xp="475">⚡ LV.20 · 475 XP (Stage 2)</button>
-            <button type="button" class="mini-pill" data-sandbox-xp="1200">LV.49 · 1,200 XP</button>
-            <button type="button" class="mini-pill is-gold" data-sandbox-xp="1225">👑 LV.50 · 1,225 XP (Mythic)</button>
-            <button type="button" class="mini-pill is-gold" data-sandbox-xp="2500">🏆 LV.101 · 2,500 XP (Monarch)</button>
+            <button type="button" class="mini-pill is-highlight" data-sandbox-xp="350">⚡ LV.15 · 350 XP (Stg 2)</button>
+            <button type="button" class="mini-pill is-highlight" data-sandbox-xp="725">✦ LV.30 · 725 XP (Stg 3 Combo)</button>
+            <button type="button" class="mini-pill is-gold" data-sandbox-xp="1225">👑 LV.50 · 1,225 XP (Stg 4 Monarch)</button>
+            <button type="button" class="mini-pill is-gold" data-sandbox-xp="1975">🌌 LV.80 · 1,975 XP (Stg 5 Mythic)</button>
+            <button type="button" class="mini-pill is-gold" data-sandbox-xp="2500">🏆 LV.101 · 2,500 XP</button>
           </div>
           <div class="sl-sandbox-custom-row">
             <label>Custom Sandbox Bonus XP: <input id="sl-sandbox-xp-input" type="number" min="0" max="25000" step="25" value="0"></label>
@@ -676,6 +685,7 @@
             <button type="button" id="sl-sandbox-trigger-license" class="mini-pill">🪪 Inspect Hunter License</button>
             <button type="button" id="sl-sandbox-trigger-ladder" class="mini-pill">📜 Inspect 12-Tier Ladder</button>
             <button type="button" id="sl-sandbox-add-gold" class="mini-pill is-gold">🪙 +500 Sandbox Gold</button>
+            <button type="button" id="sl-sandbox-add-keys" class="mini-pill is-highlight">🔑 +3 Dungeon Keys (C/B/A/S)</button>
             <button type="button" id="sl-sandbox-replay-intro" class="mini-pill">🎬 Replay Awakening Intro</button>
             <button type="button" id="sl-sandbox-test-cutscene" class="mini-pill">⚡ Test Awakening Cutscene</button>
             <button type="button" id="sl-sandbox-toggle-penalty" class="mini-pill">⚠ Toggle Penalty Zone</button>
@@ -859,6 +869,101 @@
         </div>
       </div>
       <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
+    </div>
+  </dialog>
+
+  <dialog id="sl-orb-dialog" class="sl-console-dialog sl-orb-dialog" aria-labelledby="sl-orb-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>🔮</span></span>
+        <strong id="sl-orb-title">HUNTERS ASSOCIATION · MANA MEASUREMENT ORB</strong>
+        <kbd id="sl-orb-badge">RE-EVALUATION</kbd>
+      </div>
+      <div class="sl-orb-body">
+        <p class="sl-class-intro">Place your hand on the <strong>Mana Measurement Crystal</strong> (press &amp; hold below or hold <kbd>Space</kbd>) to measure your combined Awakening Level, Résumé depth, Boss Clears, Gear Power &amp; Evolution Stage.</p>
+        <div class="sl-orb-stage">
+          <button type="button" id="sl-orb-crystal" class="sl-orb-crystal" aria-label="Press and hold to measure mana">
+            <span class="sl-orb-ring" aria-hidden="true"></span>
+            <span class="sl-orb-core" aria-hidden="true"></span>
+            <svg class="sl-orb-cracks" viewBox="0 0 160 160" aria-hidden="true">
+              <path d="M80 12 L74 52 L42 68 M74 52 L112 46 M74 52 L88 94 L132 104 M88 94 L56 126 M88 94 L94 148 M42 68 L18 92" />
+            </svg>
+            <span id="sl-orb-readout" class="sl-orb-readout">HOLD</span>
+          </button>
+          <div class="sl-orb-meter-wrap">
+            <div class="sl-orb-meter-track"><div id="sl-orb-meter-fill" class="sl-orb-meter-fill"></div></div>
+            <strong id="sl-orb-grade-out" class="sl-orb-grade-out">AWAITING HAND PLACEMENT…</strong>
+            <p id="sl-orb-desc-out" class="sl-orb-desc-out">Hold the crystal for 1.6s to complete Association measurement.</p>
+          </div>
+        </div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <span id="sl-orb-power-meta" class="sl-admin-foot-note">National / Monarch power (≥ 1,650) shatters the crystal!</span>
+        <button type="button" id="sl-orb-close" class="primary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sl-gear-dialog" class="sl-console-dialog sl-gear-dialog" aria-labelledby="sl-gear-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>🗡️</span></span>
+        <strong id="sl-gear-title">HUNTER ARSENAL · CLASS-RESTRICTED EQUIPMENT</strong>
+        <kbd id="sl-gear-gold-badge">0 G</kbd>
+      </div>
+      <div class="sl-gear-body">
+        <div id="sl-gear-class-banner" class="sl-gear-class-banner"></div>
+        <div id="sl-gear-slots" class="sl-gear-slots"></div>
+        <div class="sl-gear-filter-row" id="sl-gear-filters" role="group" aria-label="Filter equipment">
+          <button type="button" data-gear-filter="compatible" aria-pressed="true">✓ My Class Only</button>
+          <button type="button" data-gear-filter="all" aria-pressed="false">All Arsenal (Show Locked)</button>
+          <button type="button" data-gear-filter="weapon" aria-pressed="false">🗡️ Weapons</button>
+          <button type="button" data-gear-filter="armor" aria-pressed="false">🛡️ Armor</button>
+          <button type="button" data-gear-filter="accessory" aria-pressed="false">💍 Relics</button>
+        </div>
+        <div id="sl-gear-grid" class="sl-gear-grid"></div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <span id="sl-gear-summary" class="sl-admin-foot-note">Strict Class Lock active: weapons &amp; armor only equip on their matching Base Class.</span>
+        <button type="button" id="sl-gear-close" class="primary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sl-skills-dialog" class="sl-console-dialog sl-skills-dialog" aria-labelledby="sl-skills-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>⚡</span></span>
+        <strong id="sl-skills-title">ACTIVE SKILLS · CLASS &amp; SYSTEM ABILITIES</strong>
+        <kbd id="sl-skills-badge">LIVE BUFFS</kbd>
+      </div>
+      <div class="sl-skills-body">
+        <p id="sl-skills-intro" class="sl-class-intro">Cast System Active Skills to trigger real-time Gold multipliers, instant S/A-Rank gate focus, ghost-job detection, and class-exclusive signature buffs. Cross-class abilities remain strictly locked.</p>
+        <div id="sl-skills-grid" class="sl-skills-grid"></div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <span class="sl-admin-foot-note">Active buffs display live timers in the HUD bar at the top of GATEWORK.</span>
+        <button type="button" id="sl-skills-close" class="primary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sl-vaultkeys-dialog" class="sl-console-dialog sl-vaultkeys-dialog" aria-labelledby="sl-vaultkeys-title">
+    <div class="sl-console-shell">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>🔑</span></span>
+        <strong id="sl-vaultkeys-title">DUNGEON KEYS · SECRET INSTANT DUNGEONS</strong>
+        <kbd id="sl-vaultkeys-gold">0 G</kbd>
+      </div>
+      <div class="sl-vaultkeys-body">
+        <p class="sl-class-intro">Earn Dungeon Keys from Daily Quests &amp; Jeju Island Raids, or forge them with Hunter Gold. Spend a key to unlock a <strong>Secret Instant Dungeon</strong> containing the top 8 ultra-fresh, highest-match hidden gem roles with instant Gold &amp; XP rewards!</p>
+        <div id="sl-vaultkeys-tiers" class="sl-vaultkeys-tiers"></div>
+        <div id="sl-instant-dungeon-results" class="sl-instant-dungeon-results" hidden></div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <span class="sl-admin-foot-note">Every new Hunter starts with 1 free C-Rank Key to enter an Instant Dungeon immediately.</span>
+        <button type="button" id="sl-vaultkeys-close" class="primary">Close</button>
+      </div>
     </div>
   </dialog>
 

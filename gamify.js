@@ -1,3 +1,13 @@
+export {
+  computeFiveStageEvolution,
+  getStage3Branches,
+  pickDominantBranch,
+  STAGE_THRESHOLDS,
+  STAGE2_CLASSES,
+  STAGE4_MONARCHS,
+  STAGE5_MYTHICS,
+} from './evolution-tree.js';
+
 export const BASE_CLASSES = [
   'ASSASSIN',
   'MAGE',

@@ -224,6 +224,13 @@ export function defaultSoloState(todayPht = getPhtDateString()) {
     bossClears: 0,
     penaltyActive: false,
     lastActiveDate: '',
+    ownedGearIds: [],
+    equippedGear: { weapon: '', armor: '', accessory: '' },
+    dungeonKeys: { C: 1, B: 0, A: 0, S: 0 },
+    skillCooldowns: {},
+    skillActiveUntil: {},
+    jejuClaimedWeek: '',
+    orbBestGrade: '',
     daily: {
       date: todayPht,
       reviewed: 0,
@@ -240,6 +247,17 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
   if (!raw || typeof raw !== 'object') return base;
   const d = raw.daily && typeof raw.daily === 'object' ? raw.daily : {};
   const sameDay = d.date === todayPht;
+  const eq = raw.equippedGear && typeof raw.equippedGear === 'object' ? raw.equippedGear : {};
+  const dk = raw.dungeonKeys && typeof raw.dungeonKeys === 'object' ? raw.dungeonKeys : null;
+  const cleanTimers = obj => {
+    if (!obj || typeof obj !== 'object') return {};
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) out[String(k).slice(0, 40)] = n;
+    }
+    return out;
+  };
   return {
     bonusXp: Math.max(0, Math.min(10000, Math.floor(Number(raw.bonusXp) || 0))),
     bonusGold: Math.max(0, Math.min(50000, Math.floor(Number(raw.bonusGold) || 0))),
@@ -251,6 +269,24 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
     bossClears: Math.max(0, Math.min(500, Math.floor(Number(raw.bossClears) || 0))),
     penaltyActive: Boolean(raw.penaltyActive),
     lastActiveDate: typeof raw.lastActiveDate === 'string' ? raw.lastActiveDate : '',
+    ownedGearIds: Array.isArray(raw.ownedGearIds) ? [...new Set(raw.ownedGearIds.map(String))].slice(0, 40) : [],
+    equippedGear: {
+      weapon: typeof eq.weapon === 'string' ? eq.weapon.slice(0, 40) : '',
+      armor: typeof eq.armor === 'string' ? eq.armor.slice(0, 40) : '',
+      accessory: typeof eq.accessory === 'string' ? eq.accessory.slice(0, 40) : '',
+    },
+    dungeonKeys: dk
+      ? {
+          C: Math.max(0, Math.min(99, Math.floor(Number(dk.C) || 0))),
+          B: Math.max(0, Math.min(99, Math.floor(Number(dk.B) || 0))),
+          A: Math.max(0, Math.min(99, Math.floor(Number(dk.A) || 0))),
+          S: Math.max(0, Math.min(99, Math.floor(Number(dk.S) || 0))),
+        }
+      : { C: 1, B: 0, A: 0, S: 0 },
+    skillCooldowns: cleanTimers(raw.skillCooldowns),
+    skillActiveUntil: cleanTimers(raw.skillActiveUntil),
+    jejuClaimedWeek: typeof raw.jejuClaimedWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.jejuClaimedWeek) ? raw.jejuClaimedWeek : '',
+    orbBestGrade: typeof raw.orbBestGrade === 'string' ? raw.orbBestGrade.slice(0, 24) : '',
     daily: sameDay
       ? {
           date: todayPht,

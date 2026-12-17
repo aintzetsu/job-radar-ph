@@ -27,6 +27,19 @@ import {
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
 import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS } from './gamify.js';
 import {
+  ACTIVE_SKILLS,
+  canCastSkill,
+  canEquipGear,
+  computeGearBonuses,
+  computeJejuRaidState,
+  computeManaReading,
+  curateInstantDungeonJobs,
+  DUNGEON_KEY_TIERS,
+  GEAR_BY_ID,
+  GEAR_CATALOG,
+  sanitizeEquippedGear,
+} from './hunter-arsenal.js';
+import {
   analyzeJobFit,
   analyzeJobFlags,
   auditResume,
@@ -188,9 +201,40 @@ function saveSoloState({ sync = true, rerender = true } = {}) {
   writeLocal(SOLO_STATE_KEY, soloState);
   if (rerender) {
     renderDailyQuestPanel();
+    renderJejuRaidPanel();
+    renderActiveBuffsBar();
     updatePipelineStats();
   }
   if (sync && !applyingCloudState) account?.scheduleSync();
+}
+
+function getActiveGearBonuses() {
+  try {
+    const cls = typeof tracker !== 'undefined' ? (tracker?.getHunterClass?.() || 'ASSASSIN') : 'ASSASSIN';
+    return computeGearBonuses(soloState?.equippedGear, cls);
+  } catch {
+    return { xpBonusPct: 0, goldBonusPct: 0, fatigueReductionPct: 0, powerScore: 0, items: [] };
+  }
+}
+
+function isSkillActive(skillId) {
+  return Number(soloState?.skillActiveUntil?.[skillId] || 0) > Date.now();
+}
+
+function enforceClassGearCompatibility(nextClass) {
+  const before = soloState?.equippedGear || {};
+  const clean = sanitizeEquippedGear(before, nextClass);
+  const removed = [];
+  for (const slot of ['weapon', 'armor', 'accessory']) {
+    if (before[slot] && !clean[slot]) {
+      removed.push(GEAR_BY_ID[before[slot]]?.name || before[slot]);
+    }
+  }
+  if (removed.length) {
+    soloState.equippedGear = clean;
+    saveSoloState({ sync: true, rerender: false });
+    showToast(`Unequipped class-restricted gear: ${removed.join(', ')}`);
+  }
 }
 
 function noteDailyActivity(kind) {
@@ -339,10 +383,16 @@ const tracker = initTracker({
   container: byId('application-tracker'),
   isSignedIn: () => Boolean(account?.isSignedIn?.()),
   getBonusXp: () => soloState?.bonusXp || 0,
+  getGearBonuses: () => getActiveGearBonuses(),
+  onOpenOrb: () => openManaOrbDialog(),
+  onOpenGear: () => openGearDialog(),
+  onOpenSkills: () => openSkillsDialog(),
+  onOpenKeys: () => openVaultKeysDialog(),
   onChange: () => {
     updateSaveButton();
     updatePipelineStats();
     renderDailyQuestPanel();
+    renderJejuRaidPanel();
     if (allJobs.length) renderResults();
     if (!applyingCloudState) account?.scheduleSync();
   },
@@ -383,6 +433,18 @@ const tracker = initTracker({
   },
   onStageChange: (job, status) => {
     const entry = tracker.list().find(e => e.job.id === job.id);
+    if (status === 'Applied') {
+      const gb = getActiveGearBonuses();
+      let extraGold = Math.round(20 * ((gb.goldBonusPct || 0) / 100));
+      if (isSkillActive('skill-sprint')) extraGold += 20;
+      if (isSkillActive('skill-berserk')) extraGold += 20;
+      if (isSkillActive('skill-stealth')) extraGold += 10;
+      if (extraGold > 0) {
+        soloState.bonusGold = (soloState.bonusGold || 0) + extraGold;
+        saveSoloState({ sync: true, rerender: true });
+        spawnXpPopup(`🪙 +${extraGold} BONUS G`, { gold: true });
+      }
+    }
     if (status === 'Interviewing') {
       triggerSystemAlert('BOSS ENCOUNTER', `${job.company || 'Employer'} Interview · +30 XP · +50 G`, 'RED GATE ALERT');
       addSessionXp(30);
@@ -551,6 +613,8 @@ function applyCloudWorkspaceState(cloud) {
         soloState = normalizeSoloState(cloud.filters.soloSystem);
         writeLocal(SOLO_STATE_KEY, soloState);
         renderDailyQuestPanel();
+        renderJejuRaidPanel();
+        renderActiveBuffsBar();
       }
       renderSavedSearches();
     }
@@ -1642,6 +1706,7 @@ function makeRow({ job, resumeMatch }) {
   } else if (job.date && Date.now() - job.date <= 24 * 3600000) {
     row.dataset.gateTier = 'fresh';
   }
+  if (analyzeJobFlags(job).length) row.classList.add('has-caution-flags');
   const payInfo = parseCompensationPhp(job.description);
   const rawMatchPct = profile && resumeMatch >= 10 ? Math.min(98, Math.max(18, Math.round(resumeMatch * 2.1))) : 0;
   const gateMod = getGateModifier(job, rawMatchPct, { phpMonthly: payInfo?.phpMonthly || 0 });
@@ -1954,6 +2019,7 @@ function showJob(job) {
     children.push(flagBox);
   }
 
+  if (analyzeJobFlags(job).length) row.classList.add('has-caution-flags');
   const payInfo = parseCompensationPhp(job.description);
   const taxInfo = payInfo ? estimatePhTakeHome(payInfo.phpMonthly) : null;
   if (taxInfo) {
@@ -2765,8 +2831,8 @@ function openClassDialog(currentCls) {
       }
       if (classWarnText) {
         classWarnText.textContent = signedIn
-          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. At LV.20 (475 XP), your dominant ${statHints} build triggers a surprise Hidden Evolution — and at LV.50 (1,225 XP), your Strongest Mythic Form awakens!`
-          : `At LV.20 (475 XP), your dominant ${statHints} build triggers a surprise Hidden Evolution, then ascends to its Strongest Mythic Form at LV.50 (1,225 XP)! Switch freely as a guest, or sign in to bind.`;
+          ? `Signed in: binding ${pendingClassChoice} permanently sets your Base Class. Your ${statHints} build unlocks a 5-Stage Secret Path: LV.15 2nd Class → LV.30 3rd Class Stat-Combo → LV.50 Monarch → LV.80 Mythic! Weapons & class skills are strictly locked to ${pendingClassChoice}.`
+          : `5-Stage Secret Path: LV.15 2nd Class → LV.30 3rd Class Stat-Combo → LV.50 Monarch → LV.80 Mythic! Weapons & class skills are strictly restricted to ${pendingClassChoice}. Switch freely as a guest, or sign in to bind.`;
       }
       if (classConfirmBtn) {
         classConfirmBtn.disabled = false;
@@ -2783,187 +2849,165 @@ function openClassDialog(currentCls) {
   classDialog.showModal();
 }
 
-// 3-Stage Class Evolution Chamber Modal (Stage 1 Base -> LV.20 Hidden Evolution -> LV.50 Strongest Mythic Form)
+// 5-Stage Stat-Combo Class Evolution Chamber Modal
+// Stage 1 (LV.1 Base) -> Stage 2 (LV.15 2nd Class, no Monarch) -> Stage 3 (LV.30 3rd Class Stat-Combo, no Monarch)
+// -> Stage 4 (LV.50 Monarch Ascension) -> Stage 5 (LV.80 Mythic Class)
 const evolveDialog = byId('sl-evolve-dialog');
+const evolvePathEl = byId('sl-evolve-path');
 const evolveGrid = byId('sl-evolve-grid');
 const evolveStatusEl = byId('sl-evolve-status');
 const evolveHintEl = byId('sl-evolve-hint');
 const evolveBadgeEl = byId('sl-evolve-badge');
 const evolveConfirmBtn = byId('sl-evolve-confirm');
 const evolveBaseBtn = byId('sl-evolve-base-btn');
-let pendingEvolutionTarget = '';
-let pendingMythicAscend = false;
+let pendingNextStage = 0;
 
 function openEvolveDialog(payload, { surprise = false } = {}) {
   if (!evolveDialog || !evolveGrid) return;
   if (surprise && document.querySelector('dialog[open]')) return;
   const evo = payload || tracker.getEvolutionPayload?.();
-  if (!evo) return;
-  const baseInfo = CLASS_PROFILES[evo.baseClass] || CLASS_PROFILES.ASSASSIN;
-  const curInfo = CLASS_PROFILES[evo.currentClass] || baseInfo;
-  pendingEvolutionTarget = evo.unlocked && !evo.isEvolved ? evo.recommendedBranch.target : '';
-  pendingMythicAscend = Boolean(evo.isEvolved && !evo.isMythic && evo.mythicReady);
+  const five = evo?.fiveStage;
+  const vis = evo?.stageVis;
+  if (!evo || !five || !vis) return;
+  const baseInfo = CLASS_PROFILES[five.baseClass] || CLASS_PROFILES.ASSASSIN;
+  pendingNextStage = five.nextReady && five.nextStage ? five.nextStage : 0;
+
+  const stageLabels = {
+    2: 'STAGE 2 · 2ND CLASS PROMOTION (LV.15)',
+    3: 'STAGE 3 · 3RD CLASS STAT-COMBO (LV.30)',
+    4: 'STAGE 4 · MONARCH ASCENSION (LV.50)',
+    5: 'STAGE 5 · MYTHIC CLASS TRANSCENDENCE (LV.80)',
+  };
 
   const titleEl = byId('sl-evolve-title');
   if (titleEl) {
-    titleEl.textContent = evo.isMythic
-      ? '👑 STRONGEST EVOLUTION · MYTHIC APEX'
-      : pendingMythicAscend
-        ? '👑 LV.50 STRONGEST EVOLUTION UNLOCKED!'
-        : evo.isEvolved
-          ? 'STAGE 2 ASCENDED · LV.50 MYTHIC SEAL'
-          : surprise || evo.unlocked
-            ? '⚡ LV.20 HIDDEN EVOLUTION TRIGGERED!'
-            : 'HIDDEN ASCENSION CHAMBER';
+    titleEl.textContent = five.stage >= 5
+      ? '🌌 STAGE 5 MYTHIC APEX · ALL SEALS BROKEN'
+      : five.nextReady
+        ? `⚡ ${stageLabels[five.nextStage] || 'EVOLUTION'} UNLOCKED!`
+        : `5-STAGE EVOLUTION CHAMBER · STAGE ${five.stage}/5`;
   }
   if (evolveBadgeEl) {
-    evolveBadgeEl.textContent = evo.isMythic
-      ? 'LV.50 MYTHIC 👑'
-      : pendingMythicAscend
-        ? 'LV.50 SEAL BROKEN 👑'
-        : evo.isEvolved
-          ? `LV.${evo.currentLevel}/${evo.mythicMinLevel} · ${evo.xp}/${evo.mythicMinXp} XP`
-          : evo.unlocked
-            ? 'LV.20 SEAL BROKEN ⚡'
-            : `LV.${evo.currentLevel}/${evo.minLevel} · ${evo.xp}/${evo.minXp} XP`;
+    evolveBadgeEl.textContent = five.stage >= 5
+      ? 'STAGE 5/5 · MYTHIC 🌌'
+      : five.nextReady
+        ? `STG ${five.nextStage} SEAL BROKEN ⚡`
+        : `LV.${five.currentLevel}/${five.nextMinLevel} · ${five.xp.toLocaleString()}/${five.nextMinXp.toLocaleString()} XP`;
   }
   if (evolveBaseBtn) {
     evolveBaseBtn.hidden = Boolean(tracker.isClassLocked?.());
   }
+
+  // 5-Stage Evolution Path Ribbon (zero spoilers for locked stages!)
+  if (evolvePathEl) {
+    const h = five.history || {};
+    const nodes = [
+      { n: 1, tag: 'STG 1 · LV.1', name: five.baseClass },
+      { n: 2, tag: 'STG 2 · LV.15', name: five.stage >= 2 ? (h.stage2 || '2ND CLASS') : '❓ ???' },
+      { n: 3, tag: 'STG 3 · LV.30', name: five.stage >= 3 ? (h.stage3 || '3RD COMBO') : '❓ ???' },
+      { n: 4, tag: 'STG 4 · LV.50', name: five.stage >= 4 ? (h.stage4 || 'MONARCH') : '❓ ???' },
+      { n: 5, tag: 'STG 5 · LV.80', name: five.stage >= 5 ? (h.stage5 || 'MYTHIC') : '❓ ???' },
+    ];
+    evolvePathEl.replaceChildren(
+      ...nodes.map(st => {
+        const el = element('div', '', `sl-evo-stg-node${st.n < five.stage ? ' is-done' : st.n === five.stage ? ' is-current' : ' is-locked'}`);
+        el.innerHTML = `<small>${st.tag}</small><b>${st.name}</b>`;
+        return el;
+      })
+    );
+  }
+
   if (evolveStatusEl) {
-    if (evo.isMythic && evo.mythicForm) {
-      evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-mythic"><strong>${evo.mythicForm.crest} ${evo.baseClass} ▸ ${evo.currentClass} ▸ ${evo.mythicForm.name}</strong><span>Strongest LV.50 Mythic Form awakened! Your Mythic Surge (${evo.mythicForm.surgeLabel}), Golden Card Aura &amp; Ascended Ladder are permanently active.</span></div>`;
-    } else if (evo.isEvolved) {
-      const mPct = Math.min(100, Math.round((evo.xp / evo.mythicMinXp) * 100));
-      evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-done"><strong>${baseInfo.crest} ${evo.baseClass} ▸ ${curInfo.crest || ''} ${evo.currentClass}</strong><span>${evo.mythicReady ? `LV.${evo.mythicMinLevel} achieved (${evo.xp} XP)! The seal on your <b>STRONGEST EVOLUTION</b> has shattered — click below to awaken your Mythic Form!` : `Stage 2 Awakened! Reach LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP) to break the final seal on your hidden Strongest Evolution — ${evo.mythicXpNeeded.toLocaleString()} XP remaining.`}</span><div class="sl-evo-xp-bar"><div style="width:${mPct}%"></div></div></div>`;
+    if (five.stage >= 5) {
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-mythic"><strong>${vis.crest} ${vis.name}</strong><span>All 5 Evolution Stages complete! Path: ${five.baseClass} ▸ ${five.history.stage2 || '—'} ▸ ${five.history.stage3 || '—'} (${five.history.stage3Combo || 'COMBO'}) ▸ ${five.history.stage4 || '—'} ▸ ${vis.name}.</span></div>`;
     } else {
-      const pct = Math.min(100, Math.round((evo.xp / evo.minXp) * 100));
-      evolveStatusEl.innerHTML = `<div class="sl-evo-banner"><strong>${baseInfo.crest} STAGE 1 BASE CLASS: ${evo.baseClass}</strong><span>${evo.unlocked ? `LV.${evo.minLevel} achieved (${evo.xp} XP)! Your dominant <b>${evo.recommendedBranch.stat}</b> build has broken the seal on a <b>HIDDEN EVOLUTION</b> — click below to reveal &amp; awaken it!` : `Reach LV.${evo.minLevel} (${evo.minXp} XP) to break the Stage 2 seal — ${evo.xpNeeded} XP remaining. Your dominant build stat secretly decides which hidden class awakens! (Strongest Form unlocks at LV.${evo.mythicMinLevel})`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
+      const pct = Math.min(100, Math.round((five.xp / Math.max(1, five.nextMinXp)) * 100));
+      const comboExplain = five.nextStage === 3
+        ? ` Your Stage 2 stat (<b>${five.stage2Stat}</b>) combines with your dominant stat at LV.30 (Pure ${five.stage2Stat} or Hybrid ${five.stage2Stat} × Stat) to forge 1 of 5 hidden non-Monarch 3rd Classes!`
+        : five.nextStage === 2
+          ? ' 5 hidden non-Monarch 2nd Classes await based on your dominant build stat!'
+          : five.nextStage === 4
+            ? ' 5 hidden Sovereign Monarchs await at LV.50 based on your dominant build stat!'
+            : ' 5 hidden Transcendent Mythic Classes await at LV.80!';
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner${five.nextReady ? ' is-done' : ''}"><strong>${vis.crest} ACTIVE (${vis.stageShort}): ${vis.name}</strong><span>${five.nextReady ? `LV.${five.nextMinLevel} achieved (${five.xp.toLocaleString()} XP)! Your <b>${five.nextStage === 3 ? (five.recommendedNext?.comboTag || five.recommendedNext?.stat) : five.recommendedNext?.stat}</b> resonance shattered the Stage ${five.nextStage} seal — click below to reveal &amp; awaken!` : `Reach LV.${five.nextMinLevel} (${five.nextMinXp.toLocaleString()} XP) — ${five.nextXpNeeded.toLocaleString()} XP remaining.${comboExplain}`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
     }
   }
 
-  const cards = evo.branches.map(br => {
-    const info = CLASS_PROFILES[br.target] || {};
-    const rm = getClassRosterMeta(br.target);
-    const topTier = info.tiers?.[info.tiers.length - 1]?.[0] || br.target;
-    const isCurrent = evo.currentClass === br.target;
-    const isReadyBranch = !evo.isEvolved && br.isMatch && evo.unlocked;
-    const isBuildMatch = !evo.isEvolved && br.isMatch;
-    const card = document.createElement('div');
-    card.className = `sl-evolve-card${isCurrent ? ' is-ascended' : isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
-    card.style.setProperty('--cls-color', isCurrent ? (info.color || '#38bdf8') : baseInfo.color || '#38bdf8');
-    if (isCurrent) {
-      card.innerHTML = `
-        <div class="sl-evolve-card-top">
-          <span class="sl-evolve-stat-pill">${br.stat} BUILD · LV.20</span>
-          <span class="sl-evolve-state">✦ AWAKENED</span>
-        </div>
-        <div class="sl-class-card-head"><span>${info.crest || ''}</span><span>${br.target}</span></div>
-        <p>${br.blurb}</p>
-        <div class="sl-evolve-meta">
-          <small>ROSTER: ${rm.rosterTitle}</small>
-          <small>SURGE: ${rm.surgeLabel}</small>
-          <small>APEX: ${topTier}</small>
-          <small>12-TIER LADDER: TRANSFORMED ✓</small>
-        </div>
-      `;
-    } else {
+  // Render the 5 hidden choices for the NEXT stage (100% spoiler-free!)
+  if (five.nextBranches.length) {
+    const cards = five.nextBranches.map(br => {
+      const isReadyBranch = five.nextReady && br.isMatch;
+      const isBuildMatch = br.isMatch;
+      const card = document.createElement('div');
+      card.className = `sl-evolve-card${isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
+      card.style.setProperty('--cls-color', vis.color || baseInfo.color || '#38bdf8');
+      const pathPill = five.nextStage === 3 && br.comboTag ? `${br.comboTag} · LV.30` : `${br.stat} PATH · LV.${five.nextMinLevel}`;
       const stateLabel = isReadyBranch
         ? '★ SEAL BROKEN · READY'
         : isBuildMatch
-          ? `★ RESONATING · +${evo.xpNeeded} XP`
+          ? `★ RESONATING · +${five.nextXpNeeded.toLocaleString()} XP`
           : `🔒 SEALED · +${br.neededPoints} ${br.stat}`;
+      const secretDesc = five.nextStage === 3
+        ? (br.isPure
+          ? `Pure ${br.stat} build continuation (${br.comboTag}). Hidden non-Monarch 3rd Class — revealed only upon breaking the LV.30 seal.`
+          : `Hybrid Stat-Combo (${br.comboTag})! Combining Stage 2 ${five.stage2Stat} with dominant ${br.stat} unlocks a unique hidden 3rd Class.`)
+        : five.nextStage === 2
+          ? `Secret non-Monarch 2nd Class for ${five.baseClass} bound to ${br.stat}. Hidden until LV.15 awakening.`
+          : five.nextStage === 4
+            ? `Secret Sovereign Monarch Ascension bound to ${br.stat}. Unlocks full Monarch Ladder & Roster at LV.50.`
+            : `Secret Transcendent Mythic Class bound to ${br.stat}. Ultimate LV.80 apex form.`;
       card.innerHTML = `
         <div class="sl-evolve-card-top">
-          <span class="sl-evolve-stat-pill">${br.stat} PATH · LV.20</span>
+          <span class="sl-evolve-stat-pill">${pathPill}</span>
           <span class="sl-evolve-state">${stateLabel}</span>
         </div>
-        <div class="sl-class-card-head"><span>❓</span><span>HIDDEN EVOLUTION</span></div>
-        <p>${isReadyBranch ? `Strong ${br.stat} mana resonance detected! Break the LV.20 seal to reveal your evolved class &amp; unlock its transformed 12-Tier Awakening Ladder.` : `A secret LV.20 ${evo.baseClass} evolution bound to the ${br.stat} stat. Hidden until awakened.`}</p>
+        <div class="sl-class-card-head"><span>❓</span><span>HIDDEN STAGE ${five.nextStage} CLASS</span></div>
+        <p>${secretDesc}</p>
         <div class="sl-evolve-meta">
           <small>CLASS NAME: ???</small>
-          <small>LADDER &amp; ROSTER: ???</small>
           <small>YOUR ${br.stat}: ${br.totalValue} (+${br.allocValue} allocated)</small>
         </div>
       `;
-    }
-    return card;
-  });
-
-  // Stage 3: LV.50 Strongest Evolution (Mythic Ascension) seal / showcase card
-  const mythicCard = document.createElement('div');
-  if (evo.isMythic && evo.mythicForm) {
-    mythicCard.className = 'sl-evolve-card sl-mythic-seal-card is-ascended';
-    mythicCard.style.setProperty('--cls-color', evo.mythicForm.color || '#f59e0b');
-    mythicCard.innerHTML = `
-      <div class="sl-evolve-card-top">
-        <span class="sl-evolve-stat-pill">STAGE 3 · LV.50 STRONGEST EVOLUTION</span>
-        <span class="sl-evolve-state">👑 MYTHIC AWAKENED</span>
-      </div>
-      <div class="sl-class-card-head"><span>${evo.mythicForm.crest}</span><span>${evo.mythicForm.name}</span></div>
-      <p>${evo.mythicForm.blurb}</p>
-      <div class="sl-evolve-meta">
-        <small>EVOLVED FROM: ${evo.baseClass} ▸ ${evo.currentClass}</small>
-        <small>MYTHIC SURGE: ${evo.mythicForm.surgeLabel}</small>
-        <small>ULTIMATE FORM: MAX TIER 👑</small>
-      </div>
-    `;
+      return card;
+    });
+    evolveGrid.replaceChildren(...cards);
   } else {
-    const mythicState = pendingMythicAscend
-      ? '👑 LV.50 SEAL SHATTERED · READY'
-      : evo.isEvolved
-        ? `🔒 LV.50 SEAL · +${evo.mythicXpNeeded.toLocaleString()} XP`
-        : '🔒 LOCKED · REQUIRES LV.20 EVOLUTION FIRST';
-    mythicCard.className = `sl-evolve-card sl-mythic-seal-card${pendingMythicAscend ? ' is-ready' : ' is-locked'}`;
-    mythicCard.style.setProperty('--cls-color', '#f59e0b');
-    mythicCard.innerHTML = `
+    const apexCard = document.createElement('div');
+    apexCard.className = 'sl-evolve-card sl-mythic-seal-card is-ascended';
+    apexCard.style.setProperty('--cls-color', vis.color || '#c084fc');
+    apexCard.innerHTML = `
       <div class="sl-evolve-card-top">
-        <span class="sl-evolve-stat-pill">STAGE 3 · LV.50 STRONGEST EVOLUTION</span>
-        <span class="sl-evolve-state">${mythicState}</span>
+        <span class="sl-evolve-stat-pill">STAGE 5 · LV.80 MYTHIC APEX</span>
+        <span class="sl-evolve-state">🌌 TRANSCENDENT</span>
       </div>
-      <div class="sl-class-card-head"><span>👑</span><span>STRONGEST EVOLUTION (???)</span></div>
-      <p>${pendingMythicAscend ? `You have reached LV.${evo.mythicMinLevel}! Break the final Mythic Seal to unveil the Strongest Form of ${evo.currentClass} and upgrade your Surge Skill.` : evo.isEvolved ? `Hidden apex form of ${evo.currentClass}. Remains sealed in secrecy until you reach LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP).` : `Every evolved class hides an ultimate Mythic Form unlocked at LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP). First unlock your LV.20 evolution!`}</p>
-      <div class="sl-evolve-meta">
-        <small>MYTHIC FORM: ???</small>
-        <small>MYTHIC SURGE: ???</small>
-        <small>PROGRESS: LV.${evo.currentLevel}/${evo.mythicMinLevel} (${evo.xp.toLocaleString()}/${evo.mythicMinXp.toLocaleString()} XP)</small>
-      </div>
+      <div class="sl-class-card-head"><span>${vis.crest}</span><span>${vis.name}</span></div>
+      <p>${vis.blurb || 'You have completed all 5 stages of Hunter Evolution.'}</p>
     `;
+    evolveGrid.replaceChildren(apexCard);
   }
-  cards.push(mythicCard);
-  evolveGrid.replaceChildren(...cards);
 
   if (evolveHintEl) {
-    evolveHintEl.textContent = evo.isMythic
-      ? evo.signedIn
-        ? 'Your LV.50 Strongest Mythic Form is permanently bound to your account.'
-        : 'Guest mode: click "Switch Base Class" to explore other hidden evolution trees.'
-      : evo.isEvolved
-        ? `Stage 2 complete! Keep clearing quests, streaks & interviews to reach LV.${evo.mythicMinLevel} (${evo.mythicMinXp.toLocaleString()} XP) and unveil your Strongest Form.`
-        : `Tip: Use + / ↺ Reset on Ability Points in your Status Window before LV.${evo.minLevel} to steer which hidden stat path resonates!`;
+    evolveHintEl.textContent = five.stage >= 5
+      ? 'All 5 Evolution Stages unlocked — you stand at the pinnacle of GATEWORK.'
+      : `Tip: Allocate or Reset Ability Points in your Status Window before LV.${five.nextMinLevel} to steer which of the 5 hidden ${five.nextStage === 3 ? 'stat-combo ' : ''}paths resonates!`;
   }
 
   if (evolveConfirmBtn) {
-    if (evo.isMythic && evo.mythicForm) {
+    if (five.stage >= 5) {
       evolveConfirmBtn.disabled = true;
-      evolveConfirmBtn.textContent = `👑 Mythic Apex: ${evo.mythicForm.name}`;
-    } else if (pendingMythicAscend) {
+      evolveConfirmBtn.textContent = `🌌 Mythic Apex: ${vis.name}`;
+    } else if (five.nextReady) {
+      const recTag = five.nextStage === 3 && five.recommendedNext?.comboTag ? five.recommendedNext.comboTag : (five.recommendedNext?.stat || 'BUILD');
       evolveConfirmBtn.disabled = false;
-      evolveConfirmBtn.textContent = `👑 Break LV.50 Mythic Seal & Reveal Strongest Form`;
-    } else if (evo.isEvolved) {
-      evolveConfirmBtn.disabled = true;
-      evolveConfirmBtn.textContent = `🔒 Strongest Form unlocks at LV.${evo.mythicMinLevel} (${evo.xp}/${evo.mythicMinXp} XP)`;
-    } else if (evo.unlocked) {
-      evolveConfirmBtn.disabled = false;
-      evolveConfirmBtn.textContent = `⚡ Break LV.20 ${evo.recommendedBranch.stat} Seal & Reveal Class`;
+      evolveConfirmBtn.textContent = `⚡ Break Stage ${five.nextStage} (${recTag}) Seal & Reveal`;
     } else {
       evolveConfirmBtn.disabled = true;
-      evolveConfirmBtn.textContent = `🔒 Unlocks at LV.${evo.minLevel} (${evo.xp}/${evo.minXp} XP)`;
+      evolveConfirmBtn.textContent = `🔒 Stage ${five.nextStage} unlocks at LV.${five.nextMinLevel} (${five.xp.toLocaleString()}/${five.nextMinXp.toLocaleString()} XP)`;
     }
   }
 
   playSystemChime(surprise ? 'levelup' : 'quest');
-  if (surprise) triggerShockwave(pendingMythicAscend ? '#f59e0b' : baseInfo.color || '#38bdf8');
+  if (surprise) triggerShockwave(five.nextStage >= 4 ? '#f59e0b' : vis.color || '#38bdf8');
   evolveDialog.showModal();
 }
 
@@ -2976,93 +3020,48 @@ evolveDialog?.addEventListener('click', e => {
   if (e.target === evolveDialog) evolveDialog.close();
 });
 evolveConfirmBtn?.addEventListener('click', async () => {
-  if (pendingMythicAscend) {
-    const signedIn = Boolean(account?.isSignedIn?.());
-    if (signedIn) {
-      const ok = await slConfirm({
-        tag: 'LV.50 STRONGEST EVOLUTION',
-        title: 'Break the Final Mythic Seal?',
-        message: 'Awaken your hidden LV.50 Strongest Mythic Form and unlock its upgraded Mythic Surge?',
-        detail: 'Once awakened, your ultimate Mythic Form & Mythic Surge will be permanently bound to your account.',
-        confirmText: '👑 Awaken Mythic Form',
-        cancelText: 'Not Yet',
-        tone: 'gold',
-      });
-      if (!ok) return;
-    }
-    const res = tracker.ascendMythic?.();
-    if (res?.ok && res.mythicForm) {
-      pendingMythicAscend = false;
-      updatePipelineStats();
-      applyAccent('amber');
-      activeSurgeColor = res.mythicForm.color || '#f59e0b';
-      manaSurgeUntil = Date.now() + 3800;
-      triggerShockwave(activeSurgeColor);
-      setTimeout(() => triggerShockwave('#fbbf24'), 200);
-      evolveDialog?.close();
-      playAwakeningCutscene({
-        stage: 'lv50',
-        baseClass: res.baseClass,
-        targetClass: res.hunterClass,
-        mythicForm: res.mythicForm,
-        audio: soloAudio,
-        onComplete: () => {
-          triggerSystemAlert(
-            `${res.mythicForm.crest} ${res.mythicForm.name}`,
-            `LV.50 STRONGEST EVOLUTION · ${res.mythicForm.surgeLabel} UNLOCKED!`,
-            'MYTHIC ASCENSION',
-            { arise: true }
-          );
-          spawnXpPopup(`👑 ${res.mythicForm.name}`, { gold: true });
-          setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1200);
-        },
-      });
-    } else if (res?.reason) {
-      showToast(res.reason);
-    }
-    return;
-  }
-  if (!pendingEvolutionTarget) return;
+  if (!pendingNextStage) return;
   const signedIn = Boolean(account?.isSignedIn?.());
   if (signedIn) {
     const ok = await slConfirm({
-      tag: 'LV.20 HIDDEN EVOLUTION',
-      title: 'Break the Evolution Seal?',
-      message: 'Reveal and permanently evolve your Hunter Class based on your dominant build stat?',
-      detail: 'Your evolved class, transformed 12-Tier Awakening Ladder, Roster & 7 Titles will be permanently bound to your account.',
-      confirmText: '⚡ Break Seal & Evolve',
+      tag: `STAGE ${pendingNextStage} HIDDEN EVOLUTION`,
+      title: `Break the Stage ${pendingNextStage} Seal?`,
+      message: `Reveal and awaken your Stage ${pendingNextStage} hidden class based on your dominant stat build?`,
+      detail: 'Once awakened, your Stage evolution is engraved into your Hunter progression history.',
+      confirmText: `⚡ Awaken Stage ${pendingNextStage}`,
       cancelText: 'Not Yet',
-      tone: 'warn',
+      tone: pendingNextStage >= 4 ? 'gold' : 'warn',
     });
     if (!ok) return;
   }
-  const evoBefore = tracker.getEvolutionPayload?.();
-  const res = tracker.evolveClass?.(pendingEvolutionTarget);
-  if (res?.ok) {
+  const res = tracker.advanceEvolutionStage?.();
+  if (res?.ok && res.chosen) {
+    pendingNextStage = 0;
     updatePipelineStats();
-    const info = CLASS_PROFILES[res.hunterClass] || {};
-    const rm = getClassRosterMeta(res.hunterClass);
-    applyAccent(rm.accent);
-    activeSurgeColor = info.color || rm.color || '#a855f7';
-    manaSurgeUntil = Date.now() + 3200;
+    const chosen = res.chosen;
+    if (res.stage >= 5) applyAccent('amber');
+    else if (res.stage === 4) applyAccent(getClassRosterMeta(res.hunterClass).accent);
+    activeSurgeColor = chosen.color || '#a855f7';
+    manaSurgeUntil = Date.now() + 3400;
     triggerShockwave(activeSurgeColor);
     setTimeout(() => triggerShockwave('#38bdf8'), 200);
     evolveDialog?.close();
     playAwakeningCutscene({
-      stage: 'lv20',
+      stage: res.stage >= 5 ? 'lv50' : 'lv20',
       baseClass: res.baseClass,
-      targetClass: res.hunterClass,
-      stat: evoBefore?.recommendedBranch?.stat || 'MANA',
+      targetClass: chosen.name,
+      stat: chosen.comboTag || chosen.stat || 'MANA',
+      mythicForm: res.stage >= 5 ? chosen : null,
       audio: soloAudio,
       onComplete: () => {
         triggerSystemAlert(
-          `${info.crest || '⚡'} ${res.hunterClass}`,
-          `${res.baseClass} ▸ ${res.hunterClass} · 12-TIER LADDER TRANSFORMED! (NEXT: LV.50)`,
-          'LV.20 HIDDEN CLASS AWAKENED',
+          `${chosen.crest || '⚡'} ${chosen.name}`,
+          `STAGE ${res.stage}/5 AWAKENED${chosen.comboTag ? ` (${chosen.comboTag})` : ''} · ${chosen.surgeLabel || 'NEW POWER'}!`,
+          `STAGE ${res.stage} CLASS EVOLVED`,
           { arise: true }
         );
-        spawnXpPopup(`✦ ${res.hunterClass}`, { gold: true });
-        setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1200);
+        spawnXpPopup(`⚡ ${chosen.name}`, { gold: true });
+        setTimeout(() => openEvolveDialog(tracker.getEvolutionPayload?.()), 1100);
       },
     });
   } else if (res?.reason) {
@@ -3095,6 +3094,7 @@ classConfirmBtn?.addEventListener('click', async () => {
   }
   const res = tracker.lockClass?.(pendingClassChoice);
   if (res && res.ok !== false) {
+    enforceClassGearCompatibility(pendingClassChoice);
     classDialog?.close();
     updatePipelineStats();
     const info = CLASS_PROFILES[pendingClassChoice];
@@ -3530,6 +3530,10 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '↻ Scan All 500+ Live Dungeon Gates', hint: 'Refresh', run: () => byId('refresh-jobs')?.click() },
     { group: 'SYSTEM ACTIONS', label: sfxEnabled ? '🔇 Mute System HUD Sound Effects' : '🔊 Enable System HUD Sound Effects', hint: 'SFX', run: () => byId('sfx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🪪 Inspect 3D Hunter Association License', hint: 'L', run: () => openHunterLicense() },
+    { group: 'SYSTEM ACTIONS', label: '🔮 Mana Measurement Crystal Orb (Re-Evaluation Test)', hint: 'Orb', run: () => openManaOrbDialog() },
+    { group: 'SYSTEM ACTIONS', label: '🗡️ Hunter Arsenal · Class-Restricted Gear & Relics', hint: 'Gear', run: () => openGearDialog() },
+    { group: 'SYSTEM ACTIONS', label: '⚡ Active Skills · Cast Hunter & Class Abilities', hint: 'Skills', run: () => openSkillsDialog() },
+    { group: 'SYSTEM ACTIONS', label: '🔑 Dungeon Keys · Open Secret Instant Dungeon', hint: 'Keys', run: () => openVaultKeysDialog() },
     { group: 'SYSTEM ACTIONS', label: '🪙 Open System Shop & Hunter Gold Inventory', hint: 'Shop', run: () => openSystemShop() },
     { group: 'SYSTEM ACTIONS', label: '🏆 Open Hunters Association Global Leaderboard', hint: 'Ranks', run: () => openLeaderboardDialog() },
     { group: 'SYSTEM ACTIONS', label: '🎉 Export "GATE CLEARED!" Victory Card PNG', hint: 'PNG', run: () => byId('sl-lic-victory')?.click() },
@@ -3541,7 +3545,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '✦ Toggle System Visual FX (Max / Calm)', hint: 'FX', run: () => byId('sl-fx-toggle')?.click() },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '✎ Register & Bind Player Name (Account)' : '✎ Set Guest Player Name (Switch Anytime)', hint: 'Profile', run: () => { setActivePage('pipeline'); tracker.editCallsign?.(); } },
     { group: 'SYSTEM ACTIONS', label: account?.isSignedIn?.() ? '⚔ Job Change Quest · Bind Base Class (6 Main)' : '⚔ Switch Base Class (6 Main · Free in Guest Mode)', hint: 'Class', run: () => openClassDialog(tracker.getHunterClass?.()) },
-    { group: 'SYSTEM ACTIONS', label: '⚡ Open Evolution Chamber (LV.20 → LV.50 Strongest)', hint: 'Evolve', run: () => openEvolveDialog() },
+    { group: 'SYSTEM ACTIONS', label: '⚡ Open 5-Stage Evolution Chamber (LV.15 → 30 → 50 → 80)', hint: 'Evolve', run: () => openEvolveDialog() },
     ...(account?.isAdmin?.()
       ? [{ group: 'ADMIN ARCHITECT', label: '👑 Open Admin Console & Experiment Lab (Registered Users)', hint: 'Admin', run: () => openAdminConsole('users') }]
       : []),
@@ -3561,7 +3565,7 @@ function getConsoleCommands() {
     cmds.push({
       group: 'TOP LIVE GATES',
       label: `${m.job.title} — ${m.job.company}`,
-      hint: m.resumeMatch ? `${Math.round(m.resumeMatch.score)}%` : 'Gate',
+      hint: m.resumeMatch ? `${Math.round(typeof m.resumeMatch === 'number' ? m.resumeMatch : (m.resumeMatch.score || 0))}%` : 'Gate',
       run: () => {
         setActivePage('jobs');
         showJob(m.job);
@@ -4075,6 +4079,7 @@ byId('sl-sandbox-class-preview')?.addEventListener('click', () => {
   const mythic = Boolean(sandboxMythicToggle?.checked && isEvolvedClass(cls));
   const res = tracker.adminSetClass?.(cls, { mythic, sync: false });
   if (res?.ok) {
+    enforceClassGearCompatibility(cls);
     updatePipelineStats();
     syncSandboxPanel();
     const info = CLASS_PROFILES[cls] || {};
@@ -4089,6 +4094,7 @@ byId('sl-sandbox-class-sync')?.addEventListener('click', () => {
   const mythic = Boolean(sandboxMythicToggle?.checked && isEvolvedClass(cls));
   const res = tracker.adminSetClass?.(cls, { mythic, sync: true });
   if (res?.ok) {
+    enforceClassGearCompatibility(cls);
     updatePipelineStats();
     syncSandboxPanel();
     applyAccent(mythic ? 'amber' : getClassRosterMeta(cls).accent);
@@ -4191,6 +4197,8 @@ byId('sl-sandbox-reset-all')?.addEventListener('click', async () => {
 
       applyAccent('emerald', { silent: true });
       renderDailyQuestPanel();
+      renderJejuRaidPanel();
+      renderActiveBuffsBar();
       renderResumeProfiles();
       renderResumeVault();
       renderSavedSearches();
@@ -4367,9 +4375,20 @@ function renderDailyQuestPanel() {
         }, 'mini-pill')
       );
     };
-    claim('xp', '⚡ +25 Bonus XP', () => { soloState.bonusXp += 25; addSessionXp(25); });
-    claim('ap', '✦ +50 XP Ability Surge', () => { soloState.bonusXp += 50; addSessionXp(50); });
-    claim('gold', '🪙 +100 Hunter Gold', () => { soloState.bonusGold += 100; });
+    claim('xp', '⚡ +25 XP + 🗝️ C-Key', () => {
+      soloState.bonusXp += 25;
+      soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
+      addSessionXp(25);
+    });
+    claim('ap', '✦ +50 XP + 🗝️ C-Key', () => {
+      soloState.bonusXp += 50;
+      soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
+      addSessionXp(50);
+    });
+    claim('gold', '🪙 +100 Gold + 🔑 B-Key', () => {
+      soloState.bonusGold += 100;
+      soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), B: (soloState.dungeonKeys?.B || 0) + 1 };
+    });
     card.append(rewBar);
   } else if (soloState.daily.claimed) {
     const claimedNote = element('div', '', 'sl-dq-rewards');
@@ -4380,10 +4399,627 @@ function renderDailyQuestPanel() {
   mount.replaceChildren(card);
 }
 
+// ===== #8 Jeju Island Weekly Raid ("ANT KING BERU" — 1,000 HP Boss) =====
+function renderJejuRaidPanel() {
+  const mount = byId('sl-jeju-raid-mount');
+  if (!mount) return;
+  const raid = computeJejuRaidState({
+    entries: tracker.list(),
+    outreach: tracker.getOutreach?.() || [],
+    bossClearsThisWeek: soloState.bossClears || 0,
+    claimedWeek: soloState.jejuClaimedWeek || '',
+  });
+  const card = element('div', '', `sl-jeju-card${raid.defeated ? ' is-defeated' : ''}`);
+  const head = element('div', '', 'sl-jeju-head');
+  const titleCol = element('div', '');
+  titleCol.append(
+    element('span', raid.defeated ? '[ ! ] S-RANK RAID CLEARED · JEJU ISLAND' : '[ ! ] S-RANK WEEKLY RAID · JEJU ISLAND', 'sl-jeju-tag'),
+    element('h3', '🐜 ANT KING BERU', 'sl-jeju-title')
+  );
+  head.append(titleCol, element('span', `WEEK OF ${raid.weekStart}`, 'mini-pill'));
+
+  const hpBar = element('div', '', 'sl-jeju-hp-bar');
+  const hpFill = element('div', '', 'sl-jeju-hp-fill');
+  hpFill.style.width = `${raid.hpPct}%`;
+  hpBar.append(hpFill);
+
+  const hpMeta = element('div', '', 'sl-jeju-hp-meta');
+  hpMeta.append(
+    element('span', `BOSS HP: ${raid.hp.toLocaleString()} / ${raid.maxHp.toLocaleString()}`),
+    element('span', `DMG DEALT: ${raid.damageDealt.toLocaleString()}`)
+  );
+
+  const dmgChips = element('div', '', 'sl-jeju-dmg-chips');
+  dmgChips.append(
+    element('span', `Apply -100 (${raid.stats.appliedWeek})`),
+    element('span', `Outreach -80 (${raid.stats.outreachWeek})`),
+    element('span', `Interview -200 (${raid.stats.interviewWeek})`),
+    element('span', `Boss Prep -150`),
+    element('span', `Offer -400 (${raid.stats.offerWeek})`)
+  );
+
+  const foot = element('div', '', 'sl-jeju-foot');
+  if (raid.defeated && !raid.claimed) {
+    foot.append(
+      element('span', '🏆 BERU SLAIN! Claim +250 🪙 G & 🔑 1 S-Rank Key:', 'sl-jeju-tag'),
+      button('👑 Claim Jeju Conquest', () => {
+        soloState.jejuClaimedWeek = raid.weekStart;
+        soloState.bonusGold = (soloState.bonusGold || 0) + 250;
+        soloState.bonusXp = (soloState.bonusXp || 0) + 45;
+        soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), S: (soloState.dungeonKeys?.S || 0) + 1 };
+        saveSoloState({ sync: true });
+        tracker.refreshIdentity?.();
+        addSessionXp(45);
+        playSystemChime('levelup');
+        triggerShockwave('#fbbf24');
+        triggerSystemAlert('🐜 JEJU RAID CONQUEROR', '+250 🪙 GOLD · +45 XP · 🔑 1 S-RANK KEY CLAIMED!', 'ANT KING BERU SLAIN', { arise: true });
+        spawnXpPopup('👑 +250 G · 🔑 S-KEY', { gold: true });
+      }, 'primary')
+    );
+  } else if (raid.claimed) {
+    foot.append(element('span', '👑 JEJU RAID CONQUEROR · Weekly loot claimed! Resets Monday PHT.', 'sl-jeju-tag'));
+  } else {
+    foot.append(
+      element('span', 'Reward: +250 🪙 G · +45 XP · 🔑 1 S-Rank Key', 'sl-admin-foot-note'),
+      button('⚔ Raid Live Gates', () => setActivePage('jobs'), 'mini-pill')
+    );
+  }
+
+  card.append(head, hpBar, hpMeta, dmgChips, foot);
+  mount.replaceChildren(card);
+}
+
+// ===== #3 Castable Active Skills & Live Buff Bar (Strict Class Lock) =====
+function renderActiveBuffsBar() {
+  const bar = byId('sl-active-buffs');
+  if (!bar) return;
+  const now = Date.now();
+  const active = ACTIVE_SKILLS.filter(s => Number(soloState.skillActiveUntil?.[s.id] || 0) > now);
+  document.documentElement.classList.toggle('sl-bloodlust-active', active.some(s => s.id === 'skill-bloodlust'));
+  if (!active.length) {
+    bar.hidden = true;
+    bar.replaceChildren();
+    return;
+  }
+  bar.hidden = false;
+  bar.replaceChildren(
+    element('span', 'ACTIVE BUFFS:', 'sl-modal-kicker'),
+    ...active.map(s => {
+      const rem = Math.max(0, Number(soloState.skillActiveUntil[s.id]) - now);
+      const mins = String(Math.floor(rem / 60000)).padStart(2, '0');
+      const secs = String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
+      const pill = element('span', `${s.icon} ${s.name} · ${mins}:${secs}`, 'sl-buff-pill');
+      pill.style.setProperty('--buff-color', s.color);
+      pill.title = s.effect;
+      return pill;
+    })
+  );
+}
+
+const skillsDialog = byId('sl-skills-dialog');
+function renderSkillsModal() {
+  const grid = byId('sl-skills-grid');
+  const badge = byId('sl-skills-badge');
+  if (!grid) return;
+  const hunterClass = tracker.getHunterClass?.() || 'ASSASSIN';
+  const baseClass = getBaseClass(hunterClass);
+  const now = Date.now();
+  if (badge) badge.textContent = `BASE CLASS: ${baseClass}`;
+
+  grid.replaceChildren(
+    ...ACTIVE_SKILLS.map(skill => {
+      const check = canCastSkill(skill, hunterClass);
+      const activeUntil = Number(soloState.skillActiveUntil?.[skill.id] || 0);
+      const cdUntil = Number(soloState.skillCooldowns?.[skill.id] || 0);
+      const isActive = activeUntil > now;
+      const onCd = cdUntil > now;
+      const card = element(
+        'div',
+        '',
+        `sl-skill-card${isActive ? ' is-active-buff' : ''}${!check.ok ? ' is-class-locked' : ''}`
+      );
+      card.style.setProperty('--item-color', skill.color);
+
+      const top = element('div', '', 'sl-skill-top');
+      const scopeTag = skill.kind === 'shared'
+        ? element('span', 'ALL HUNTERS', 'sl-class-lock-pill is-ok')
+        : element('span', check.ok ? `✓ ${baseClass} EXCLUSIVE` : `🔒 ${skill.allowedBases.join('/')} ONLY`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
+      top.append(element('strong', `${skill.icon} ${skill.name}`), scopeTag);
+
+      const desc = element('p', skill.effect, 'sl-skill-desc');
+
+      let btnLabel = '⚡ Cast Skill';
+      let disabled = false;
+      if (!check.ok) {
+        btnLabel = `🔒 ${skill.allowedBases.join('/')} Only`;
+        disabled = true;
+      } else if (isActive) {
+        const remS = Math.ceil((activeUntil - now) / 1000);
+        btnLabel = `✦ Active (${Math.floor(remS / 60)}m ${remS % 60}s)`;
+        disabled = true;
+      } else if (onCd) {
+        const remS = Math.ceil((cdUntil - now) / 1000);
+        btnLabel = `⏳ Cooldown (${Math.floor(remS / 60)}m ${remS % 60}s)`;
+        disabled = true;
+      }
+
+      const castBtn = button(btnLabel, () => {
+        const verify = canCastSkill(skill, tracker.getHunterClass?.() || 'ASSASSIN');
+        if (!verify.ok) {
+          showToast(verify.reason);
+          return;
+        }
+        const castAt = Date.now();
+        soloState.skillCooldowns = { ...(soloState.skillCooldowns || {}), [skill.id]: castAt + skill.cooldownMs };
+        if (skill.durationMs > 0) {
+          soloState.skillActiveUntil = { ...(soloState.skillActiveUntil || {}), [skill.id]: castAt + skill.durationMs };
+        }
+        // Real functional gameplay effects!
+        if (skill.id === 'skill-ruler') {
+          skillsDialog?.close();
+          setActivePage('jobs');
+          byId('gate-rank-pills')?.querySelector('[data-gate-rank="SA"]')?.click();
+          if (sort) { sort.value = 'smart'; resetResults({ sync: false }); }
+        } else if (skill.id === 'skill-stealth') {
+          skillsDialog?.close();
+          setActivePage('jobs');
+          byId('gate-rank-pills')?.querySelector('[data-gate-rank="fresh"]')?.click();
+        } else if (skill.id === 'skill-overclock') {
+          soloState.bonusXp = (soloState.bonusXp || 0) + 20;
+          addSessionXp(20);
+          tracker.refreshIdentity?.();
+          if (sort) { sort.value = 'match'; resetResults({ sync: false }); }
+        } else if (skill.id === 'skill-fortress' || skill.id === 'skill-blessing') {
+          soloState.penaltyActive = false;
+        } else if (skill.id === 'skill-hawkeye') {
+          skillsDialog?.close();
+          setActivePage('jobs');
+          byId('gate-rank-pills')?.querySelector('[data-gate-rank="pay"]')?.click();
+          if (sort) { sort.value = 'pay'; resetResults({ sync: false }); }
+        }
+        saveSoloState({ sync: true });
+        playSystemChime('levelup');
+        triggerShockwave(skill.color);
+        triggerSystemAlert(`${skill.icon} ${skill.name}`, skill.effect, 'ACTIVE SKILL CAST', { arise: true });
+        renderSkillsModal();
+      }, check.ok && !disabled ? 'primary' : 'mini-pill');
+      castBtn.disabled = disabled;
+
+      card.append(top, desc, castBtn);
+      return card;
+    })
+  );
+}
+
+function openSkillsDialog() {
+  if (!skillsDialog) return;
+  renderSkillsModal();
+  playSystemChime('unfold');
+  if (!skillsDialog.open) skillsDialog.showModal();
+}
+byId('sl-skills-btn')?.addEventListener('click', () => {
+  const m = byId('sl-hud-menu');
+  if (m) m.open = false;
+  openSkillsDialog();
+});
+byId('sl-skills-close')?.addEventListener('click', () => skillsDialog?.close());
+skillsDialog?.addEventListener('click', e => {
+  if (e.target === skillsDialog) skillsDialog.close();
+});
+
+// ===== #1 Mana Measurement Crystal Orb ("RE-EVALUATION TEST") =====
+const orbDialog = byId('sl-orb-dialog');
+const orbCrystalBtn = byId('sl-orb-crystal');
+const orbReadoutEl = byId('sl-orb-readout');
+const orbMeterFill = byId('sl-orb-meter-fill');
+const orbGradeOut = byId('sl-orb-grade-out');
+const orbDescOut = byId('sl-orb-desc-out');
+const orbPowerMeta = byId('sl-orb-power-meta');
+let orbRaf = 0;
+let orbStartMs = 0;
+
+function resetOrbDisplay() {
+  cancelAnimationFrame(orbRaf);
+  orbStartMs = 0;
+  orbCrystalBtn?.classList.remove('is-channeling', 'is-shattered');
+  orbCrystalBtn?.style.removeProperty('--orb-color');
+  if (orbReadoutEl) orbReadoutEl.textContent = 'HOLD';
+  if (orbMeterFill) orbMeterFill.style.width = '0%';
+  if (orbGradeOut) {
+    orbGradeOut.textContent = soloState.orbBestGrade ? `LAST READING: ${soloState.orbBestGrade}` : 'AWAITING HAND PLACEMENT…';
+    orbGradeOut.style.removeProperty('--orb-color');
+  }
+  if (orbDescOut) orbDescOut.textContent = 'Press & hold the crystal for 1.6s (or hold Space) to measure your Hunter Mana.';
+}
+
+function completeOrbMeasurement() {
+  const g = tracker.getGamification?.();
+  const xp = g?.xp || 0;
+  const level = Math.max(1, Math.floor(xp / 25) + 1);
+  const words = resumeText.trim() ? resumeText.trim().split(/\s+/).length : 0;
+  const gb = getActiveGearBonuses();
+  const stage = tracker.getClassStage?.() || 1;
+  const reading = computeManaReading({
+    xp,
+    level,
+    resumeWords: words,
+    gearPower: gb.powerScore || 0,
+    bossClears: soloState.bossClears || 0,
+    classStage: stage,
+  });
+  orbCrystalBtn?.classList.remove('is-channeling');
+  orbCrystalBtn?.style.setProperty('--orb-color', reading.color);
+  if (orbMeterFill) orbMeterFill.style.width = '100%';
+  if (orbReadoutEl) orbReadoutEl.textContent = reading.shattered ? 'ERR!!' : reading.grade;
+  if (orbGradeOut) {
+    orbGradeOut.textContent = reading.shattered ? '💥 ERROR: UNMEASURABLE!' : `✦ ${reading.grade} (${reading.score.toLocaleString()} MANA)`;
+    orbGradeOut.style.setProperty('--orb-color', reading.color);
+  }
+  if (orbDescOut) orbDescOut.textContent = reading.label;
+  if (orbPowerMeta) {
+    orbPowerMeta.textContent = `Power Score: ${reading.score.toLocaleString()} (LV.${level} · Stage ${stage} · Gear +${gb.powerScore || 0} · Bosses ${soloState.bossClears || 0})`;
+  }
+  soloState.orbBestGrade = reading.grade;
+  saveSoloState({ sync: true, rerender: false });
+  if (reading.shattered) {
+    orbCrystalBtn?.classList.add('is-shattered');
+    playSystemChime('levelup');
+    triggerShockwave('#c084fc');
+    triggerSystemAlert('💥 CRYSTAL SHATTERED', 'MANA OUTPUT UNMEASURABLE — NATIONAL / MONARCH PRESENCE!', 'RE-EVALUATION ERROR', { arise: true });
+  } else {
+    playSystemChime('reward');
+    triggerShockwave(reading.color);
+  }
+}
+
+function startOrbChannel() {
+  if (!orbDialog?.open || orbStartMs) return;
+  orbCrystalBtn?.classList.remove('is-shattered');
+  orbCrystalBtn?.classList.add('is-channeling');
+  playSystemChime('quest');
+  orbStartMs = performance.now();
+  const duration = 1600;
+  const step = now => {
+    const pct = Math.min(1, (now - orbStartMs) / duration);
+    if (orbMeterFill) orbMeterFill.style.width = `${Math.round(pct * 100)}%`;
+    if (orbReadoutEl) orbReadoutEl.textContent = `${Math.round(pct * 100)}%`;
+    if (pct >= 1) {
+      orbStartMs = 0;
+      completeOrbMeasurement();
+      return;
+    }
+    orbRaf = requestAnimationFrame(step);
+  };
+  orbRaf = requestAnimationFrame(step);
+}
+
+function cancelOrbChannel() {
+  if (!orbStartMs) return;
+  cancelAnimationFrame(orbRaf);
+  orbStartMs = 0;
+  orbCrystalBtn?.classList.remove('is-channeling');
+  if (orbReadoutEl) orbReadoutEl.textContent = 'HOLD';
+  if (orbMeterFill) orbMeterFill.style.width = '0%';
+}
+
+orbCrystalBtn?.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  startOrbChannel();
+});
+window.addEventListener('pointerup', cancelOrbChannel);
+orbDialog?.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !e.repeat) {
+    e.preventDefault();
+    startOrbChannel();
+  }
+});
+orbDialog?.addEventListener('keyup', e => {
+  if (e.code === 'Space') cancelOrbChannel();
+});
+
+function openManaOrbDialog() {
+  if (!orbDialog) return;
+  resetOrbDisplay();
+  playSystemChime('unfold');
+  if (!orbDialog.open) orbDialog.showModal();
+}
+byId('sl-orb-btn')?.addEventListener('click', () => {
+  const m = byId('sl-hud-menu');
+  if (m) m.open = false;
+  openManaOrbDialog();
+});
+byId('sl-orb-close')?.addEventListener('click', () => {
+  cancelOrbChannel();
+  orbDialog?.close();
+});
+orbDialog?.addEventListener('click', e => {
+  if (e.target === orbDialog) {
+    cancelOrbChannel();
+    orbDialog.close();
+  }
+});
+
+// ===== #2 Class-Restricted Weapons, Armor & Relics Arsenal =====
+const gearDialog = byId('sl-gear-dialog');
+let gearFilterMode = 'compatible';
+
+function renderGearModal() {
+  const grid = byId('sl-gear-grid');
+  const slotsEl = byId('sl-gear-slots');
+  const banner = byId('sl-gear-class-banner');
+  const goldBadge = byId('sl-gear-gold-badge');
+  const summaryEl = byId('sl-gear-summary');
+  if (!grid) return;
+
+  const hunterClass = tracker.getHunterClass?.() || 'ASSASSIN';
+  const baseClass = getBaseClass(hunterClass);
+  const goldInfo = getCurrentGoldInfo();
+  const gb = getActiveGearBonuses();
+  if (goldBadge) goldBadge.textContent = `🪙 ${goldInfo.gold.toLocaleString()} G`;
+  if (banner) {
+    banner.replaceChildren(
+      element('span', `ACTIVE BASE CLASS: ${baseClass} · STRICT CLASS WEAPON & ARMOR LOCK ENABLED`),
+      element('span', `BONUSES: +${gb.xpBonusPct}% XP · +${gb.goldBonusPct}% GOLD · -${gb.fatigueReductionPct}% FATIGUE · ⚡ ${gb.powerScore} PWR`)
+    );
+  }
+  if (slotsEl) {
+    const slotLabels = [
+      ['weapon', '🗡️ WEAPON SLOT'],
+      ['armor', '🛡️ ARMOR SLOT'],
+      ['accessory', '💍 RELIC SLOT'],
+    ];
+    slotsEl.replaceChildren(
+      ...slotLabels.map(([slot, label]) => {
+        const id = gb.equipped?.[slot] || '';
+        const item = GEAR_BY_ID[id];
+        const box = element('div', '', 'sl-gear-slot-card');
+        box.append(
+          element('small', label),
+          element('strong', item ? `${item.icon} ${item.name}` : '— Empty Slot —'),
+          element('small', item ? `+${item.xpPct}% XP · +${item.goldPct}% G · -${item.fatiguePct}% Fatigue` : `Equip ${baseClass}-compatible ${slot}`)
+        );
+        return box;
+      })
+    );
+  }
+
+  const filtered = GEAR_CATALOG.filter(item => {
+    const compat = canEquipGear(item, hunterClass).ok;
+    if (gearFilterMode === 'compatible') return compat;
+    if (gearFilterMode === 'weapon' || gearFilterMode === 'armor' || gearFilterMode === 'accessory') {
+      return item.slot === gearFilterMode;
+    }
+    return true;
+  });
+
+  grid.replaceChildren(
+    ...filtered.map(item => {
+      const check = canEquipGear(item, hunterClass);
+      const owned = (soloState.ownedGearIds || []).includes(item.id);
+      const equipped = gb.equipped?.[item.slot] === item.id;
+      const card = element(
+        'div',
+        '',
+        `sl-gear-card${equipped ? ' is-equipped' : ''}${!check.ok ? ' is-class-locked' : ''}`
+      );
+      card.style.setProperty('--item-color', item.color);
+
+      const top = element('div', '', 'sl-gear-card-top');
+      const tierPill = element('span', item.tier, 'sl-gear-tier-pill');
+      const lockPill = element(
+        'span',
+        item.allowedBases.length === 6 ? 'ALL CLASSES' : check.ok ? `✓ ${baseClass}` : `🔒 ${item.allowedBases.join('/')} ONLY`,
+        `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`
+      );
+      top.append(tierPill, lockPill);
+
+      const title = element('strong', `${item.icon} ${item.name}`);
+      const desc = element('p', item.desc, 'sl-gear-desc');
+      const perks = element('small', `+${item.xpPct}% XP · +${item.goldPct}% G · -${item.fatiguePct}% Fatigue · ⚡ ${item.power} PWR`, 'sl-admin-foot-note');
+
+      const actions = element('div', '', 'sl-gear-actions');
+      if (!check.ok) {
+        const lockedBtn = button(`🔒 ${item.allowedBases.join('/')} Only`, () => showToast(check.reason), 'mini-pill');
+        lockedBtn.disabled = true;
+        actions.append(lockedBtn);
+      } else if (equipped) {
+        actions.append(
+          button('Unequip', () => {
+            soloState.equippedGear = { ...(soloState.equippedGear || {}), [item.slot]: '' };
+            saveSoloState({ sync: true });
+            tracker.refreshIdentity?.();
+            playSystemChime('ping');
+            renderGearModal();
+          }, 'mini-pill')
+        );
+      } else if (owned) {
+        actions.append(
+          button('⚡ Equip Now', () => {
+            const verify = canEquipGear(item, tracker.getHunterClass?.() || 'ASSASSIN');
+            if (!verify.ok) {
+              showToast(verify.reason);
+              return;
+            }
+            soloState.equippedGear = { ...(soloState.equippedGear || {}), [item.slot]: item.id };
+            saveSoloState({ sync: true });
+            tracker.refreshIdentity?.();
+            playSystemChime('quest');
+            triggerShockwave(item.color);
+            showToast(`Equipped ${item.icon} ${item.name}!`);
+            renderGearModal();
+          }, 'primary')
+        );
+      } else {
+        const canAfford = goldInfo.gold >= item.price;
+        const buyBtn = button(canAfford ? `Forge · 🪙 ${item.price} G` : `Need ${item.price - goldInfo.gold} G`, () => {
+          const verify = canEquipGear(item, tracker.getHunterClass?.() || 'ASSASSIN');
+          if (!verify.ok) {
+            showToast(verify.reason);
+            return;
+          }
+          if (getCurrentGoldInfo().gold < item.price) return;
+          soloState.goldSpent = (soloState.goldSpent || 0) + item.price;
+          soloState.ownedGearIds = [...new Set([...(soloState.ownedGearIds || []), item.id])];
+          soloState.equippedGear = { ...(soloState.equippedGear || {}), [item.slot]: item.id };
+          saveSoloState({ sync: true });
+          tracker.refreshIdentity?.();
+          playSystemChime('reward');
+          triggerShockwave(item.color);
+          showToast(`Forged & equipped ${item.icon} ${item.name}!`);
+          renderGearModal();
+        }, canAfford ? 'primary' : 'mini-pill');
+        buyBtn.disabled = !canAfford;
+        actions.append(buyBtn);
+      }
+
+      card.append(top, title, desc, perks, actions);
+      return card;
+    })
+  );
+  if (summaryEl) {
+    summaryEl.textContent = `Showing ${filtered.length} items · Weapons & armor outside ${baseClass} cannot be equipped.`;
+  }
+}
+
+byId('sl-gear-filters')?.querySelectorAll('[data-gear-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    gearFilterMode = btn.dataset.gearFilter || 'compatible';
+    byId('sl-gear-filters')?.querySelectorAll('[data-gear-filter]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
+    renderGearModal();
+  });
+});
+
+function openGearDialog() {
+  if (!gearDialog) return;
+  renderGearModal();
+  playSystemChime('unfold');
+  if (!gearDialog.open) gearDialog.showModal();
+}
+byId('sl-gear-btn')?.addEventListener('click', () => {
+  const m = byId('sl-hud-menu');
+  if (m) m.open = false;
+  openGearDialog();
+});
+byId('sl-gear-close')?.addEventListener('click', () => gearDialog?.close());
+gearDialog?.addEventListener('click', e => {
+  if (e.target === gearDialog) gearDialog.close();
+});
+
+// ===== #5 Dungeon Keys & Secret Instant Dungeons =====
+const vaultKeysDialog = byId('sl-vaultkeys-dialog');
+function renderVaultKeysModal(activeDungeon = null) {
+  const tiersEl = byId('sl-vaultkeys-tiers');
+  const resultsEl = byId('sl-instant-dungeon-results');
+  const goldEl = byId('sl-vaultkeys-gold');
+  if (!tiersEl) return;
+  const goldInfo = getCurrentGoldInfo();
+  const keys = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+  if (goldEl) goldEl.textContent = `🪙 ${goldInfo.gold.toLocaleString()} G`;
+
+  tiersEl.replaceChildren(
+    ...DUNGEON_KEY_TIERS.map(tier => {
+      const count = keys[tier.rank] || 0;
+      const card = element('div', '', 'sl-key-card');
+      card.style.setProperty('--item-color', tier.color);
+      const top = element('div', '', 'sl-key-top');
+      top.append(
+        element('strong', `${tier.icon} ${tier.name}`),
+        element('span', `OWNED: ${count}`, 'sl-gear-tier-pill')
+      );
+      const desc = element('p', `Opens a Secret Instant Dungeon (top 8 hidden-gem roles) and awards +${tier.bonusGold} 🪙 G & +${tier.bonusXp} XP!`, 'sl-skill-desc');
+      const actions = element('div', '', 'sl-key-actions');
+
+      const openBtn = button(count > 0 ? `🚪 Open ${tier.rank}-Dungeon` : 'No Keys', () => {
+        if ((soloState.dungeonKeys?.[tier.rank] || 0) <= 0) return;
+        soloState.dungeonKeys = { ...(soloState.dungeonKeys || {}), [tier.rank]: (soloState.dungeonKeys[tier.rank] || 1) - 1 };
+        soloState.bonusGold = (soloState.bonusGold || 0) + tier.bonusGold;
+        soloState.bonusXp = (soloState.bonusXp || 0) + tier.bonusXp;
+        saveSoloState({ sync: true });
+        tracker.refreshIdentity?.();
+        addSessionXp(tier.bonusXp);
+        playSystemChime('levelup');
+        triggerShockwave(tier.color);
+        const curated = curateInstantDungeonJobs(currentMatches.length ? currentMatches : allJobs.map(j => ({ job: j, resumeMatch: 0 })), tier.rank, 8);
+        triggerSystemAlert(`${tier.icon} INSTANT DUNGEON OPENED`, `${tier.name} · +${tier.bonusGold} 🪙 G · +${tier.bonusXp} XP!`, 'SECRET GATE', { arise: true });
+        renderVaultKeysModal({ tier, curated });
+      }, count > 0 ? 'primary' : 'mini-pill');
+      openBtn.disabled = count <= 0;
+
+      const canAfford = goldInfo.gold >= tier.price;
+      const buyBtn = button(`Buy · ${tier.price} G`, () => {
+        if (getCurrentGoldInfo().gold < tier.price) return;
+        soloState.goldSpent = (soloState.goldSpent || 0) + tier.price;
+        soloState.dungeonKeys = { ...(soloState.dungeonKeys || {}), [tier.rank]: (soloState.dungeonKeys?.[tier.rank] || 0) + 1 };
+        saveSoloState({ sync: true });
+        playSystemChime('reward');
+        showToast(`Forged 1 ${tier.name}!`);
+        renderVaultKeysModal(activeDungeon);
+      }, 'mini-pill');
+      buyBtn.disabled = !canAfford;
+
+      actions.append(openBtn, buyBtn);
+      card.append(top, desc, actions);
+      return card;
+    })
+  );
+
+  if (resultsEl) {
+    if (!activeDungeon) {
+      resultsEl.hidden = true;
+      resultsEl.replaceChildren();
+    } else {
+      resultsEl.hidden = false;
+      const { tier, curated } = activeDungeon;
+      resultsEl.replaceChildren(
+        element('strong', `${tier.icon} SECRET ${tier.rank}-RANK INSTANT DUNGEON — TOP ${curated.length} HIDDEN GEM ROLES (+${tier.bonusGold} G & +${tier.bonusXp} XP CLAIMED!)`),
+        ...(curated.length
+          ? curated.map(m => {
+              const row = element('div', '', 'sl-inst-job-row');
+              const meta = element('div', '', 'sl-inst-job-meta');
+              const scoreTxt = typeof m.resumeMatch === 'number' && m.resumeMatch > 0 ? ` · ${Math.round(m.resumeMatch)}% match` : '';
+              meta.append(
+                element('strong', `${m.job.title} — ${m.job.company || 'Employer'}`),
+                element('small', `${m.job.location || 'Remote'} · ${m.job.source || 'Gate'}${scoreTxt}`)
+              );
+              const inspectBtn = button('Inspect →', () => {
+                vaultKeysDialog?.close();
+                setActivePage('jobs');
+                showJob(m.job);
+              }, 'primary');
+              row.append(meta, inspectBtn);
+              return row;
+            })
+          : [element('p', 'Live Dungeon Gates are still scanning — click Scan in Find jobs, then reopen!', 'sl-skill-desc')])
+      );
+    }
+  }
+}
+
+function openVaultKeysDialog() {
+  if (!vaultKeysDialog) return;
+  renderVaultKeysModal(null);
+  playSystemChime('unfold');
+  if (!vaultKeysDialog.open) vaultKeysDialog.showModal();
+}
+byId('sl-vaultkeys-btn')?.addEventListener('click', () => {
+  const m = byId('sl-hud-menu');
+  if (m) m.open = false;
+  openVaultKeysDialog();
+});
+byId('sl-vaultkeys-close')?.addEventListener('click', () => vaultKeysDialog?.close());
+vaultKeysDialog?.addEventListener('click', e => {
+  if (e.target === vaultKeysDialog) vaultKeysDialog.close();
+});
+
 renderDailyQuestPanel();
+renderJejuRaidPanel();
+renderActiveBuffsBar();
 setInterval(() => {
   const t = byId('sl-dq-timer');
   if (t) t.textContent = `⏳ ${formatCountdown(getMsUntilPhtMidnight())} PHT`;
+  renderActiveBuffsBar();
 }, 1000);
 
 // #6 System Shop Modal
@@ -4570,7 +5206,15 @@ byId('sl-sandbox-add-gold')?.addEventListener('click', () => {
   soloState.bonusGold = (soloState.bonusGold || 0) + 500;
   saveSoloState({ sync: false });
   playSystemChime('reward');
-  showToast('Added +500 🪙 Sandbox Gold! Open System Shop to test purchases.');
+  showToast('Added +500 🪙 Sandbox Gold! Open System Shop or Gear Arsenal to test.');
+});
+byId('sl-sandbox-add-keys')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
+  const cur = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+  soloState.dungeonKeys = { C: cur.C + 3, B: cur.B + 3, A: cur.A + 3, S: cur.S + 3 };
+  saveSoloState({ sync: false });
+  playSystemChime('reward');
+  showToast('Added +3 of every Dungeon Key (C/B/A/S)! Open 🔑 Keys to test.');
 });
 function launchAwakeningSequence({ force = false } = {}) {
   const currentState = tracker.getHunterState?.() || {};

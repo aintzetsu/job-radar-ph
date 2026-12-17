@@ -26,7 +26,8 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getEvolutionStatus, getMythicEvolution, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP } from '../gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getEvolutionStatus, getMythicEvolution, getStage3Branches, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS } from '../gamify.js';
+import { ACTIVE_SKILLS, canCastSkill, canEquipGear, computeGearBonuses, computeJejuRaidState, computeManaReading, curateInstantDungeonJobs, DUNGEON_KEY_TIERS, GEAR_CATALOG, getPhtWeekKey, sanitizeEquippedGear } from '../hunter-arsenal.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -1159,4 +1160,176 @@ test('Solo Leveling System: Gate Modifiers, Hunter Gold, Shop, Commander Grades 
   assert.equal(lbBody.currentUserRank, 1);
   assert.equal(lbBody.rankings.some(r => r.callsign === 'STEALTH'), false);
   assert.equal('email' in lbBody.rankings[0], false, 'Leaderboard must never expose email addresses');
+});
+
+test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 combos, Monarch Stage 4 & Mythic Stage 5', () => {
+  assert.equal(STAGE_THRESHOLDS[2].minLevel, 15);
+  assert.equal(STAGE_THRESHOLDS[3].minLevel, 30);
+  assert.equal(STAGE_THRESHOLDS[4].minLevel, 50);
+  assert.equal(STAGE_THRESHOLDS[5].minLevel, 80);
+
+  let s2Count = 0;
+  let s3Count = 0;
+  let s4Count = 0;
+  let s5Count = 0;
+  for (const base of BASE_CLASSES) {
+    const s2 = STAGE2_CLASSES[base];
+    assert.equal(s2.length, 5, `${base} should have 5 Stage 2 classes`);
+    for (const b of s2) {
+      s2Count += 1;
+      assert.equal(/MONARCH/i.test(b.name), false, `Stage 2 class "${b.name}" must NOT contain Monarch`);
+      const s3 = getStage3Branches(base, b.stat);
+      assert.equal(s3.length, 5, `${base} + ${b.stat} should have 5 Stage 3 stat-combo classes`);
+      for (const c of s3) {
+        s3Count += 1;
+        assert.equal(/MONARCH/i.test(c.name), false, `Stage 3 combo class "${c.name}" must NOT contain Monarch`);
+      }
+    }
+    assert.equal(STAGE4_MONARCHS[base].length, 5, `${base} should have 5 Stage 4 Monarchs`);
+    s4Count += STAGE4_MONARCHS[base].length;
+    assert.equal(STAGE5_MYTHICS[base].length, 5, `${base} should have 5 Stage 5 Mythics`);
+    s5Count += STAGE5_MYTHICS[base].length;
+  }
+  assert.equal(s2Count, 30);
+  assert.equal(s3Count, 150);
+  assert.equal(s4Count, 30);
+  assert.equal(s5Count, 30);
+
+  // Pure INT -> INT vs Hybrid INT -> STR diverge cleanly at Stage 3
+  const pureInt = computeFiveStageEvolution({
+    baseClass: 'ASSASSIN',
+    currentStage: 2,
+    classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
+    xp: 725,
+    statAlloc: { INT: 20, STR: 2 },
+  });
+  assert.equal(pureInt.nextStage, 3);
+  assert.equal(pureInt.nextReady, true);
+  assert.equal(pureInt.recommendedNext.name, 'GRAND NECROMANCER');
+  assert.equal(pureInt.recommendedNext.comboTag, 'PURE INT');
+
+  const hybridIntStr = computeFiveStageEvolution({
+    baseClass: 'ASSASSIN',
+    currentStage: 2,
+    classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
+    xp: 725,
+    statAlloc: { INT: 5, STR: 25 },
+  });
+  assert.equal(hybridIntStr.recommendedNext.name, 'DEATH KNIGHT');
+  assert.equal(hybridIntStr.recommendedNext.comboTag, 'INT × STR');
+
+  // Stage 4 Monarch unlocks at LV.50 (1,225 XP) & Stage 5 Mythic at LV.80 (1,975 XP)
+  const s4 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1225, statAlloc: { INT: 40 } });
+  assert.equal(s4.nextStage, 4);
+  assert.equal(s4.nextReady, true);
+  assert.equal(s4.recommendedNext.name, 'SHADOW MONARCH');
+
+  const s5 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 1975, statAlloc: { INT: 40 } });
+  assert.equal(s5.nextStage, 5);
+  assert.equal(s5.nextReady, true);
+  assert.equal(s5.recommendedNext.name, 'ETERNAL SHADOW SOVEREIGN');
+});
+
+test('strict class-restricted gear & skills block cross-class weapons, armor & skills', () => {
+  assert.ok(GEAR_CATALOG.length >= 27);
+  // Assassin can equip daggers & shadow cloak, plus evolved Shadow Monarch inherits ASSASSIN base
+  assert.equal(canEquipGear('wpn-kasaka', 'ASSASSIN').ok, true);
+  assert.equal(canEquipGear('wpn-kamish', 'SHADOW MONARCH').ok, true);
+  assert.equal(canEquipGear('arm-shadowcloak', 'ASSASSIN').ok, true);
+  // Assassin CANNOT equip Mage Staff, Fighter Greatsword, Tank Shield, Healer Staff, Ranger Bow, or Mage Robe
+  assert.equal(canEquipGear('wpn-avarice', 'ASSASSIN').ok, false);
+  assert.equal(canEquipGear('wpn-knightkiller', 'ASSASSIN').ok, false);
+  assert.equal(canEquipGear('wpn-ironshield', 'ASSASSIN').ok, false);
+  assert.equal(canEquipGear('wpn-censer', 'ASSASSIN').ok, false);
+  assert.equal(canEquipGear('wpn-recurve', 'ASSASSIN').ok, false);
+  assert.equal(canEquipGear('arm-astralrobe', 'ASSASSIN').ok, false);
+  // Universal Monarch relics work on all classes
+  assert.equal(canEquipGear('acc-blackheart', 'MAGE').ok, true);
+  assert.equal(canEquipGear('acc-blackheart', 'TANK').ok, true);
+
+  // Switching class auto-strips incompatible weapons & armor while keeping universal accessory
+  const sanitized = sanitizeEquippedGear(
+    { weapon: 'wpn-kamish', armor: 'arm-shadowcloak', accessory: 'acc-blackheart' },
+    'MAGE'
+  );
+  assert.deepEqual(sanitized, { weapon: '', armor: '', accessory: 'acc-blackheart' });
+
+  const bonuses = computeGearBonuses(
+    { weapon: 'wpn-kasaka', armor: 'arm-shadowcloak', accessory: 'acc-igrishelm' },
+    'ASSASSIN'
+  );
+  assert.equal(bonuses.xpBonusPct, 26);
+  assert.equal(bonuses.goldBonusPct, 30);
+  assert.equal(bonuses.fatigueReductionPct, 20);
+
+  // Active Skills strict class lock
+  assert.equal(ACTIVE_SKILLS.length, 9);
+  assert.equal(canCastSkill('skill-sprint', 'MAGE').ok, true);
+  assert.equal(canCastSkill('skill-stealth', 'ASSASSIN').ok, true);
+  assert.equal(canCastSkill('skill-stealth', 'SHADOW MONARCH').ok, true);
+  assert.equal(canCastSkill('skill-stealth', 'MAGE').ok, false);
+  assert.equal(canCastSkill('skill-overclock', 'ASSASSIN').ok, false);
+  assert.equal(canCastSkill('skill-fortress', 'TANK').ok, true);
+  assert.equal(canCastSkill('skill-fortress', 'RANGER').ok, false);
+});
+
+test('Mana Crystal Orb, Instant Dungeon curator, Jeju Island Weekly Raid & cloud schema persistence work cleanly', () => {
+  const lowOrb = computeManaReading({ xp: 20, level: 1, resumeWords: 50, gearPower: 0, bossClears: 0, classStage: 1 });
+  assert.equal(lowOrb.shattered, false);
+  const monarchOrb = computeManaReading({ xp: 1500, level: 61, resumeWords: 300, gearPower: 720, bossClears: 3, classStage: 4 });
+  assert.equal(monarchOrb.shattered, true);
+  assert.equal(monarchOrb.grade, 'UNMEASURABLE');
+
+  assert.equal(DUNGEON_KEY_TIERS.length, 4);
+  const now = Date.now();
+  const curated = curateInstantDungeonJobs(
+    [
+      { job: { id: 'a', title: 'Old Role', date: now - 200 * 3600000, description: 'General' }, resumeMatch: 20 },
+      { job: { id: 'b', title: 'Top Fresh Role', date: now - 2 * 3600000, description: '$5000/mo remote' }, resumeMatch: 45 },
+    ],
+    'S',
+    8
+  );
+  assert.equal(curated[0].job.id, 'b');
+
+  const weekKey = getPhtWeekKey(now);
+  const raid = computeJejuRaidState({
+    entries: [
+      { status: 'Offer', appliedAt: weekKey },
+      { status: 'Interviewing', appliedAt: weekKey },
+      { status: 'Applied', appliedAt: weekKey },
+      { status: 'Applied', appliedAt: weekKey },
+    ],
+    outreach: [{ date: weekKey }, { date: weekKey }, { date: weekKey }],
+    bossClearsThisWeek: 0,
+    nowMs: now,
+  });
+  // 400 + 200 + 100 + 100 + 240 = 1040 -> defeated (0 HP)
+  assert.equal(raid.defeated, true);
+  assert.equal(raid.hp, 0);
+
+  // Cloud sanitize preserves 5-stage evolution & arsenal fields cleanly
+  const cloud = sanitizeUserState({
+    filters: {
+      hunterProfile: {
+        hunterName: 'JINWOO',
+        hunterClass: 'ASSASSIN',
+        classStage: 3,
+        classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT', stage3: 'DEATH KNIGHT', stage3Stat: 'STR', stage3Combo: 'INT × STR' },
+      },
+      soloSystem: {
+        ownedGearIds: ['wpn-kasaka'],
+        equippedGear: { weapon: 'wpn-kasaka', armor: '', accessory: '' },
+        dungeonKeys: { C: 2, B: 1, A: 0, S: 1 },
+        jejuClaimedWeek: '2026-12-14',
+        orbBestGrade: 'UNMEASURABLE',
+      },
+    },
+  });
+  assert.equal(cloud.filters.hunterProfile.classStage, 3);
+  assert.equal(cloud.filters.hunterProfile.classHistory.stage3, 'DEATH KNIGHT');
+  assert.deepEqual(cloud.filters.soloSystem.ownedGearIds, ['wpn-kasaka']);
+  assert.equal(cloud.filters.soloSystem.equippedGear.weapon, 'wpn-kasaka');
+  assert.equal(cloud.filters.soloSystem.dungeonKeys.S, 1);
+  assert.equal(cloud.filters.soloSystem.orbBestGrade, 'UNMEASURABLE');
 });
