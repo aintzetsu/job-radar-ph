@@ -6602,3 +6602,20 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   border-color: rgba(244, 63, 94, 0.8) !important;
   box-shadow: inset 3px 0 0 #f43f5e;
 }
+
+/* Stage Stat Cap Badge & +5 Quick Allocate Button */
+.sl-stat-alloc.is-capped {
+  color: #4ade80 !important;
+  border-color: rgba(74, 222, 128, 0.55) !important;
+  background: rgba(34, 197, 94, 0.14) !important;
+}
+[data-theme="light"] .sl-stat-alloc.is-capped {
+  color: #15803d !important;
+  background: #dcfce7 !important;
+}
+.sl-stat-plus5 {
+  min-width: 28px !important;
+  padding: 0 5px !important;
+  font-size: 0.66rem !important;
+  font-weight: 800;
+}

@@ -4,6 +4,7 @@ export {
   getStageClassRanks,
   getStageClassTitles,
   getStageRosterMeta,
+  getStageStatCap,
   pickDominantBranch,
   STAGE_THRESHOLDS,
   STAGE2_CLASSES,
@@ -2036,11 +2037,12 @@ export const CLASS_STAT_BUILDS = {
   'SHADOW MONARCH': ['INT', 'STR', 'AGI', 'PER', 'VIT'],
 };
 
-export function normalizeStatAlloc(raw = {}) {
+export function normalizeStatAlloc(raw = {}, maxPerStat = 100) {
+  const cap = Math.max(1, Math.min(100, Math.floor(Number(maxPerStat) || 100)));
   const out = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
   if (!raw || typeof raw !== 'object') return out;
   for (const k of STAT_KEYS) {
-    out[k] = Math.max(0, Math.min(99, Math.floor(Number(raw[k]) || 0)));
+    out[k] = Math.max(0, Math.min(cap, Math.floor(Number(raw[k]) || 0)));
   }
   return out;
 }
@@ -2057,8 +2059,9 @@ export function computeStatBonuses(statAlloc = {}) {
   };
 }
 
-export function allocateClassBuild(hunterClass = 'ASSASSIN', availPts = 0, currentAlloc = {}) {
-  const out = normalizeStatAlloc(currentAlloc);
+export function allocateClassBuild(hunterClass = 'ASSASSIN', availPts = 0, currentAlloc = {}, maxPerStat = 100) {
+  const cap = Math.max(1, Math.min(100, Math.floor(Number(maxPerStat) || 100)));
+  const out = normalizeStatAlloc(currentAlloc, cap);
   let left = Math.max(0, Math.floor(Number(availPts) || 0));
   const order = CLASS_STAT_BUILDS[hunterClass] || CLASS_STAT_BUILDS.ASSASSIN;
   const weights = [3, 2, 2, 1, 1];
@@ -2068,7 +2071,7 @@ export function allocateClassBuild(hunterClass = 'ASSASSIN', availPts = 0, curre
     let progressed = false;
     for (let i = 0; i < order.length && left > 0; i++) {
       const k = order[i];
-      const take = Math.min(left, weights[i], 99 - out[k]);
+      const take = Math.min(left, weights[i], Math.max(0, cap - out[k]));
       if (take > 0) {
         out[k] += take;
         left -= take;

@@ -1,7 +1,7 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -226,7 +226,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const rawAlloc = JSON.parse(localStorage.getItem('gatework-stat-alloc') || '{}');
     if (rawAlloc && typeof rawAlloc === 'object') {
       for (const k of ['STR', 'AGI', 'INT', 'PER', 'VIT']) {
-        statAlloc[k] = Math.max(0, Math.min(99, Number(rawAlloc[k]) || 0));
+        statAlloc[k] = Math.max(0, Math.min(100, Number(rawAlloc[k]) || 0));
       }
     }
   } catch {}
@@ -1248,10 +1248,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       <div class="sl-vital-fatigue" title="${bonuses.fatiguePerAction}% fatigue per today action (lowered by VIT)">FATIGUE: <b>${fatiguePct}%</b></div>
     `;
 
+    const stageStatCap = getStageStatCap(classStage);
     const statMatrixWrap = element('div', 'sl-stat-matrix-wrap');
     const statPtsBar = element('div', 'sl-stat-pts-bar');
     const ptsLeft = element('div', 'sl-stat-pts-left');
-    const ptsLbl = element('span', `sl-stat-pts-lbl${availStatPts > 0 ? ' is-available' : ''}`, `ABILITY POINTS: ${availStatPts}`);
+    const ptsLbl = element('span', `sl-stat-pts-lbl${availStatPts > 0 ? ' is-available' : ''}`, `ABILITY POINTS: ${availStatPts} · CAP ${stageStatCap}/STAT`);
     const bindPill = element(
       'button',
       `sl-bind-pill${signedIn ? ' is-bound' : ''}`,
@@ -1265,18 +1266,22 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     ptsLeft.append(ptsLbl, bindPill);
     statPtsBar.append(ptsLeft);
     const ptsActions = element('div', 'sl-stat-pts-actions');
-    if (availStatPts > 0) {
+    const hasRoomUnderCap = STAT_KEYS.some(k => (statAlloc[k] || 0) < stageStatCap);
+    if (availStatPts > 0 && hasRoomUnderCap) {
       const autoBtn = element('button', 'sl-stat-auto-btn', '⚡ Auto-Build');
       autoBtn.type = 'button';
-      autoBtn.title = `Auto-allocate ${availStatPts} point(s) tuned for ${hunterClass}`;
+      autoBtn.title = `Auto-allocate points tuned for ${stageVis.name} (strictly capped at ${stageStatCap}/stat — no exceeding)`;
       autoBtn.addEventListener('click', () => {
         if (availStatPts <= 0) return;
-        const spent = availStatPts;
-        statAlloc = allocateClassBuild(hunterClass, availStatPts, statAlloc);
+        const beforeSum = Object.values(statAlloc).reduce((a, b) => a + b, 0);
+        statAlloc = allocateClassBuild(hunterClass, availStatPts, statAlloc, stageStatCap);
+        const afterSum = Object.values(statAlloc).reduce((a, b) => a + b, 0);
+        const spent = Math.max(0, afterSum - beforeSum);
+        if (spent <= 0) return;
         flashStatKey = 'ALL';
         saveStatAlloc();
         renderRankAndGoal();
-        onStatChange?.({ action: 'auto', stat: hunterClass, amount: spent, statAlloc: { ...statAlloc } });
+        onStatChange?.({ action: 'auto', stat: stageVis.name, amount: spent, statAlloc: { ...statAlloc } });
         onChange?.(snapshot());
       });
       ptsActions.append(autoBtn);
@@ -1336,7 +1341,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
       const head = element('div', 'sl-stat-head');
       head.append(element('span', 'sl-stat-k', abbr));
-      if (alloc > 0) head.append(element('span', 'sl-stat-alloc', `+${alloc}`));
+      const isCapped = alloc >= stageStatCap;
+      head.append(
+        element(
+          'span',
+          `sl-stat-alloc${isCapped ? ' is-capped' : ''}`,
+          isCapped ? `✓ ${alloc}/${stageStatCap}` : `${alloc}/${stageStatCap}`
+        )
+      );
 
       const foot = element('div', 'sl-stat-foot');
       foot.append(element('strong', 'sl-stat-v', String(val)));
@@ -1358,15 +1370,22 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         onChange?.(snapshot());
       });
 
+      const room = Math.max(0, stageStatCap - alloc);
+      const canAdd = availStatPts > 0 && room > 0;
       const plusBtn = element('button', 'sl-stat-step sl-stat-plus', '+');
       plusBtn.type = 'button';
-      plusBtn.disabled = availStatPts <= 0;
-      plusBtn.title = availStatPts > 0 ? `Allocate +1 Ability Point to ${abbr}` : 'Earn more XP to level up for Ability Points';
+      plusBtn.disabled = !canAdd;
+      plusBtn.title = room <= 0
+        ? `Stage ${classStage} cap reached (${stageStatCap}/${stageStatCap}) — evolve to raise cap!`
+        : availStatPts > 0
+          ? `Allocate +1 Ability Point to ${abbr} (${alloc}/${stageStatCap})`
+          : 'Earn more XP to level up for Ability Points';
       plusBtn.setAttribute('aria-label', `Add point to ${abbr}`);
       plusBtn.addEventListener('click', () => {
-        if (availStatPts <= 0) return;
+        const curRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
+        if (availStatPts <= 0 || curRoom <= 0) return;
         selectedStatKey = abbr;
-        statAlloc[abbr] = (statAlloc[abbr] || 0) + 1;
+        statAlloc[abbr] = Math.min(stageStatCap, (statAlloc[abbr] || 0) + 1);
         flashStatKey = abbr;
         saveStatAlloc();
         renderRankAndGoal();
@@ -1374,7 +1393,30 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         onChange?.(snapshot());
       });
 
-      ctrls.append(minusBtn, plusBtn);
+      const bulkDelta = Math.min(5, availStatPts, room);
+      const plusFiveBtn = element('button', 'sl-stat-step sl-stat-plus5', bulkDelta > 0 && bulkDelta < 5 ? `+${bulkDelta}` : '+5');
+      plusFiveBtn.type = 'button';
+      plusFiveBtn.disabled = bulkDelta <= 0;
+      plusFiveBtn.title = room <= 0
+        ? `Maxed at ${stageStatCap}/${stageStatCap} for Stage ${classStage} (no exceeding)`
+        : bulkDelta > 0
+          ? `Allocate +${bulkDelta} to ${abbr} (stops strictly at ${stageStatCap}/${stageStatCap})`
+          : 'Earn more XP to level up for Ability Points';
+      plusFiveBtn.setAttribute('aria-label', `Add ${bulkDelta || 5} points to ${abbr}`);
+      plusFiveBtn.addEventListener('click', () => {
+        const curRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
+        const add = Math.min(5, availStatPts, curRoom);
+        if (add <= 0) return;
+        selectedStatKey = abbr;
+        statAlloc[abbr] = Math.min(stageStatCap, (statAlloc[abbr] || 0) + add);
+        flashStatKey = abbr;
+        saveStatAlloc();
+        renderRankAndGoal();
+        onStatChange?.({ action: 'spend', stat: abbr, amount: add, value: val + add, statAlloc: { ...statAlloc } });
+        onChange?.(snapshot());
+      });
+
+      ctrls.append(minusBtn, plusBtn, plusFiveBtn);
       foot.append(ctrls);
       cell.append(head, foot);
       statMatrix.append(cell);
@@ -1611,14 +1653,20 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     } else {
       const stageTitles = { 2: '2ND CLASS', 3: '3RD CLASS COMBO', 4: 'MONARCH ASCENSION', 5: 'MYTHIC CLASS' };
       const nextName = stageTitles[fiveEvo.nextStage] || 'EVOLUTION';
+      const recStat = fiveEvo.recommendedNext?.stat || 'STAT';
+      const recAlloc = fiveEvo.recommendedNext?.allocValue || 0;
       const nextBtnText = fiveEvo.nextReady
         ? `⚡ LV.${fiveEvo.nextMinLevel} ${nextName} READY!`
-        : `🔒 STG ${fiveEvo.nextStage} · LV.${fiveEvo.nextMinLevel} (+${fiveEvo.nextXpNeeded.toLocaleString()} XP)`;
+        : fiveEvo.levelReady && !fiveEvo.statReady
+          ? `🔒 NEED ${fiveEvo.requiredStatPts}/${fiveEvo.requiredStatPts} STAT (${recStat} ${recAlloc}/${fiveEvo.requiredStatPts})`
+          : `🔒 STG ${fiveEvo.nextStage} · LV.${fiveEvo.nextMinLevel} & ${fiveEvo.requiredStatPts} STAT`;
       const evoBtn = element('button', `tracker-button sl-evo-btn${fiveEvo.nextReady ? ' is-pulse' : ''}`, nextBtnText);
       evoBtn.type = 'button';
       evoBtn.title = fiveEvo.nextReady
-        ? `LV.${fiveEvo.nextMinLevel} achieved! Click to break the Stage ${fiveEvo.nextStage} seal & reveal your hidden evolution!`
-        : `Reach LV.${fiveEvo.nextMinLevel} (${fiveEvo.nextMinXp.toLocaleString()} XP) to unlock Stage ${fiveEvo.nextStage} (${nextName})!`;
+        ? `LV.${fiveEvo.nextMinLevel} & ${fiveEvo.requiredStatPts}/${fiveEvo.requiredStatPts} ${recStat} met! Click to break the Stage ${fiveEvo.nextStage} seal!`
+        : fiveEvo.levelReady && !fiveEvo.statReady
+          ? `Level requirement met! Allocate ${fiveEvo.statPtsNeeded} more Ability Point(s) into a stat (${fiveEvo.requiredStatPts}/${fiveEvo.requiredStatPts}) to unlock Stage ${fiveEvo.nextStage}.`
+          : `Requires LV.${fiveEvo.nextMinLevel} (${fiveEvo.nextMinXp.toLocaleString()} XP) AND ${fiveEvo.requiredStatPts}/${fiveEvo.requiredStatPts} allocated points in your chosen stat.`;
       evoBtn.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
       evoHead.append(
         element('span', 'sl-evo-title', `◈ STAGE ${classStage}/5 · ${stageVis.crest} ${stageVis.name}`),
@@ -1647,12 +1695,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const evoBranches = element('div', 'sl-evo-branches');
     if (fiveEvo.nextBranches.length) {
       for (const br of fiveEvo.nextBranches) {
-        const chip = element('button', `sl-evo-branch${br.isMatch ? ' is-match' : ' is-mystery'}`);
+        const chip = element('button', `sl-evo-branch${br.meetsReq && br.isMatch ? ' is-match' : ' is-mystery'}`);
         chip.type = 'button';
         chip.style.setProperty('--evo-color', 'var(--class-color, #38bdf8)');
         const statChipLabel = fiveEvo.nextStage === 3 && br.comboTag ? br.comboTag : br.stat;
-        chip.title = `Hidden Stage ${fiveEvo.nextStage} (${statChipLabel}) — Reach LV.${fiveEvo.nextMinLevel} (${fiveEvo.nextMinXp.toLocaleString()} XP) with ${br.stat} as your dominant stat to reveal!`;
-        const flagText = br.isMatch ? '★ RESONATING' : `+${br.neededPoints} ${br.stat}`;
+        chip.title = `Hidden Stage ${fiveEvo.nextStage} (${statChipLabel}) — Requires LV.${fiveEvo.nextMinLevel} (${fiveEvo.nextMinXp.toLocaleString()} XP) AND exact ${fiveEvo.requiredStatPts}/${fiveEvo.requiredStatPts} ${br.stat} allocated!`;
+        const flagText = br.meetsReq
+          ? (br.isMatch ? `✓ ${br.allocValue}/${fiveEvo.requiredStatPts}` : `MAX ${br.allocValue}/${fiveEvo.requiredStatPts}`)
+          : `${br.allocValue}/${fiveEvo.requiredStatPts}`;
         chip.innerHTML = `<span class="sl-evo-stat">${statChipLabel}</span><span class="sl-evo-name">❓ ???</span><span class="sl-evo-flag">${flagText}</span>`;
         chip.addEventListener('click', () => onOpenEvolve?.(buildEvolutionPayload()));
         evoBranches.append(chip);
@@ -2767,7 +2817,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       const payload = buildEvolutionPayload();
       const five = payload.fiveStage;
       if (!five.nextStage) return { ok: false, reason: 'Already at Stage 5 Mythic Apex!' };
-      if (!five.nextReady) return { ok: false, reason: `Need LV.${five.nextMinLevel} (${five.nextMinXp.toLocaleString()} XP)` };
+      if (!five.levelReady) return { ok: false, reason: `Need LV.${five.nextMinLevel} (${five.nextMinXp.toLocaleString()} XP)` };
+      if (!five.statReady) {
+        const rec = five.recommendedNext;
+        return {
+          ok: false,
+          reason: `Need ${five.requiredStatPts}/${five.requiredStatPts} allocated in your chosen stat (best: ${rec?.stat || 'STAT'} ${rec?.allocValue || 0}/${five.requiredStatPts})`,
+        };
+      }
       const chosen = five.recommendedNext;
       if (!chosen) return { ok: false, reason: 'No evolution branch available.' };
       const base = getBaseClass(hunterClass);

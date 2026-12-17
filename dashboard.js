@@ -2920,14 +2920,16 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
       evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-mythic"><strong>${vis.crest} ${vis.name}</strong><span>All 5 Evolution Stages complete! Path: ${five.baseClass} ▸ ${five.history.stage2 || '—'} ▸ ${five.history.stage3 || '—'} (${five.history.stage3Combo || 'COMBO'}) ▸ ${five.history.stage4 || '—'} ▸ ${vis.name}.</span></div>`;
     } else {
       const pct = Math.min(100, Math.round((five.xp / Math.max(1, five.nextMinXp)) * 100));
+      const rec = five.recommendedNext;
       const comboExplain = five.nextStage === 3
-        ? ` Your Stage 2 stat (<b>${five.stage2Stat}</b>) combines with your dominant stat at LV.50 (Pure ${five.stage2Stat} or Hybrid ${five.stage2Stat} × Stat) to forge 1 of 5 hidden non-Monarch 3rd Classes!`
-        : five.nextStage === 2
-          ? ' 5 hidden non-Monarch 2nd Classes await at LV.25 based on your dominant build stat!'
-          : five.nextStage === 4
-            ? ' 5 hidden Sovereign Monarchs await at LV.75 based on your dominant build stat!'
-            : ' 5 hidden Transcendent Mythic Classes await at LV.100!';
-      evolveStatusEl.innerHTML = `<div class="sl-evo-banner${five.nextReady ? ' is-done' : ''}"><strong>${vis.crest} ACTIVE (${vis.stageShort}): ${vis.name}</strong><span>${five.nextReady ? `LV.${five.nextMinLevel} achieved (${five.xp.toLocaleString()} XP)! Your <b>${five.nextStage === 3 ? (five.recommendedNext?.comboTag || five.recommendedNext?.stat) : five.recommendedNext?.stat}</b> resonance shattered the Stage ${five.nextStage} seal — click below to reveal &amp; awaken!` : `Reach LV.${five.nextMinLevel} (${five.nextMinXp.toLocaleString()} XP) — ${five.nextXpNeeded.toLocaleString()} XP remaining.${comboExplain}`}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
+        ? ` Your Stage 2 stat (<b>${five.stage2Stat}</b>) combines with whichever stat reaches exact <b>${five.requiredStatPts}/${five.requiredStatPts}</b> at LV.50 (Pure ${five.stage2Stat} or Hybrid ${five.stage2Stat} × Stat)!`
+        : ` Reach <b>LV.${five.nextMinLevel}</b> AND allocate exact <b>${five.requiredStatPts}/${five.requiredStatPts}</b> Ability Points into 1 stat (strict Stage ${five.stage} cap: ${five.currentStatCap}/stat — no exceeding).`;
+      const bannerCopy = five.nextReady
+        ? `LV.${five.nextMinLevel} & exact <b>${five.requiredStatPts}/${five.requiredStatPts} ${rec?.stat}</b> achieved! Your <b>${five.nextStage === 3 ? (rec?.comboTag || rec?.stat) : rec?.stat}</b> resonance shattered the Stage ${five.nextStage} seal — click below to reveal &amp; awaken!`
+        : five.levelReady && !five.statReady
+          ? `LV.${five.nextMinLevel} reached ✓ — now allocate <b>${five.statPtsNeeded} more Ability Point(s)</b> into your chosen stat to hit <b>${five.requiredStatPts}/${five.requiredStatPts}</b> (current best: ${rec?.stat || 'STAT'} ${rec?.allocValue || 0}/${five.requiredStatPts}).`
+          : `XP: ${five.xp.toLocaleString()}/${five.nextMinXp.toLocaleString()} (+${five.nextXpNeeded.toLocaleString()} XP needed) · Best Stat: <b>${rec?.stat || 'STAT'} ${rec?.allocValue || 0}/${five.requiredStatPts}</b>.${comboExplain}`;
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner${five.nextReady ? ' is-done' : ''}"><strong>${vis.crest} ACTIVE (${vis.stageShort}): ${vis.name}</strong><span>${bannerCopy}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
     }
   }
 
@@ -2935,25 +2937,25 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
   if (five.nextBranches.length) {
     const cards = five.nextBranches.map(br => {
       const isReadyBranch = five.nextReady && br.isMatch;
-      const isBuildMatch = br.isMatch;
+      const isBuildMatch = br.isMatch && br.meetsReq;
       const card = document.createElement('div');
       card.className = `sl-evolve-card${isReadyBranch ? ' is-ready' : isBuildMatch ? ' is-match' : ' is-locked'}`;
       card.style.setProperty('--cls-color', vis.color || baseInfo.color || '#38bdf8');
-      const pathPill = five.nextStage === 3 && br.comboTag ? `${br.comboTag} · LV.50` : `${br.stat} PATH · LV.${five.nextMinLevel}`;
+      const pathPill = five.nextStage === 3 && br.comboTag ? `${br.comboTag} · ${five.requiredStatPts} PTS` : `${br.stat} ${five.requiredStatPts}/${five.requiredStatPts} · LV.${five.nextMinLevel}`;
       const stateLabel = isReadyBranch
         ? '★ SEAL BROKEN · READY'
-        : isBuildMatch
-          ? `★ RESONATING · +${five.nextXpNeeded.toLocaleString()} XP`
-          : `🔒 SEALED · +${br.neededPoints} ${br.stat}`;
+        : br.meetsReq
+          ? `✓ STAT MET (${br.allocValue}/${five.requiredStatPts}) · +${five.nextXpNeeded.toLocaleString()} XP`
+          : `🔒 ${br.allocValue}/${five.requiredStatPts} ${br.stat} (+${br.missingForReq} PTS)`;
       const secretDesc = five.nextStage === 3
         ? (br.isPure
-          ? `Pure ${br.stat} build continuation (${br.comboTag}). Hidden non-Monarch 3rd Class — revealed only upon breaking the LV.50 seal.`
-          : `Hybrid Stat-Combo (${br.comboTag})! Combining Stage 2 ${five.stage2Stat} with dominant ${br.stat} unlocks a unique hidden 3rd Class.`)
+          ? `Pure ${br.stat} build (${br.comboTag}). Reach exact ${five.requiredStatPts}/${five.requiredStatPts} ${br.stat} at LV.50 to awaken this hidden non-Monarch 3rd Class.`
+          : `Hybrid Stat-Combo (${br.comboTag})! Push ${br.stat} to exact ${five.requiredStatPts}/${five.requiredStatPts} at LV.50 to fuse with Stage 2 ${five.stage2Stat}.`)
         : five.nextStage === 2
-          ? `Secret non-Monarch 2nd Class for ${five.baseClass} bound to ${br.stat}. Hidden until LV.25 awakening.`
+          ? `Secret non-Monarch 2nd Class for ${five.baseClass}. Requires LV.25 & exact ${five.requiredStatPts}/${five.requiredStatPts} ${br.stat}.`
           : five.nextStage === 4
-            ? `Secret Sovereign Monarch Ascension bound to ${br.stat}. Unlocks full Monarch Ladder & Roster at LV.75.`
-            : `Secret Transcendent Mythic Class bound to ${br.stat}. Ultimate LV.100 apex form.`;
+            ? `Secret Sovereign Monarch Ascension. Requires LV.75 & exact ${five.requiredStatPts}/${five.requiredStatPts} ${br.stat}.`
+            : `Secret Transcendent Mythic Class. Requires LV.100 & exact ${five.requiredStatPts}/${five.requiredStatPts} ${br.stat}.`;
       card.innerHTML = `
         <div class="sl-evolve-card-top">
           <span class="sl-evolve-stat-pill">${pathPill}</span>
@@ -2963,7 +2965,7 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
         <p>${secretDesc}</p>
         <div class="sl-evolve-meta">
           <small>CLASS NAME: ???</small>
-          <small>YOUR ${br.stat}: ${br.totalValue} (+${br.allocValue} allocated)</small>
+          <small>ALLOCATED ${br.stat}: ${br.allocValue} / ${five.requiredStatPts} (CAP ${five.currentStatCap})</small>
         </div>
       `;
       return card;
@@ -2997,10 +2999,14 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
     } else if (five.nextReady) {
       const recTag = five.nextStage === 3 && five.recommendedNext?.comboTag ? five.recommendedNext.comboTag : (five.recommendedNext?.stat || 'BUILD');
       evolveConfirmBtn.disabled = false;
-      evolveConfirmBtn.textContent = `⚡ Break Stage ${five.nextStage} (${recTag}) Seal & Reveal`;
+      evolveConfirmBtn.textContent = `⚡ Break Stage ${five.nextStage} (${recTag} ${five.requiredStatPts}/${five.requiredStatPts}) Seal`;
+    } else if (five.levelReady && !five.statReady) {
+      const rec = five.recommendedNext;
+      evolveConfirmBtn.disabled = true;
+      evolveConfirmBtn.textContent = `🔒 Allocate ${five.statPtsNeeded} More Stat Pt(s) (${rec?.stat || 'STAT'} ${rec?.allocValue || 0}/${five.requiredStatPts})`;
     } else {
       evolveConfirmBtn.disabled = true;
-      evolveConfirmBtn.textContent = `🔒 Stage ${five.nextStage} unlocks at LV.${five.nextMinLevel} (${five.xp.toLocaleString()}/${five.nextMinXp.toLocaleString()} XP)`;
+      evolveConfirmBtn.textContent = `🔒 Need LV.${five.nextMinLevel} (${five.xp.toLocaleString()}/${five.nextMinXp.toLocaleString()} XP) & ${five.requiredStatPts}/${five.requiredStatPts} Stat`;
     }
   }
 

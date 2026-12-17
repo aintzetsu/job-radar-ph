@@ -9,12 +9,18 @@
  */
 
 export const STAGE_THRESHOLDS = {
-  1: { stage: 1, minLevel: 1, minXp: 0, label: 'STAGE 1 · BASE CLASS' },
-  2: { stage: 2, minLevel: 25, minXp: 600, label: 'STAGE 2 · 2ND CLASS' },
-  3: { stage: 3, minLevel: 50, minXp: 1225, label: 'STAGE 3 · 3RD CLASS (STAT COMBO)' },
-  4: { stage: 4, minLevel: 75, minXp: 1850, label: 'STAGE 4 · MONARCH ASCENSION' },
-  5: { stage: 5, minLevel: 100, minXp: 2475, label: 'STAGE 5 · MYTHIC CLASS' },
+  1: { stage: 1, minLevel: 1, minXp: 0, requiredStatPts: 0, statCap: 25, label: 'STAGE 1 · BASE CLASS' },
+  2: { stage: 2, minLevel: 25, minXp: 600, requiredStatPts: 25, statCap: 50, label: 'STAGE 2 · 2ND CLASS' },
+  3: { stage: 3, minLevel: 50, minXp: 1225, requiredStatPts: 50, statCap: 75, label: 'STAGE 3 · 3RD CLASS (STAT COMBO)' },
+  4: { stage: 4, minLevel: 75, minXp: 1850, requiredStatPts: 75, statCap: 100, label: 'STAGE 4 · MONARCH ASCENSION' },
+  5: { stage: 5, minLevel: 100, minXp: 2475, requiredStatPts: 100, statCap: 100, label: 'STAGE 5 · MYTHIC CLASS' },
 };
+
+/** Maximum allowed allocated points per individual stat at the given Evolution Stage (strict — no exceeding!). */
+export function getStageStatCap(currentStage = 1) {
+  const stg = Math.max(1, Math.min(5, Math.floor(Number(currentStage) || 1)));
+  return STAGE_THRESHOLDS[stg]?.statCap || 100;
+}
 
 /** Stage 2 — 2nd Class (NO Monarchs yet! 5 stat branches per Base Class). */
 export const STAGE2_CLASSES = {
@@ -406,12 +412,15 @@ export function getStage3Branches(baseClass = 'ASSASSIN', stage2Stat = 'INT') {
   });
 }
 
-/** Pick the winning branch stat from 5 stat choices using allocated build (tie-broken by total stat). */
-export function pickDominantBranch(branches, alloc = {}, statsMap = null) {
+/** Pick the winning branch stat from 5 stat choices using allocated build (capped cleanly at requiredStatPts). */
+export function pickDominantBranch(branches, alloc = {}, statsMap = null, { requiredStatPts = 0 } = {}) {
+  const req = Math.max(0, Math.floor(Number(requiredStatPts) || 0));
   const enriched = branches.map(b => {
-    const allocValue = Number(alloc?.[b.stat]) || 0;
+    const rawAlloc = Math.max(0, Math.floor(Number(alloc?.[b.stat]) || 0));
+    const allocValue = req > 0 ? Math.min(req, rawAlloc) : rawAlloc;
     const totalValue = statsMap && typeof statsMap[b.stat] === 'number' ? statsMap[b.stat] : allocValue;
-    return { ...b, allocValue, totalValue };
+    const missingForReq = req > 0 ? Math.max(0, req - allocValue) : 0;
+    return { ...b, allocValue, rawAlloc, totalValue, missingForReq, meetsReq: req > 0 ? allocValue >= req : true };
   });
   const hasBuildInvested = enriched.some(b => b.allocValue > 0);
   let winnerIdx = 0;
@@ -433,15 +442,17 @@ export function pickDominantBranch(branches, alloc = {}, statsMap = null) {
     branches: enriched.map((b, idx) => ({
       ...b,
       isMatch: idx === winnerIdx,
-      neededPoints: idx === winnerIdx ? 0 : Math.max(1, bestAlloc - b.allocValue + 1),
+      neededPoints: req > 0 ? b.missingForReq : (idx === winnerIdx ? 0 : Math.max(1, bestAlloc - b.allocValue + 1)),
     })),
   };
 }
 
 /**
  * Resolve full 5-Stage Evolution Status:
- * Stage 1 (Base LV.1) -> Stage 2 (2nd Class LV.15) -> Stage 3 (Stat-Combo 3rd Class LV.30)
- * -> Stage 4 (Monarch LV.50) -> Stage 5 (Mythic Class LV.80).
+ * Stage 1 (Base LV.1, cap 25) -> Stage 2 (LV.25 + 25/25 stat, cap 50)
+ * -> Stage 3 (LV.50 + 50/50 stat combo, cap 75) -> Stage 4 (LV.75 + 75/75 Monarch, cap 100)
+ * -> Stage 5 (LV.100 + 100/100 Mythic).
+ * Requires BOTH Level/XP AND exact Stat Allocation (strictly capped — zero exceeding points!).
  */
 export function computeFiveStageEvolution({
   baseClass = 'ASSASSIN',
@@ -456,6 +467,8 @@ export function computeFiveStageEvolution({
   const hist = classHistory && typeof classHistory === 'object' ? classHistory : {};
   const nextStage = stage < 5 ? stage + 1 : null;
   const nextThresh = nextStage ? STAGE_THRESHOLDS[nextStage] : null;
+  const currentStatCap = getStageStatCap(stage);
+  const requiredStatPts = nextThresh?.requiredStatPts || 100;
   const stage2Stat = hist.stage2Stat || 'INT';
 
   let rawNextBranches = [];
@@ -465,22 +478,31 @@ export function computeFiveStageEvolution({
   else if (nextStage === 5) rawNextBranches = STAGE5_MYTHICS[baseClass] || STAGE5_MYTHICS.ASSASSIN;
 
   const picked = rawNextBranches.length
-    ? pickDominantBranch(rawNextBranches, statAlloc, statsMap)
+    ? pickDominantBranch(rawNextBranches, statAlloc, statsMap, { requiredStatPts })
     : { branches: [], recommended: null };
 
-  const nextReady = Boolean(nextThresh && xp >= nextThresh.minXp);
+  const levelReady = Boolean(nextThresh && xp >= nextThresh.minXp);
+  const recAlloc = picked.recommended?.allocValue || 0;
+  const statReady = Boolean(nextThresh && picked.recommended && recAlloc >= requiredStatPts);
+  const nextReady = levelReady && statReady;
   const nextXpNeeded = nextThresh ? Math.max(0, nextThresh.minXp - xp) : 0;
+  const statPtsNeeded = nextThresh ? Math.max(0, requiredStatPts - recAlloc) : 0;
 
   return {
     baseClass,
     stage,
     currentLevel,
     xp,
+    currentStatCap,
+    requiredStatPts,
     nextStage,
     nextStageLabel: nextThresh?.label || 'MAX STAGE · MYTHIC APEX',
     nextMinLevel: nextThresh?.minLevel || 100,
     nextMinXp: nextThresh?.minXp || 2475,
     nextXpNeeded,
+    levelReady,
+    statReady,
+    statPtsNeeded,
     nextReady,
     stage2Stat,
     recommendedNext: picked.recommended,

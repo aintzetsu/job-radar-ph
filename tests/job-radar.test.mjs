@@ -26,7 +26,7 @@ import {
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS } from '../gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS } from '../gamify.js';
 import { ACTIVE_SKILLS, canCastSkill, canEquipGear, computeGearBonuses, computeJejuRaidState, computeManaReading, curateInstantDungeonJobs, DUNGEON_KEY_TIERS, GEAR_CATALOG, getPhtWeekKey, sanitizeEquippedGear } from '../hunter-arsenal.js';
 import {
   buildSessionCookieHeader,
@@ -1195,13 +1195,36 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
   assert.equal(s4Count, 30);
   assert.equal(s5Count, 30);
 
-  // Pure INT -> INT vs Hybrid INT -> STR diverge cleanly at Stage 3 (LV.50 / 1,225 XP)
+  // Strict stat requirements & exact stage caps (25 / 50 / 75 / 100 — no exceeding!)
+  assert.equal(getStageStatCap(1), 25);
+  assert.equal(getStageStatCap(2), 50);
+  assert.equal(getStageStatCap(3), 75);
+  assert.equal(getStageStatCap(4), 100);
+  assert.equal(getStageStatCap(5), 100);
+
+  // Having LV.25 XP WITHOUT 25/25 stat points MUST keep Stage 2 LOCKED!
+  const s2MissingStats = computeFiveStageEvolution({
+    baseClass: 'ASSASSIN',
+    currentStage: 1,
+    xp: 600,
+    statAlloc: { INT: 18 },
+  });
+  assert.equal(s2MissingStats.levelReady, true);
+  assert.equal(s2MissingStats.statReady, false);
+  assert.equal(s2MissingStats.nextReady, false);
+  assert.equal(s2MissingStats.statPtsNeeded, 7);
+
+  // Auto-build respects strict Stage 1 cap of 25/stat (zero exceeding!)
+  const cappedBuild = allocateClassBuild('ASSASSIN', 75, { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 }, 25);
+  assert.equal(Math.max(...Object.values(cappedBuild)), 25);
+
+  // Pure INT -> INT (50/50) vs Hybrid INT -> STR (50/50) diverge cleanly at Stage 3 (LV.50 / 1,225 XP)
   const pureInt = computeFiveStageEvolution({
     baseClass: 'ASSASSIN',
     currentStage: 2,
     classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
     xp: 1225,
-    statAlloc: { INT: 20, STR: 2 },
+    statAlloc: { INT: 50, STR: 10 },
   });
   assert.equal(pureInt.nextStage, 3);
   assert.equal(pureInt.nextReady, true);
@@ -1213,18 +1236,23 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
     currentStage: 2,
     classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
     xp: 1225,
-    statAlloc: { INT: 5, STR: 25 },
+    statAlloc: { INT: 25, STR: 50 },
   });
+  assert.equal(hybridIntStr.nextReady, true);
   assert.equal(hybridIntStr.recommendedNext.name, 'DEATH KNIGHT');
   assert.equal(hybridIntStr.recommendedNext.comboTag, 'INT × STR');
 
-  // Stage 4 Monarch unlocks at LV.75 (1,850 XP) & Stage 5 Mythic at LV.100 (2,475 XP)
-  const s4 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1850, statAlloc: { INT: 40 } });
+  // Stage 4 Monarch requires LV.75 (1,850 XP) AND 75/75 stat; Stage 5 Mythic requires LV.100 (2,475 XP) AND 100/100 stat
+  const s4Blocked = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1850, statAlloc: { INT: 60 } });
+  assert.equal(s4Blocked.nextReady, false);
+  const s4 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1850, statAlloc: { INT: 75 } });
   assert.equal(s4.nextStage, 4);
   assert.equal(s4.nextReady, true);
   assert.equal(s4.recommendedNext.name, 'SHADOW MONARCH');
 
-  const s5 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 2475, statAlloc: { INT: 40 } });
+  const s5Blocked = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 2475, statAlloc: { INT: 90 } });
+  assert.equal(s5Blocked.nextReady, false);
+  const s5 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 2475, statAlloc: { INT: 100 } });
   assert.equal(s5.nextStage, 5);
   assert.equal(s5.nextReady, true);
   assert.equal(s5.recommendedNext.name, 'ETERNAL SHADOW SOVEREIGN');
