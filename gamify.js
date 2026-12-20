@@ -25,9 +25,9 @@ export const BASE_CLASSES = [
 ];
 
 export const EVOLUTION_MIN_LEVEL = 20;
-export const EVOLUTION_MIN_XP = (EVOLUTION_MIN_LEVEL - 1) * XP_PER_LEVEL; // 1,140 XP = LV.20
+export const EVOLUTION_MIN_XP = (EVOLUTION_MIN_LEVEL - 1) * XP_PER_LEVEL; // 2,280 XP = LV.20
 export const MYTHIC_MIN_LEVEL = 50;
-export const MYTHIC_MIN_XP = (MYTHIC_MIN_LEVEL - 1) * XP_PER_LEVEL; // 2,940 XP = LV.50
+export const MYTHIC_MIN_XP = (MYTHIC_MIN_LEVEL - 1) * XP_PER_LEVEL; // 5,880 XP = LV.50
 
 export const MYTHIC_EVOLUTIONS = {
   'SHADOW MONARCH': { name: 'ETERNAL SHADOW MONARCH', crest: '🌌', surgeTitle: 'ARISE: ETERNAL LEGION', surgeLabel: '🌌 ETERNAL ARISE', color: '#c084fc', blurb: 'Ashborn’s true heir — an infinite Shadow Legion answering your every command.' },
@@ -1875,17 +1875,17 @@ export function getClassTitles(hunterClass = 'SHADOW MONARCH', { entriesCount = 
 
 export const RANKS = [
   { name: 'Rookie', slTitle: 'Weakest Hunter', grade: 'E', minXp: 0, badge: '🧭', color: '#64748b', perk: 'Awakened at the Double Dungeon gate', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>' },
-  { name: 'Scout', slTitle: 'Dungeon Survivor', grade: 'E+', minXp: 80, badge: '📡', color: '#38bdf8', perk: 'Passed the Cartenon Temple trial', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>' },
-  { name: 'Tracker', slTitle: 'System Player', grade: 'D', minXp: 180, badge: '🎯', color: '#22d3ee', perk: 'Accepted the System · Daily Quests active', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>' },
-  { name: 'Pathfinder', slTitle: 'Instant Gate Clearer', grade: 'D+', minXp: 320, badge: '🗺️', color: '#06b6d4', perk: 'Solo-clearing Hapjeong Subway Gates', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>' },
-  { name: 'Hunter', slTitle: 'Strike Squad Raider', grade: 'C', minXp: 520, badge: '🏹', color: '#10b981', perk: 'Consistent raid velocity across live boards', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>' },
-  { name: 'Ranger', slTitle: 'Assassin Class', grade: 'B', minXp: 800, badge: '🛡️', color: '#84cc16', perk: 'Precision ATS daggers & lethal outreach', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' },
-  { name: 'Striker', slTitle: 'Necromancer', grade: 'B+', minXp: 1150, badge: '⚡', color: '#a855f7', perk: 'Job Change Quest cleared · Shadows awaken', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' },
-  { name: 'Specialist', slTitle: 'Red Gate Conqueror', grade: 'A', minXp: 1600, badge: '⭐', color: '#f97316', perk: 'Converting high-difficulty boss interviews', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' },
-  { name: 'Vanguard', slTitle: 'Guild Master', grade: 'A+', minXp: 2200, badge: '💎', color: '#8b5cf6', perk: 'Ahjin Guild discipline & elite follow-ups', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 18 3 22 9 12 21 2 9 6 3"/><line x1="2" y1="9" x2="22" y2="9"/></svg>' },
-  { name: 'Commander', slTitle: 'S-Rank Awakened', grade: 'S', minXp: 3000, badge: '⚔️', color: '#ec4899', perk: 'Jeju Island S-Rank Raid tier authority', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>' },
-  { name: 'Grandmaster', slTitle: 'National Level Hunter', grade: 'NAT', minXp: 4200, badge: '👑', color: '#fbbf24', perk: 'Ruler-vessel offer strategist', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></svg>' },
-  { name: 'Apex Legend', slTitle: 'Shadow Monarch', grade: 'MON', minXp: 6000, badge: '👑', color: '#c084fc', perk: 'ARISE — Unstoppable offer-closing Sovereign', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 8l6-3-2.5 11h-13L3 5l6 3 3-6Z"/><path d="M5.5 20h13"/><polygon points="12,10 14,13 12,16 10,13" fill="currentColor" stroke="none"/></svg>' },
+  { name: 'Scout', slTitle: 'Dungeon Survivor', grade: 'E+', minXp: 150, badge: '📡', color: '#38bdf8', perk: 'Passed the Cartenon Temple trial', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>' },
+  { name: 'Tracker', slTitle: 'System Player', grade: 'D', minXp: 360, badge: '🎯', color: '#22d3ee', perk: 'Accepted the System · Daily Quests active', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>' },
+  { name: 'Pathfinder', slTitle: 'Instant Gate Clearer', grade: 'D+', minXp: 650, badge: '🗺️', color: '#06b6d4', perk: 'Solo-clearing Hapjeong Subway Gates', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>' },
+  { name: 'Hunter', slTitle: 'Strike Squad Raider', grade: 'C', minXp: 1050, badge: '🏹', color: '#10b981', perk: 'Consistent raid velocity across live boards', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>' },
+  { name: 'Ranger', slTitle: 'Assassin Class', grade: 'B', minXp: 1600, badge: '🛡️', color: '#84cc16', perk: 'Precision ATS daggers & lethal outreach', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' },
+  { name: 'Striker', slTitle: 'Necromancer', grade: 'B+', minXp: 2300, badge: '⚡', color: '#a855f7', perk: 'Job Change Quest cleared · Shadows awaken', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' },
+  { name: 'Specialist', slTitle: 'Red Gate Conqueror', grade: 'A', minXp: 3200, badge: '⭐', color: '#f97316', perk: 'Converting high-difficulty boss interviews', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' },
+  { name: 'Vanguard', slTitle: 'Guild Master', grade: 'A+', minXp: 4400, badge: '💎', color: '#8b5cf6', perk: 'Ahjin Guild discipline & elite follow-ups', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 18 3 22 9 12 21 2 9 6 3"/><line x1="2" y1="9" x2="22" y2="9"/></svg>' },
+  { name: 'Commander', slTitle: 'S-Rank Awakened', grade: 'S', minXp: 6000, badge: '⚔️', color: '#ec4899', perk: 'Jeju Island S-Rank Raid tier authority', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>' },
+  { name: 'Grandmaster', slTitle: 'National Level Hunter', grade: 'NAT', minXp: 8400, badge: '👑', color: '#fbbf24', perk: 'Ruler-vessel offer strategist', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></svg>' },
+  { name: 'Apex Legend', slTitle: 'Shadow Monarch', grade: 'MON', minXp: 12000, badge: '👑', color: '#c084fc', perk: 'ARISE — Unstoppable offer-closing Sovereign', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 8l6-3-2.5 11h-13L3 5l6 3 3-6Z"/><path d="M5.5 20h13"/><polygon points="12,10 14,13 12,16 10,13" fill="currentColor" stroke="none"/></svg>' },
 ];
 
 /** Bespoke Solo Leveling SVG Class Crest (reacts to Base Class, LV.20 Evolution & LV.50 Strongest Mythic Form). */
@@ -1968,29 +1968,29 @@ export const STAT_META = {
     name: 'Strength · Raid Power',
     source: 'Applied quests',
     shortPerk: '+Applied XP',
-    describe: alloc => `+${alloc}% Applied Quest XP bonus`,
-    nextHint: alloc => `Next +5% tier at +${Math.ceil((alloc + 1) / 5) * 5} alloc`,
+    describe: alloc => `+${(alloc * 0.5).toFixed(1).replace(/\.0$/, '')}% Applied Quest XP bonus`,
+    nextHint: alloc => `Next +5% tier at +${Math.ceil((alloc + 1) / 10) * 10} alloc`,
   },
   AGI: {
     name: 'Agility · Streak Velocity',
     source: 'Daily streak',
     shortPerk: '+Streak XP',
-    describe: alloc => `+${Math.floor(alloc / 5)} bonus XP per active streak day`,
-    nextHint: alloc => `Next +1 XP/day at +${Math.floor(alloc / 5) * 5 + 5} alloc`,
+    describe: alloc => `+${Math.floor(alloc / 8)} bonus XP per active streak day`,
+    nextHint: alloc => `Next +1 XP/day at +${Math.floor(alloc / 8) * 8 + 8} alloc`,
   },
   INT: {
     name: 'Intelligence · Boss Precision',
     source: 'Interview rate',
     shortPerk: '+Boss XP',
-    describe: alloc => `+${Math.floor(alloc / 4)} bonus XP per Interview quest`,
-    nextHint: alloc => `Next +1 XP/boss at +${Math.floor(alloc / 4) * 4 + 4} alloc`,
+    describe: alloc => `+${Math.floor(alloc / 6)} bonus XP per Interview quest`,
+    nextHint: alloc => `Next +1 XP/boss at +${Math.floor(alloc / 6) * 6 + 6} alloc`,
   },
   PER: {
     name: 'Perception · Outreach Intel',
     source: 'Outreach logs',
     shortPerk: '+Outreach XP',
-    describe: alloc => `+${Math.floor(alloc / 4)} bonus XP per Outreach action`,
-    nextHint: alloc => `Next +1 XP/log at +${Math.floor(alloc / 4) * 4 + 4} alloc`,
+    describe: alloc => `+${Math.floor(alloc / 6)} bonus XP per Outreach action`,
+    nextHint: alloc => `Next +1 XP/log at +${Math.floor(alloc / 6) * 6 + 6} alloc`,
   },
   VIT: {
     name: 'Vitality · Iron Endurance',
@@ -2053,10 +2053,10 @@ export function normalizeStatAlloc(raw = {}, maxPerStat = 100) {
 export function computeStatBonuses(statAlloc = {}) {
   const s = normalizeStatAlloc(statAlloc);
   return {
-    appliedXpMult: s.STR * 0.01,
-    streakXpPerDay: Math.floor(s.AGI / 5),
-    interviewXpBonus: Math.floor(s.INT / 4),
-    outreachXpBonus: Math.floor(s.PER / 4),
+    appliedXpMult: s.STR * 0.005,
+    streakXpPerDay: Math.floor(s.AGI / 8),
+    interviewXpBonus: Math.floor(s.INT / 6),
+    outreachXpBonus: Math.floor(s.PER / 6),
     hpShield: Math.floor(s.VIT / 3),
     fatiguePerAction: Math.max(4, 9 - Math.floor(s.VIT / 2)),
   };
@@ -2093,10 +2093,10 @@ export function computeRankProgress({ entries = [], outreach = [], streakDays = 
   const outreachCount = outreach.length;
   const totalInterviews = interviews + offers;
 
-  const baseXp = applied * 4 + outreachCount * 6 + interviews * 15 + offers * 30 + streakDays * 2;
+  const baseXp = applied * 2 + outreachCount * 3 + interviews * 8 + offers * 20 + streakDays * 1;
   const statBonuses = computeStatBonuses(statAlloc);
   const statBonusXp =
-    Math.round(applied * 4 * statBonuses.appliedXpMult) +
+    Math.round(applied * 2 * statBonuses.appliedXpMult) +
     streakDays * statBonuses.streakXpPerDay +
     totalInterviews * statBonuses.interviewXpBonus +
     outreachCount * statBonuses.outreachXpBonus;

@@ -1577,11 +1577,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const xpBreak = element('div', 'sl-xp-breakdown');
     const st = rankStats.stats || {};
     for (const [lbl, val] of [
-      ['Applied', (st.applied || 0) * 4],
-      ['Outreach', (st.outreachCount || 0) * 6],
-      ['Interviews', (st.interviews || 0) * 15],
-      ['Offers', (st.offers || 0) * 30],
-      ['Streak', (st.streakDays || 0) * 2],
+      ['Applied', (st.applied || 0) * 2],
+      ['Outreach', (st.outreachCount || 0) * 3],
+      ['Interviews', (st.interviews || 0) * 8],
+      ['Offers', (st.offers || 0) * 20],
+      ['Streak', (st.streakDays || 0) * 1],
       ...(rankStats.statBonusXp > 0 ? [['Stats', rankStats.statBonusXp]] : []),
       ...(totalBonusXp() > 0 ? [['System', totalBonusXp()]] : []),
     ]) {
@@ -1740,7 +1740,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       titlesRow,
       armyWrap,
       ladderBar,
-      element('small', 'tracker-note', `${rankStats.rank.perk} · +4 Applied · +6 Outreach · +15 Interview · +30 Offer · +2/day Streak`)
+      element('small', 'tracker-note', `${rankStats.rank.perk} · +2 Applied · +3 Outreach · +8 Interview · +20 Offer · +1/day Streak`)
     );
     const rankTop = element('div', 'tracker-rank-top');
     rankTop.append(crest, rankInfo);
@@ -1974,7 +1974,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   }
 
   function renderOutreach() {
-    const outreachBanner = element('div', 'sl-outreach-banner', '[ ! ] GUILD COMMUNICATIONS · OUTREACH CRM (+6 XP PER LOG)');
+    const outreachBanner = element('div', 'sl-outreach-banner', '[ ! ] GUILD COMMUNICATIONS · OUTREACH CRM (+3 XP PER LOG)');
     const form = document.createElement('form');
     form.className = 'tracker-outreach-form';
     form.innerHTML = `
@@ -1986,7 +1986,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         <option value="Referral">Referral</option>
         <option value="Email">Email</option>
       </select>
-      <button type="submit" class="tracker-pill" aria-pressed="true">+ Log outreach (+6 XP)</button>
+      <button type="submit" class="tracker-pill" aria-pressed="true">+ Log outreach (+3 XP)</button>
     `;
 
     const tplBox = element('div', 'tracker-outreach-templates');

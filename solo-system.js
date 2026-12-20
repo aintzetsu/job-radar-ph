@@ -27,7 +27,7 @@ export const SHOP_ITEMS = [
     accent: 'abyss',
     name: 'Ashborn Abyss Aura',
     icon: '🌑',
-    price: 180,
+    price: 350,
     color: '#9333ea',
     desc: 'Deep Shadow Monarch indigo-violet energy field with electric amethyst rails.',
   },
@@ -37,7 +37,7 @@ export const SHOP_ITEMS = [
     accent: 'dragon',
     name: 'Antares Dragonflame Aura',
     icon: '🐉',
-    price: 260,
+    price: 500,
     color: '#f97316',
     desc: 'Monarch of Destruction molten crimson-ember glow across the System HUD.',
   },
@@ -47,7 +47,7 @@ export const SHOP_ITEMS = [
     accent: 'radiance',
     name: "Ruler's Radiance Aura",
     icon: '✨',
-    price: 340,
+    price: 700,
     color: '#38bdf8',
     desc: 'Celestial brilliance of the Rulers — diamond white-cyan & gold energy refraction.',
   },
@@ -57,7 +57,7 @@ export const SHOP_ITEMS = [
     frame: 'obsidian',
     name: 'Obsidian Holo License Frame',
     icon: '🖤',
-    price: 140,
+    price: 280,
     color: '#6366f1',
     desc: 'Upgrades your 3D Hunter License & PNG export with dark obsidian prism plating.',
   },
@@ -67,7 +67,7 @@ export const SHOP_ITEMS = [
     frame: 'goldfoil',
     name: 'S-Rank Gold Foil License Frame',
     icon: '👑',
-    price: 240,
+    price: 480,
     color: '#fbbf24',
     desc: 'National-Level Hunter brushed gold foil border & imperial seal glow.',
   },
@@ -77,7 +77,7 @@ export const SHOP_ITEMS = [
     frame: 'glitch',
     name: 'Shadow Monarch Glitch Frame',
     icon: '⚡',
-    price: 360,
+    price: 750,
     color: '#c084fc',
     desc: 'Chromatic violet-cyan sovereign glitch aura on your Hunter Association License.',
   },
@@ -86,7 +86,7 @@ export const SHOP_ITEMS = [
     kind: 'consumable',
     name: 'Streak Shield Scroll',
     icon: '🛡',
-    price: 180,
+    price: 350,
     color: '#22c55e',
     desc: 'Automatically absorbs 1 missed day to block the Penalty Zone and protect your momentum.',
   },
@@ -95,9 +95,9 @@ export const SHOP_ITEMS = [
     kind: 'consumable',
     name: 'Sovereign XP Elixir',
     icon: '🧪',
-    price: 220,
+    price: 420,
     color: '#38bdf8',
-    desc: 'Drink immediately to infuse +25 Bonus XP into your Hunter Awakening progression.',
+    desc: 'Drink immediately to infuse +15 Bonus XP into your Hunter Awakening progression.',
   },
 ];
 
@@ -146,21 +146,21 @@ export function getGateModifier(job, matchScore = 0, { phpMonthly = 0, nowMs = D
   if ((ageHrs <= 8 && score >= 74) || pay >= 110000 || (score >= 86 && ageHrs <= 48)) {
     return {
       kind: 'double',
-      badge: '🌀 DOUBLE DUNGEON · 2× GOLD',
+      badge: '🌀 DOUBLE DUNGEON · +10 GOLD',
       short: '🌀 DOUBLE',
       mult: 2,
-      bonusGold: 16,
+      bonusGold: 10,
       className: 'is-double-dungeon',
-      tip: 'Rare Double Dungeon detected — elite match or top-tier pay! Apply for +16 Bonus Gold & System glory.',
+      tip: 'Rare Double Dungeon detected — elite match or top-tier pay! Apply for +10 Bonus Gold & System glory.',
     };
   }
   if ((ageHrs <= 24 && score >= 62) || pay >= 70000 || (ageHrs <= 6 && score >= 45)) {
     return {
       kind: 'red',
-      badge: '🔴 RED GATE · +8 GOLD',
+      badge: '🔴 RED GATE · +4 GOLD',
       short: '🔴 RED GATE',
       mult: 1.5,
-      bonusGold: 8,
+      bonusGold: 4,
       className: 'is-red-gate',
       tip: 'Fresh high-priority Red Gate! Early applicants get massive interview advantage.',
     };
@@ -197,12 +197,12 @@ export function computeHunterGold({ entries = [], outreach = [], streakDays = 0,
   const offers = entries.filter(e => e.status === 'Offer').length;
   const extracted = entries.filter(e => e.extracted).length;
   const earned =
-    applied * 8 +
-    interviews * 25 +
-    offers * 75 +
-    outreach.length * 10 +
-    extracted * 12 +
-    streakDays * 4 +
+    applied * 4 +
+    interviews * 15 +
+    offers * 50 +
+    outreach.length * 5 +
+    extracted * 6 +
+    streakDays * 2 +
     (Number(soloState?.bonusGold) || 0);
   const spent = Number(soloState?.goldSpent) || 0;
   return {
@@ -259,9 +259,9 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
     return out;
   };
   return {
-    bonusXp: Math.max(0, Math.min(25000, Math.floor(Number(raw.bonusXp) || 0))),
-    bonusGold: Math.max(0, Math.min(50000, Math.floor(Number(raw.bonusGold) || 0))),
-    goldSpent: Math.max(0, Math.min(50000, Math.floor(Number(raw.goldSpent) || 0))),
+    bonusXp: Math.max(0, Math.min(50000, Math.floor(Number(raw.bonusXp) || 0))),
+    bonusGold: Math.max(0, Math.min(100000, Math.floor(Number(raw.bonusGold) || 0))),
+    goldSpent: Math.max(0, Math.min(100000, Math.floor(Number(raw.goldSpent) || 0))),
     unlockedShopIds: Array.isArray(raw.unlockedShopIds) ? [...new Set(raw.unlockedShopIds.map(String))].slice(0, 20) : [],
     licenseFrame: ['default', 'obsidian', 'goldfoil', 'glitch'].includes(raw.licenseFrame) ? raw.licenseFrame : 'default',
     streakShields: Math.max(0, Math.min(10, Math.floor(Number(raw.streakShields) || 0))),

@@ -1,15 +1,15 @@
 /**
  * GATEWORK — 5-Stage Stat-Combo Class Evolution Tree (evolution-tree.js)
  *
- * Hardcore Progression Curve: 60 XP per Level
- * Stage 1 (LV.1   /    0 XP): 6 Starting Base Classes
- * Stage 2 (LV.25  / 1440 XP): 2nd Class Promotion — NO Monarchs · 5 stat branches per Base Class (30 classes)
- * Stage 3 (LV.50  / 2940 XP): 3rd Class Mastery   — NO Monarchs · 5 stat-COMBO branches per (Base + Stage 2 Stat) (150 unique combos!)
- * Stage 4 (LV.75  / 4440 XP): Monarch Ascension   — 5 Sovereign Monarchs per Base Class (30 Monarchs)
- * Stage 5 (LV.100 / 5940 XP): Mythic Class        — 5 Transcendent Mythics per Base Class (30 Mythics)
+ * Nightmare Progression Curve: 120 XP per Level
+ * Stage 1 (LV.1   /     0 XP): 6 Starting Base Classes
+ * Stage 2 (LV.25  /  2880 XP): 2nd Class Promotion — NO Monarchs · 5 stat branches per Base Class (30 classes)
+ * Stage 3 (LV.50  /  5880 XP): 3rd Class Mastery   — NO Monarchs · 5 stat-COMBO branches per (Base + Stage 2 Stat) (150 unique combos!)
+ * Stage 4 (LV.75  /  8880 XP): Monarch Ascension   — 5 Sovereign Monarchs per Base Class (30 Monarchs)
+ * Stage 5 (LV.100 / 11880 XP): Mythic Class        — 5 Transcendent Mythics per Base Class (30 Mythics)
  */
 
-export const XP_PER_LEVEL = 60;
+export const XP_PER_LEVEL = 120;
 
 export function xpToLevel(xp = 0) {
   return Math.max(1, Math.floor(Math.max(0, Number(xp) || 0) / XP_PER_LEVEL) + 1);
@@ -17,10 +17,10 @@ export function xpToLevel(xp = 0) {
 
 export const STAGE_THRESHOLDS = {
   1: { stage: 1, minLevel: 1, minXp: 0, requiredStatPts: 0, statCap: 25, label: 'STAGE 1 · BASE CLASS' },
-  2: { stage: 2, minLevel: 25, minXp: 1440, requiredStatPts: 25, statCap: 50, label: 'STAGE 2 · 2ND CLASS' },
-  3: { stage: 3, minLevel: 50, minXp: 2940, requiredStatPts: 50, statCap: 75, label: 'STAGE 3 · 3RD CLASS (STAT COMBO)' },
-  4: { stage: 4, minLevel: 75, minXp: 4440, requiredStatPts: 75, statCap: 100, label: 'STAGE 4 · MONARCH ASCENSION' },
-  5: { stage: 5, minLevel: 100, minXp: 5940, requiredStatPts: 100, statCap: 100, label: 'STAGE 5 · MYTHIC CLASS' },
+  2: { stage: 2, minLevel: 25, minXp: 2880, requiredStatPts: 25, statCap: 50, label: 'STAGE 2 · 2ND CLASS' },
+  3: { stage: 3, minLevel: 50, minXp: 5880, requiredStatPts: 50, statCap: 75, label: 'STAGE 3 · 3RD CLASS (STAT COMBO)' },
+  4: { stage: 4, minLevel: 75, minXp: 8880, requiredStatPts: 75, statCap: 100, label: 'STAGE 4 · MONARCH ASCENSION' },
+  5: { stage: 5, minLevel: 100, minXp: 11880, requiredStatPts: 100, statCap: 100, label: 'STAGE 5 · MYTHIC CLASS' },
 };
 
 /** Maximum allowed allocated points per individual stat at the given Evolution Stage (strict — no exceeding!). */
@@ -505,7 +505,7 @@ export function computeFiveStageEvolution({
     nextStage,
     nextStageLabel: nextThresh?.label || 'MAX STAGE · MYTHIC APEX',
     nextMinLevel: nextThresh?.minLevel || 100,
-    nextMinXp: nextThresh?.minXp || 5940,
+    nextMinXp: nextThresh?.minXp || 11880,
     nextXpNeeded,
     levelReady,
     statReady,

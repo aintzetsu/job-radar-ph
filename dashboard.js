@@ -435,10 +435,10 @@ const tracker = initTracker({
     const entry = tracker.list().find(e => e.job.id === job.id);
     if (status === 'Applied') {
       const gb = getActiveGearBonuses();
-      let extraGold = Math.round(8 * ((gb.goldBonusPct || 0) / 100));
-      if (isSkillActive('skill-sprint')) extraGold += 8;
-      if (isSkillActive('skill-berserk')) extraGold += 8;
-      if (isSkillActive('skill-stealth')) extraGold += 4;
+      let extraGold = Math.round(4 * ((gb.goldBonusPct || 0) / 100));
+      if (isSkillActive('skill-sprint')) extraGold += 4;
+      if (isSkillActive('skill-berserk')) extraGold += 4;
+      if (isSkillActive('skill-stealth')) extraGold += 2;
       if (extraGold > 0) {
         soloState.bonusGold = (soloState.bonusGold || 0) + extraGold;
         saveSoloState({ sync: true, rerender: true });
@@ -446,14 +446,14 @@ const tracker = initTracker({
       }
     }
     if (status === 'Interviewing') {
-      triggerSystemAlert('BOSS ENCOUNTER', `${job.company || 'Employer'} Interview · +15 XP · +25 G`, 'RED GATE ALERT');
-      addSessionXp(15);
-      spawnXpPopup('+15 XP · BOSS');
+      triggerSystemAlert('BOSS ENCOUNTER', `${job.company || 'Employer'} Interview · +8 XP · +15 G`, 'RED GATE ALERT');
+      addSessionXp(8);
+      spawnXpPopup('+8 XP · BOSS');
       triggerShockwave('#a855f7');
     } else if (status === 'Offer') {
-      triggerSystemAlert('S-RANK REWARD', `${job.title} Offer · +30 XP · +75 G`, 'DUNGEON CLEARED', { arise: true });
-      addSessionXp(30);
-      spawnXpPopup('+30 XP · S-RANK', { gold: true });
+      triggerSystemAlert('S-RANK REWARD', `${job.title} Offer · +20 XP · +50 G`, 'DUNGEON CLEARED', { arise: true });
+      addSessionXp(20);
+      spawnXpPopup('+20 XP · S-RANK', { gold: true });
       triggerShockwave('#fbbf24');
     }
     if ((status === 'Interviewing' || status === 'Offer') && !entry?.extracted) {
@@ -466,11 +466,11 @@ const tracker = initTracker({
           audio: soloAudio,
           onConfirm: ({ grade }) => {
             tracker.markExtracted?.(job.id);
-            soloState.bonusGold = (soloState.bonusGold || 0) + 12;
+            soloState.bonusGold = (soloState.bonusGold || 0) + 6;
             saveSoloState({ sync: true });
             manaSurgeUntil = Date.now() + 2600;
             triggerShockwave(grade?.color || '#a855f7');
-            spawnXpPopup(`${grade?.icon || '⚡'} ${grade?.rank || 'COMMANDER'} · +12 G`, { gold: true });
+            spawnXpPopup(`${grade?.icon || '⚡'} ${grade?.rank || 'COMMANDER'} · +6 G`, { gold: true });
           },
         });
       }, 1550);
@@ -1880,11 +1880,11 @@ function showJob(job) {
       noteDailyActivity('apply');
       triggerSystemAlert(
         modNow ? `${modNow.short} CLEARED` : 'QUEST ACCEPTED',
-        `${job.company || 'Employer'} · +4 XP${modNow ? ` · +${modNow.bonusGold} 🪙 BONUS GOLD` : ' · +8 🪙 G'}`,
+        `${job.company || 'Employer'} · +2 XP${modNow ? ` · +${modNow.bonusGold} 🪙 BONUS GOLD` : ' · +4 🪙 G'}`,
         'NOTIFICATION'
       );
-      addSessionXp(4);
-      spawnXpPopup(modNow ? `+4 XP · +${modNow.bonusGold} G` : '+4 XP · APPLIED', { gold: Boolean(modNow) });
+      addSessionXp(2);
+      spawnXpPopup(modNow ? `+2 XP · +${modNow.bonusGold} G` : '+2 XP · APPLIED', { gold: Boolean(modNow) });
       triggerShockwave(modNow?.kind === 'double' ? '#a855f7' : modNow?.kind === 'red' ? '#f43f5e' : '#38bdf8');
     }
     message.textContent = applied ? 'Marked as Applied in your Quest Log.' : 'Already marked as Applied.';
@@ -2643,13 +2643,13 @@ function openPrepDialog(job) {
     questionsCount: questions.length,
     audio: soloAudio,
     onBossDefeated: () => {
-      soloState.bonusXp = (soloState.bonusXp || 0) + 8;
-      soloState.bonusGold = (soloState.bonusGold || 0) + 15;
+      soloState.bonusXp = (soloState.bonusXp || 0) + 4;
+      soloState.bonusGold = (soloState.bonusGold || 0) + 8;
       soloState.bossClears = (soloState.bossClears || 0) + 1;
       saveSoloState({ sync: true });
       tracker.refreshIdentity?.();
-      addSessionXp(8);
-      spawnXpPopup('🏆 BOSS CLEARED · +8 XP · +15 G', { gold: true });
+      addSessionXp(4);
+      spawnXpPopup('🏆 BOSS CLEARED · +4 XP · +8 G', { gold: true });
       triggerShockwave('#fbbf24');
     },
   });
@@ -4322,9 +4322,9 @@ function renderDailyQuestPanel() {
   const reviewed = soloState.daily.reviewed || 0;
   const tailoredOrOutreach = (soloState.daily.tailored || 0) + outreachToday;
 
-  const t1Done = appliedToday >= 3;
-  const t2Done = reviewed >= 5;
-  const t3Done = tailoredOrOutreach >= 1;
+  const t1Done = appliedToday >= 5;
+  const t2Done = reviewed >= 10;
+  const t3Done = tailoredOrOutreach >= 2;
   const allDone = t1Done && t2Done && t3Done;
   const goldInfo = getCurrentGoldInfo();
 
@@ -4354,9 +4354,9 @@ function renderDailyQuestPanel() {
 
   const tasksWrap = element('div', '', 'sl-dq-tasks');
   for (const [label, cur, goal, done] of [
-    ['Apply to Dungeon Gates', appliedToday, 3, t1Done],
-    ['Review Live Gates', reviewed, 5, t2Done],
-    ['Forge Draft / Send Outreach', tailoredOrOutreach, 1, t3Done],
+    ['Apply to Dungeon Gates', appliedToday, 5, t1Done],
+    ['Review Live Gates', reviewed, 10, t2Done],
+    ['Forge Draft / Send Outreach', tailoredOrOutreach, 2, t3Done],
   ]) {
     const row = element('div', '', `sl-dq-task${done ? ' is-done' : ''}`);
     row.append(element('span', `${done ? '✓' : '◇'} ${label}`), element('b', `[${Math.min(cur, goal)}/${goal}]`));
@@ -4381,18 +4381,18 @@ function renderDailyQuestPanel() {
         }, 'mini-pill')
       );
     };
-    claim('xp', '⚡ +12 XP + 🗝️ C-Key', () => {
+    claim('xp', '⚡ +6 XP + 🗝️ C-Key', () => {
+      soloState.bonusXp += 6;
+      soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
+      addSessionXp(6);
+    });
+    claim('ap', '✦ +12 XP + 🗝️ C-Key', () => {
       soloState.bonusXp += 12;
       soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
       addSessionXp(12);
     });
-    claim('ap', '✦ +22 XP + 🗝️ C-Key', () => {
-      soloState.bonusXp += 22;
-      soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
-      addSessionXp(22);
-    });
-    claim('gold', '🪙 +35 Gold + 🔑 B-Key', () => {
-      soloState.bonusGold += 35;
+    claim('gold', '🪙 +20 Gold + 🔑 B-Key', () => {
+      soloState.bonusGold += 20;
       soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), B: (soloState.dungeonKeys?.B || 0) + 1 };
     });
     card.append(rewBar);
@@ -4447,26 +4447,26 @@ function renderJejuRaidPanel() {
   const foot = element('div', '', 'sl-jeju-foot');
   if (raid.defeated && !raid.claimed) {
     foot.append(
-      element('span', '🏆 BERU SLAIN! Claim +100 🪙 G & 🔑 1 S-Rank Key:', 'sl-jeju-tag'),
+      element('span', '🏆 BERU SLAIN! Claim +60 🪙 G & 🔑 1 S-Rank Key:', 'sl-jeju-tag'),
       button('👑 Claim Jeju Conquest', () => {
         soloState.jejuClaimedWeek = raid.weekStart;
-        soloState.bonusGold = (soloState.bonusGold || 0) + 100;
-        soloState.bonusXp = (soloState.bonusXp || 0) + 25;
+        soloState.bonusGold = (soloState.bonusGold || 0) + 60;
+        soloState.bonusXp = (soloState.bonusXp || 0) + 15;
         soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), S: (soloState.dungeonKeys?.S || 0) + 1 };
         saveSoloState({ sync: true });
         tracker.refreshIdentity?.();
-        addSessionXp(25);
+        addSessionXp(15);
         playSystemChime('levelup');
         triggerShockwave('#fbbf24');
-        triggerSystemAlert('🐜 JEJU RAID CONQUEROR', '+100 🪙 GOLD · +25 XP · 🔑 1 S-RANK KEY CLAIMED!', 'ANT KING BERU SLAIN', { arise: true });
-        spawnXpPopup('👑 +100 G · 🔑 S-KEY', { gold: true });
+        triggerSystemAlert('🐜 JEJU RAID CONQUEROR', '+60 🪙 GOLD · +15 XP · 🔑 1 S-RANK KEY CLAIMED!', 'ANT KING BERU SLAIN', { arise: true });
+        spawnXpPopup('👑 +60 G · 🔑 S-KEY', { gold: true });
       }, 'primary')
     );
   } else if (raid.claimed) {
     foot.append(element('span', '👑 JEJU RAID CONQUEROR · Weekly loot claimed! Resets Monday PHT.', 'sl-jeju-tag'));
   } else {
     foot.append(
-      element('span', 'Reward: +100 🪙 G · +25 XP · 🔑 1 S-Rank Key', 'sl-admin-foot-note'),
+      element('span', 'Reward: +60 🪙 G · +15 XP · 🔑 1 S-Rank Key', 'sl-admin-foot-note'),
       button('⚔ Raid Live Gates', () => setActivePage('jobs'), 'mini-pill')
     );
   }
@@ -4571,8 +4571,8 @@ function renderSkillsModal() {
           setActivePage('jobs');
           byId('gate-rank-pills')?.querySelector('[data-gate-rank="fresh"]')?.click();
         } else if (skill.id === 'skill-overclock') {
-          soloState.bonusXp = (soloState.bonusXp || 0) + 10;
-          addSessionXp(10);
+          soloState.bonusXp = (soloState.bonusXp || 0) + 5;
+          addSessionXp(5);
           tracker.refreshIdentity?.();
           if (sort) { sort.value = 'match'; resetResults({ sync: false }); }
         } else if (skill.id === 'skill-fortress' || skill.id === 'skill-blessing') {
@@ -5080,10 +5080,10 @@ function renderSystemShop() {
             soloState.streakShields = Math.min(10, (soloState.streakShields || 0) + 1);
             showToast('🛡 Purchased Streak Shield Scroll!');
           } else if (item.id === 'item-elixir') {
-            soloState.bonusXp = (soloState.bonusXp || 0) + 25;
-            addSessionXp(25);
+            soloState.bonusXp = (soloState.bonusXp || 0) + 15;
+            addSessionXp(15);
             tracker.refreshIdentity?.();
-            showToast('🧪 Drank Sovereign XP Elixir — +25 Bonus XP!');
+            showToast('🧪 Drank Sovereign XP Elixir — +15 Bonus XP!');
           } else {
             if (!soloState.unlockedShopIds.includes(item.id)) soloState.unlockedShopIds.push(item.id);
             if (item.kind === 'aura') applyAccent(item.accent);
