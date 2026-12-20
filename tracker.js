@@ -1,7 +1,7 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META, xpToLevel } from './gamify.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -115,7 +115,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   let adminSandboxXp = 0;
   try {
     const savedSb = Number(sessionStorage.getItem('gatework-admin-sandbox-xp') || 0);
-    if (Number.isFinite(savedSb) && savedSb > 0) adminSandboxXp = Math.min(25000, Math.floor(savedSb));
+    if (Number.isFinite(savedSb) && savedSb > 0) adminSandboxXp = Math.min(50000, Math.floor(savedSb));
   } catch {}
   const totalBonusXp = () => adminSandboxXp + Math.max(0, Math.floor(Number(getBonusXp?.()) || 0));
   let penaltyTimer = null;
@@ -1066,7 +1066,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     crest.addEventListener('click', () => onOpenLicense?.(buildHunterProfilePayload()));
     const rankInfo = element('div', 'tracker-rank-info');
     const rankHead = element('div', 'tracker-rank-head');
-    const hunterLevel = Math.max(1, Math.floor(rankStats.xp / 25) + 1);
+    const hunterLevel = xpToLevel(rankStats.xp);
     const isTopTier = ['S', 'NAT', 'MON'].includes(rankStats.rank.grade) || stageVis.isMonarch;
     const gradeEl = element('span', `sl-hunter-grade${isTopTier ? ' is-monarch' : ''}`, `LV.${hunterLevel} · ${rankStats.rank.grade || 'E'}`);
     const rankBadgeEl = element('span', 'tracker-rank-badge', rankStats.rank.slTitle || rankStats.rank.name);
@@ -1577,11 +1577,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const xpBreak = element('div', 'sl-xp-breakdown');
     const st = rankStats.stats || {};
     for (const [lbl, val] of [
-      ['Applied', (st.applied || 0) * 10],
-      ['Outreach', (st.outreachCount || 0) * 15],
-      ['Interviews', (st.interviews || 0) * 30],
-      ['Offers', (st.offers || 0) * 50],
-      ['Streak', (st.streakDays || 0) * 5],
+      ['Applied', (st.applied || 0) * 4],
+      ['Outreach', (st.outreachCount || 0) * 6],
+      ['Interviews', (st.interviews || 0) * 15],
+      ['Offers', (st.offers || 0) * 30],
+      ['Streak', (st.streakDays || 0) * 2],
       ...(rankStats.statBonusXp > 0 ? [['Stats', rankStats.statBonusXp]] : []),
       ...(totalBonusXp() > 0 ? [['System', totalBonusXp()]] : []),
     ]) {
@@ -1740,7 +1740,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       titlesRow,
       armyWrap,
       ladderBar,
-      element('small', 'tracker-note', `${rankStats.rank.perk} · +10 Applied · +15 Outreach · +30 Interview · +50 Offer · +5/day Streak`)
+      element('small', 'tracker-note', `${rankStats.rank.perk} · +4 Applied · +6 Outreach · +15 Interview · +30 Offer · +2/day Streak`)
     );
     const rankTop = element('div', 'tracker-rank-top');
     rankTop.append(crest, rankInfo);
@@ -1898,7 +1898,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const offerCount = entries.filter(e => e.status === 'Offer').length;
     const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
-    const hunterLevel = Math.max(1, Math.floor(baseRankStats.xp / 25) + 1);
+    const hunterLevel = xpToLevel(baseRankStats.xp);
     const activeUnits = Math.min(6, offerCount + (interviewCount - offerCount) + Math.min(4, Math.max(0, appliedCount - interviewCount)));
     return {
       name: hunterName,
@@ -1968,13 +1968,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       classRanks,
       currentRankIdx: curRankIdx,
       xp: baseRankStats.xp,
-      hunterLevel: Math.max(1, Math.floor(baseRankStats.xp / 25) + 1),
+      hunterLevel: xpToLevel(baseRankStats.xp),
       titlesDefs,
     };
   }
 
   function renderOutreach() {
-    const outreachBanner = element('div', 'sl-outreach-banner', '[ ! ] GUILD COMMUNICATIONS · OUTREACH CRM (+15 XP PER LOG)');
+    const outreachBanner = element('div', 'sl-outreach-banner', '[ ! ] GUILD COMMUNICATIONS · OUTREACH CRM (+6 XP PER LOG)');
     const form = document.createElement('form');
     form.className = 'tracker-outreach-form';
     form.innerHTML = `
@@ -1986,7 +1986,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         <option value="Referral">Referral</option>
         <option value="Email">Email</option>
       </select>
-      <button type="submit" class="tracker-pill" aria-pressed="true">+ Log outreach (+15 XP)</button>
+      <button type="submit" class="tracker-pill" aria-pressed="true">+ Log outreach (+6 XP)</button>
     `;
 
     const tplBox = element('div', 'tracker-outreach-templates');
@@ -2980,7 +2980,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     },
     adminGetSandboxXp: () => adminSandboxXp,
     adminSetSandboxXp(amount = 0) {
-      const next = Math.max(0, Math.min(25000, Math.floor(Number(amount) || 0)));
+      const next = Math.max(0, Math.min(50000, Math.floor(Number(amount) || 0)));
       adminSandboxXp = next;
       try {
         if (next > 0) sessionStorage.setItem('gatework-admin-sandbox-xp', String(next));

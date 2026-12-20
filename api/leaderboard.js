@@ -14,6 +14,7 @@ import {
   getMythicEvolution,
   isEvolvedClass,
   RANKS,
+  xpToLevel,
 } from '../gamify.js';
 
 export async function GET(request, { sqlClient = null } = {}) {
@@ -66,7 +67,7 @@ export async function GET(request, { sqlClient = null } = {}) {
       const classRanks = getClassRanks(hunterClass);
       const curIdx = Math.max(0, RANKS.findIndex(r => r.name === rankStats.rank.name));
       const classRank = classRanks[curIdx] || rankStats.rank;
-      const level = Math.max(1, Math.floor(rankStats.xp / 25) + 1);
+      const level = xpToLevel(rankStats.xp);
       const offersCount = clean.applications.filter(a => a.status === 'Offer').length;
       const appliedCount = clean.applications.filter(a => ['Applied', 'Interviewing', 'Offer'].includes(a.status)).length;
       const callsign = hp.hunterName && hp.hunterName !== 'HUNTER'

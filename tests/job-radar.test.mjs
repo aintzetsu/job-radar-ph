@@ -388,17 +388,17 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
     outreach: [{ date: '2026-11-23' }],
     streakDays: goalStats.streakDays,
   });
-  // 2*10 + 1*15 + 1*30 + 3*5 = 80 XP -> Tracker (min 75)
-  assert.equal(rankStats.xp, 80);
+  // 2*4 + 1*6 + 1*15 + 3*2 = 35 XP -> Rookie (next: Scout at 80)
+  assert.equal(rankStats.xp, 35);
   assert.equal(rankStats.statBonusXp, 0);
-  assert.equal(rankStats.rank.name, 'Tracker');
-  assert.equal(rankStats.nextRank.name, 'Pathfinder');
+  assert.equal(rankStats.rank.name, 'Rookie');
+  assert.equal(rankStats.nextRank.name, 'Scout');
 
   const bonuses = computeStatBonuses({ STR: 10, AGI: 6, INT: 3, PER: 3, VIT: 6 });
-  assert.equal(bonuses.appliedXpMult, 0.2);
-  assert.equal(bonuses.streakXpPerDay, 2);
-  assert.equal(bonuses.interviewXpBonus, 2);
-  assert.equal(bonuses.outreachXpBonus, 2);
+  assert.equal(bonuses.appliedXpMult, 0.1);
+  assert.equal(bonuses.streakXpPerDay, 1);
+  assert.equal(bonuses.interviewXpBonus, 0);
+  assert.equal(bonuses.outreachXpBonus, 0);
   assert.equal(bonuses.hpShield, 2);
   assert.equal(bonuses.fatiguePerAction, 6);
 
@@ -411,9 +411,9 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
     streakDays: goalStats.streakDays,
     statAlloc: { STR: 10, AGI: 6, INT: 3, PER: 3, VIT: 6 },
   });
-  // Base 80 + STR(+4) + AGI(+6) + INT(+2) + PER(+2) = 94 XP
-  assert.equal(boostedRank.statBonusXp, 14);
-  assert.equal(boostedRank.xp, 94);
+  // Base 35 + STR(round(8*0.1)=1) + AGI(3*1=3) = 39 XP
+  assert.equal(boostedRank.statBonusXp, 4);
+  assert.equal(boostedRank.xp, 39);
 
   const built = allocateClassBuild('MAGE', 9, { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 });
   assert.equal(built.INT + built.PER + built.VIT + built.AGI + built.STR, 9);
@@ -728,9 +728,9 @@ test('getClassRosterMeta returns unique class-specific rosters and isolates Shad
 
 test('3-Stage Class Evolution maps 6 base classes -> 30 LV.20 evolutions -> 30 LV.50 Strongest Mythic Forms', () => {
   assert.equal(EVOLUTION_MIN_LEVEL, 20);
-  assert.equal(EVOLUTION_MIN_XP, 475);
+  assert.equal(EVOLUTION_MIN_XP, 1140);
   assert.equal(MYTHIC_MIN_LEVEL, 50);
-  assert.equal(MYTHIC_MIN_XP, 1225);
+  assert.equal(MYTHIC_MIN_XP, 2940);
 
   const seenTargets = new Set();
   const seenMythicNames = new Set();
@@ -760,41 +760,41 @@ test('3-Stage Class Evolution maps 6 base classes -> 30 LV.20 evolutions -> 30 L
   assert.equal(Object.keys(MYTHIC_EVOLUTIONS).length, 30);
   assert.equal(seenMythicNames.size, 30);
 
-  const locked = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 450, statAlloc: { INT: 3 } });
+  const locked = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 1080, statAlloc: { INT: 3 } });
   assert.equal(locked.currentLevel, 19);
   assert.equal(locked.unlocked, false);
-  assert.equal(locked.xpNeeded, EVOLUTION_MIN_XP - 450);
+  assert.equal(locked.xpNeeded, EVOLUTION_MIN_XP - 1080);
   assert.equal(locked.recommendedBranch.target, 'SHADOW MONARCH');
 
-  const frost = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 475, statAlloc: { VIT: 5, INT: 2, AGI: 1 } });
+  const frost = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 1140, statAlloc: { VIT: 5, INT: 2, AGI: 1 } });
   assert.equal(frost.currentLevel, 20);
   assert.equal(frost.unlocked, true);
   assert.equal(frost.recommendedBranch.target, 'FROST MONARCH');
 
-  const reaper = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 475, statAlloc: { STR: 6, INT: 1 } });
+  const reaper = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 1140, statAlloc: { STR: 6, INT: 1 } });
   assert.equal(reaper.recommendedBranch.target, 'NIGHT REAPER');
 
-  const spy = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 475, statAlloc: { PER: 6, INT: 1 } });
+  const spy = getEvolutionStatus({ hunterClass: 'ASSASSIN', xp: 1140, statAlloc: { PER: 6, INT: 1 } });
   assert.equal(spy.recommendedBranch.target, 'PHANTOM SPY');
 
-  const chrono = getEvolutionStatus({ hunterClass: 'MAGE', xp: 500, statAlloc: { AGI: 5, INT: 1 } });
+  const chrono = getEvolutionStatus({ hunterClass: 'MAGE', xp: 1200, statAlloc: { AGI: 5, INT: 1 } });
   assert.equal(chrono.recommendedBranch.target, 'CHRONOMANCER');
 
-  // Stage 3: LV.50 Strongest Evolution (1,225 XP)
-  const preMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 1200, statAlloc: { INT: 10 }, mythicAscended: false });
+  // Stage 3: LV.50 Strongest Evolution (2,940 XP)
+  const preMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 2880, statAlloc: { INT: 10 }, mythicAscended: false });
   assert.equal(preMythic.isEvolved, true);
   assert.equal(preMythic.currentLevel, 49);
   assert.equal(preMythic.mythicReady, false);
-  assert.equal(preMythic.mythicXpNeeded, 25);
+  assert.equal(preMythic.mythicXpNeeded, 60);
   assert.equal(preMythic.isMythic, false);
 
-  const readyMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 1225, statAlloc: { INT: 10 }, mythicAscended: false });
+  const readyMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 2940, statAlloc: { INT: 10 }, mythicAscended: false });
   assert.equal(readyMythic.currentLevel, 50);
   assert.equal(readyMythic.mythicReady, true);
   assert.equal(readyMythic.mythicXpNeeded, 0);
   assert.equal(readyMythic.isMythic, false);
 
-  const ascendedMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 1250, statAlloc: { INT: 10 }, mythicAscended: true });
+  const ascendedMythic = getEvolutionStatus({ hunterClass: 'SHADOW MONARCH', xp: 3000, statAlloc: { INT: 10 }, mythicAscended: true });
   assert.equal(ascendedMythic.isMythic, true);
   assert.equal(ascendedMythic.mythicReady, false);
   assert.equal(ascendedMythic.mythicForm.name, MYTHIC_EVOLUTIONS['SHADOW MONARCH'].name);
@@ -1086,8 +1086,8 @@ test('Solo Leveling System: Gate Modifiers, Hunter Gold, Shop, Commander Grades 
     streakDays: 3,
     soloState: ss,
   });
-  // Applied(20*2) + Offer(150) + Outreach(25) + Extracted(30) + Streak(30) + Bonus(100) - Spent(80) = 295
-  assert.equal(gold.gold, 295);
+  // Applied(8*2=16) + Offer(75) + Outreach(10) + Extracted(12) + Streak(12) + Bonus(100) - Spent(80) = 145
+  assert.equal(gold.gold, 145);
 
   // Cloud sanitization preserves soloSystem & Monarch accents
   const cleanCloud = sanitizeUserState({
@@ -1202,11 +1202,11 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
   assert.equal(getStageStatCap(4), 100);
   assert.equal(getStageStatCap(5), 100);
 
-  // Having LV.25 XP WITHOUT 25/25 stat points MUST keep Stage 2 LOCKED!
+  // Having LV.25 XP (1,440 XP) WITHOUT 25/25 stat points MUST keep Stage 2 LOCKED!
   const s2MissingStats = computeFiveStageEvolution({
     baseClass: 'ASSASSIN',
     currentStage: 1,
-    xp: 600,
+    xp: 1440,
     statAlloc: { INT: 18 },
   });
   assert.equal(s2MissingStats.levelReady, true);
@@ -1218,12 +1218,12 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
   const cappedBuild = allocateClassBuild('ASSASSIN', 75, { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 }, 25);
   assert.equal(Math.max(...Object.values(cappedBuild)), 25);
 
-  // Pure INT -> INT (50/50) vs Hybrid INT -> STR (50/50) diverge cleanly at Stage 3 (LV.50 / 1,225 XP)
+  // Pure INT -> INT (50/50) vs Hybrid INT -> STR (50/50) diverge cleanly at Stage 3 (LV.50 / 2,940 XP)
   const pureInt = computeFiveStageEvolution({
     baseClass: 'ASSASSIN',
     currentStage: 2,
     classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
-    xp: 1225,
+    xp: 2940,
     statAlloc: { INT: 50, STR: 10 },
   });
   assert.equal(pureInt.nextStage, 3);
@@ -1235,24 +1235,24 @@ test('5-stage stat-combo evolution tree enforces non-Monarch Stage 2/3, 150 comb
     baseClass: 'ASSASSIN',
     currentStage: 2,
     classHistory: { stage2: 'NECROMANCER', stage2Stat: 'INT' },
-    xp: 1225,
+    xp: 2940,
     statAlloc: { INT: 25, STR: 50 },
   });
   assert.equal(hybridIntStr.nextReady, true);
   assert.equal(hybridIntStr.recommendedNext.name, 'DEATH KNIGHT');
   assert.equal(hybridIntStr.recommendedNext.comboTag, 'INT × STR');
 
-  // Stage 4 Monarch requires LV.75 (1,850 XP) AND 75/75 stat; Stage 5 Mythic requires LV.100 (2,475 XP) AND 100/100 stat
-  const s4Blocked = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1850, statAlloc: { INT: 60 } });
+  // Stage 4 Monarch requires LV.75 (4,440 XP) AND 75/75 stat; Stage 5 Mythic requires LV.100 (5,940 XP) AND 100/100 stat
+  const s4Blocked = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 4440, statAlloc: { INT: 60 } });
   assert.equal(s4Blocked.nextReady, false);
-  const s4 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 1850, statAlloc: { INT: 75 } });
+  const s4 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 3, xp: 4440, statAlloc: { INT: 75 } });
   assert.equal(s4.nextStage, 4);
   assert.equal(s4.nextReady, true);
   assert.equal(s4.recommendedNext.name, 'SHADOW MONARCH');
 
-  const s5Blocked = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 2475, statAlloc: { INT: 90 } });
+  const s5Blocked = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 5940, statAlloc: { INT: 90 } });
   assert.equal(s5Blocked.nextReady, false);
-  const s5 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 2475, statAlloc: { INT: 100 } });
+  const s5 = computeFiveStageEvolution({ baseClass: 'ASSASSIN', currentStage: 4, xp: 5940, statAlloc: { INT: 100 } });
   assert.equal(s5.nextStage, 5);
   assert.equal(s5.nextReady, true);
   assert.equal(s5.recommendedNext.name, 'ETERNAL SHADOW SOVEREIGN');

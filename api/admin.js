@@ -8,7 +8,7 @@ import {
   resolveAuthenticatedUser,
   sanitizeUserState,
 } from '../lib/server/auth-core.js';
-import { computeRankProgress, getBaseClass, getMythicEvolution, isEvolvedClass } from '../gamify.js';
+import { computeRankProgress, getBaseClass, getMythicEvolution, isEvolvedClass, xpToLevel } from '../gamify.js';
 
 function toIsoOrNull(value) {
   if (!value) return null;
@@ -38,7 +38,7 @@ function summarizeUserRow(row, adminEmails) {
     streakDays: 0,
     statAlloc: hp.statAlloc || null,
   });
-  const hunterLevel = Math.max(1, Math.floor(rankStats.xp / 25) + 1);
+  const hunterLevel = xpToLevel(rankStats.xp);
 
   const stageCounts = { Saved: 0, Applied: 0, Interviewing: 0, Offer: 0, Closed: 0 };
   for (const entry of apps) {
