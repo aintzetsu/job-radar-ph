@@ -2219,6 +2219,14 @@ function showJob(job) {
   const moreMenu = document.createElement('details');
   moreMenu.className = 'sl-more-menu';
   moreMenu.append(element('summary', '⋯ More'));
+  const closeMoreMenu = () => {
+    if (moreMenu.open) moreMenu.open = false;
+  };
+  document.addEventListener('pointerdown', e => {
+    if (!moreMenu.isConnected) return;
+    if (moreMenu.open && !moreMenu.contains(e.target)) closeMoreMenu();
+  });
+  window.addEventListener('hashchange', closeMoreMenu);
   const moreList = element('div', '', 'sl-more-list');
   if (apply) {
     const copyBtn = button('Copy link', async () => {

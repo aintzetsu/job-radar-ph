@@ -870,13 +870,20 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       const cols = element('div', 'pulse-weeks');
 
       let lastMonth = -1;
+      let lastLabelWeek = -3;
       for (let w = 0; w < weeksCount; w++) {
         const col = element('div', 'pulse-week-col');
         const weekStart = new Date(start);
         weekStart.setDate(start.getDate() + w * 7);
         const mLbl = element('span', 'pulse-m-lbl', '');
-        if (weekStart.getMonth() !== lastMonth) {
+        const nextWeekStart = new Date(start);
+        nextWeekStart.setDate(start.getDate() + (w + 1) * 7);
+        const skipFirstPartial = w === 0 && nextWeekStart.getMonth() !== weekStart.getMonth();
+        if (!skipFirstPartial && weekStart.getMonth() !== lastMonth && w - lastLabelWeek >= 2) {
           mLbl.textContent = monthShort.format(weekStart);
+          lastMonth = weekStart.getMonth();
+          lastLabelWeek = w;
+        } else if (weekStart.getMonth() !== lastMonth) {
           lastMonth = weekStart.getMonth();
         }
         monthRow.append(mLbl);

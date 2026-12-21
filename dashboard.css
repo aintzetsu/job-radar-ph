@@ -4903,6 +4903,9 @@ body.sl-focus-mode .workbench {
 
 /* Universal Holographic Unfold & Deep Obsidian-Sapphire Backdrop */
 dialog[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   animation: slHoloUnfold 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -6724,6 +6727,31 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 .sl-vital-fatigue.is-restored small {
   color: #34d399;
   font-weight: 800;
+}
+
+[data-theme="light"] .topbar-search-wrap,
+[data-theme="light"] .topbar-search-wrap .kbd-hint,
+[data-theme="light"] .account-pill {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+[data-theme="light"] .topbar-search-wrap .kbd-hint span {
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme="light"] .account-pill.is-signed-in {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+[data-theme="light"] #theme-toggle {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(37, 99, 235, 0.45) !important;
 }
 
 .quest-briefing {
