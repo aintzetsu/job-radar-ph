@@ -2179,6 +2179,7 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
     });
     headActions.append(cb);
   }
+  headActions.append(savedBadge);
   const quickPortal = externalUrl(job.applyUrl || job.url);
   if (quickPortal) {
     const quickApply = actionLink('↗', quickPortal);
@@ -2191,7 +2192,7 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
     });
     headActions.append(quickApply);
   }
-  headActions.append(savedBadge, hideCardBtn);
+  headActions.append(hideCardBtn);
   row.append(createCompanyLogo(job), titles, headActions);
 
   const badges = element('span', '', 'row-badges');

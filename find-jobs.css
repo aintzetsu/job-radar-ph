@@ -422,20 +422,38 @@
 #job-results .row-head-actions {
   grid-column: 3;
   grid-row: 1;
-  display: grid;
-  grid-template-columns: 4.6rem 2rem;
-  gap: .28rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .3rem;
+  align-self: start;
 }
-#job-results .row-head-actions :is(.quick-save-pill, .quick-hide-pill) {
-  display: inline-grid;
-  width: 100%;
-  min-height: 32px;
-  place-items: center;
-  padding: .15rem .28rem;
+#job-results .row-head-actions .quick-save-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 3.9rem;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 .65rem;
+  white-space: nowrap;
+  text-align: center;
+}
+#job-results .row-head-actions :is(.quick-hide-pill, .quick-apply-pill) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 999px;
   text-align: center;
 }
 #job-results .row-head-actions .quick-hide-pill { opacity: 1; }
-#job-results .job-row > :is(.row-badges, .fj-job-extra, .job-card-match-evidence) {
+#job-results .job-row > :is(.row-badges, .fj-job-extra, .job-card-match-evidence, .fj-search-snippet) {
   grid-column: 2 / -1;
   min-width: 0;
   margin: 0;
@@ -457,8 +475,8 @@
 #job-results .job-card-match-evidence { font-size: .72rem; }
 @media (max-width: 600px) {
   #job-results .job-row { --fj-logo: 28px; gap: .5rem .48rem; padding: .78rem .66rem; }
-  #job-results .row-head-actions { grid-template-columns: 3.7rem 1.9rem; }
-  #job-results .row-head-actions :is(.quick-save-pill, .quick-hide-pill) { min-height: 34px; }
+  #job-results .row-head-actions .quick-save-pill { min-width: 3.5rem; height: 32px; min-height: 32px; }
+  #job-results .row-head-actions :is(.quick-hide-pill, .quick-apply-pill) { flex-basis: 32px; width: 32px; height: 32px; min-height: 32px; }
 }
 
 #job-detail { padding: clamp(1rem, 2.2vw, 1.75rem); }
