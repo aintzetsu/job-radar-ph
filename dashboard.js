@@ -361,22 +361,22 @@ function updateDailyQuestToolbarPill() {
   const todayPht = getPhtDateString();
   const appliedToday = tracker.list().filter(e => e.appliedAt === todayPht).length;
   const reviewedToday = soloState?.daily?.date === todayPht ? (soloState.daily.reviewed || 0) : 0;
-  pill.textContent = `🎯 Daily: ${Math.min(3, appliedToday)}/3 Applied · ${Math.min(6, reviewedToday)}/6 Reviewed`;
+  pill.textContent = `🎯 ${Math.min(3, appliedToday)}/3`;
+  pill.title = `Daily Quest: ${Math.min(3, appliedToday)}/3 Applied · ${Math.min(6, reviewedToday)}/6 Reviewed — Click to open`;
   pill.classList.toggle('is-complete', appliedToday >= 3 && reviewedToday >= 6);
 }
 
 function renderRecentDropdown() {
   const wrap = byId('fj-recent-dropdown');
   const list = byId('fj-recent-list');
+  const toolsDrop = byId('fj-tools-dropdown');
   if (!wrap || !list) return;
   wrap.hidden = !recentJobs.length;
   if (!recentJobs.length) return;
-  const sum = wrap.querySelector('summary');
-  if (sum) sum.textContent = `🕘 Recent (${recentJobs.length})`;
   list.replaceChildren(
     ...recentJobs.map(rJob => {
       const item = button(`${rJob.title} · ${rJob.company || 'Employer'}`, () => {
-        wrap.open = false;
+        if (toolsDrop) toolsDrop.open = false;
         viewListing(rJob);
         detail?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 'fj-recent-item');
@@ -2716,6 +2716,12 @@ function showJob(job) {
     );
   }
   moreMenu.append(moreList);
+  moreMenu.addEventListener('toggle', () => {
+    if (!moreMenu.open) return;
+    const heroRect = detailHero.getBoundingClientRect();
+    const menuRect = moreMenu.getBoundingClientRect();
+    moreMenu.classList.toggle('is-align-left', menuRect.right - heroRect.left < 220);
+  });
   actions.append(moreMenu);
 
   const returnBanner = element('div', '', 'apply-return-banner');
@@ -2738,11 +2744,14 @@ function showJob(job) {
   );
   const heroScan = element('span', '', 'quest-gate-scan');
   heroScan.setAttribute('aria-hidden', 'true');
+  const heroFx = element('div', '', 'sl-detail-hero-fx');
+  heroFx.setAttribute('aria-hidden', 'true');
+  heroFx.append(heroGate, heroScan);
   const heroContent = element('div', '', 'sl-detail-hero-content');
   heroContent.append(header);
   if (tags.childElementCount) heroContent.append(tags);
   heroContent.append(actions, returnBanner, message);
-  detailHero.append(heroGate, heroScan, heroContent);
+  detailHero.append(heroFx, heroContent);
 
   const children = [backBar, detailHero];
   const supportingDetails = [];
@@ -7058,9 +7067,20 @@ function renderBatchBar() {
 }
 
 byId('fj-batch-toggle')?.addEventListener('click', () => {
+  const td = byId('fj-tools-dropdown');
+  if (td) td.open = false;
   batchMode = !batchMode;
   if (!batchMode) batchSelectedIds.clear();
   renderResults();
+});
+
+document.addEventListener('pointerdown', e => {
+  const td = byId('fj-tools-dropdown');
+  if (td?.open && !td.contains(e.target)) td.open = false;
+});
+document.addEventListener('keydown', e => {
+  const td = byId('fj-tools-dropdown');
+  if (e.key === 'Escape' && td?.open) td.open = false;
 });
 
 // #19 Daily Quest Pill click -> open Pipeline Daily Quest

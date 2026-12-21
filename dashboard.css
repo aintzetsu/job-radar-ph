@@ -325,6 +325,10 @@ button:active:not(:disabled),
 }
 
 /* Red-Gate Warning & Gold Loot Tags + Dungeon Portal Boards + Neon Scrollbars */
+.apply-return-banner[hidden] {
+  display: none !important;
+}
+
 .job-tag.warn {
   border: 1px solid rgba(248, 113, 113, 0.65);
   box-shadow: 0 0 12px -4px rgba(239, 68, 68, 0.55);
@@ -1115,6 +1119,10 @@ textarea {
   border: 1px solid var(--mint, #a8f57e);
   background: rgba(168, 245, 126, 0.08);
   font-size: 0.85rem;
+}
+
+.apply-return-banner[hidden] {
+  display: none !important;
 }
 
 .job-tag.warn {
@@ -6880,13 +6888,22 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   --quest-gate-light: color-mix(in srgb, var(--quest-gate-accent) 52%, white);
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  overflow: visible;
+  z-index: 4;
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--quest-gate-accent) 32%, transparent);
   background:
     radial-gradient(ellipse at 90% 48%, color-mix(in srgb, var(--quest-gate-glow) 28%, transparent), transparent 63%),
     linear-gradient(112deg, var(--panel, #0c1628) 30%, color-mix(in srgb, var(--panel, #0c1628) 83%, var(--quest-gate-accent)));
+}
+.sl-detail-hero-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
 }
 .sl-detail-hero-content {
   position: relative;
@@ -7639,12 +7656,24 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 .result-tools-left {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.results-pane,
+.fj-list-toolbar {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.result-tools {
   flex-wrap: wrap;
 }
 
 .fj-daily-quest-pill {
-  font-size: 0.73rem !important;
+  font-size: 0.72rem !important;
+  padding: 2px 8px !important;
+  white-space: nowrap !important;
   border-color: rgba(56, 189, 248, 0.35) !important;
   color: #7dd3fc !important;
 }
@@ -7655,36 +7684,66 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   background: rgba(16, 185, 129, 0.14) !important;
 }
 
-.fj-recent-dropdown {
+.fj-view-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fj-tools-dropdown {
   position: relative;
+  margin-left: auto;
 }
 
-.fj-recent-dropdown > summary {
-  list-style: none;
-  cursor: pointer;
+.fj-tools-menu-list {
+  right: 0 !important;
+  left: auto !important;
+  min-width: 210px;
 }
 
-.fj-recent-dropdown > summary::-webkit-details-marker {
-  display: none;
-}
-
-.fj-recent-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 20;
-  width: min(320px, 85vw);
-  padding: 6px;
-  border-radius: 10px;
-  background: rgba(9, 15, 29, 0.97);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+.fj-recent-sub {
+  border-top: 1px solid var(--line-subtle, rgba(148, 163, 184, 0.2));
+  margin-top: 4px;
+  padding-top: 6px;
   display: grid;
-  gap: 4px;
+  gap: 3px;
 }
 
-[data-theme="light"] .fj-recent-list {
-  background: #ffffff;
+.fj-recent-sub[hidden] {
+  display: none !important;
+}
+
+.fj-recent-label {
+  padding: 0 8px 2px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fj-recent-sublist {
+  display: grid;
+  gap: 2px;
+}
+
+.sl-more-menu.is-align-left .sl-more-list {
+  left: 0;
+  right: auto;
+}
+
+.detail-actions-clean {
+  gap: 6px !important;
+}
+
+.detail-actions-clean > button,
+.detail-actions-clean > a,
+.detail-actions-clean .sl-more-menu > summary {
+  padding: 7px 11px;
+  font-size: 0.81rem;
+  white-space: nowrap;
 }
 
 .fj-recent-item {

@@ -333,15 +333,9 @@
           <div class="result-tools">
             <div class="result-tools-left">
               <p id="result-count" aria-live="polite"></p>
-              <button type="button" id="fj-daily-quest-pill" class="mini-pill fj-daily-quest-pill" title="Open Daily Quest in Pipeline">🎯 Daily: 0/3</button>
+              <button type="button" id="fj-daily-quest-pill" class="mini-pill fj-daily-quest-pill" title="Daily Quest progress — click to open Pipeline">🎯 0/3</button>
             </div>
             <div class="result-tools-right">
-              <details id="fj-recent-dropdown" class="fj-recent-dropdown" hidden>
-                <summary class="mini-pill">🕘 Recent</summary>
-                <div id="fj-recent-list" class="fj-recent-list"></div>
-              </details>
-              <button type="button" id="fj-batch-toggle" class="mini-pill" aria-pressed="false" title="Select multiple jobs for batch actions">☑ Batch</button>
-              <button type="button" id="fj-export-csv" class="mini-pill" title="Export current filtered job list to CSV">⬇ CSV</button>
               <button type="button" id="sl-density-toggle" class="mini-pill" aria-pressed="false" title="Toggle compact density">⊞</button>
               <label>
                 <span>Sort</span>
@@ -355,7 +349,20 @@
               </label>
             </div>
           </div>
-          <div id="find-jobs-view-controls" class="fj-view-controls"></div>
+          <div class="fj-view-row">
+            <div id="find-jobs-view-controls" class="fj-view-controls"></div>
+            <details id="fj-tools-dropdown" class="fj-more-views fj-tools-dropdown">
+              <summary>Tools</summary>
+              <div class="fj-more-view-options fj-tools-menu-list">
+                <button type="button" id="fj-batch-toggle" aria-pressed="false">☑ Batch select</button>
+                <button type="button" id="fj-export-csv">⬇ Export CSV</button>
+                <div id="fj-recent-dropdown" class="fj-recent-sub" hidden>
+                  <small class="fj-recent-label">🕘 Recent gates</small>
+                  <div id="fj-recent-list" class="fj-recent-sublist"></div>
+                </div>
+              </div>
+            </details>
+          </div>
           <div id="gate-rank-pills" class="gate-rank-pills" role="group" aria-label="Filter by Dungeon Gate rank">
             <button type="button" data-gate-rank="all" aria-pressed="true">All</button>
             <button type="button" data-gate-rank="SA" aria-pressed="false" class="is-sa">S/A-Rank</button>
