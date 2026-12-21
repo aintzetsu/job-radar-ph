@@ -5367,12 +5367,14 @@ dialog::backdrop {
 }
 .sl-dq-card {
   position: relative;
+  height: 100%;
   padding: 14px 16px;
-  border-radius: 6px;
-  border: 1.5px solid color-mix(in srgb, var(--mint) 65%, transparent);
-  background: linear-gradient(135deg, rgba(6, 15, 36, 0.92), rgba(4, 10, 24, 0.94));
-  box-shadow: 0 0 26px -10px color-mix(in srgb, var(--mint) 55%, transparent);
-  display: grid;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--mint) 55%, transparent);
+  background: linear-gradient(155deg, rgba(6, 15, 36, 0.94), rgba(4, 10, 24, 0.96));
+  box-shadow: 0 0 26px -10px color-mix(in srgb, var(--mint) 50%, transparent);
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 [data-theme="light"] .sl-dq-card {
@@ -5432,19 +5434,24 @@ dialog::backdrop {
 }
 .sl-dq-tasks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 8px;
+  grid-template-columns: 1fr;
+  gap: 6px;
 }
 .sl-dq-task {
-  padding: 9px 11px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: rgba(15, 23, 42, 0.55);
+  padding: 7px 11px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--mint) 18%, transparent);
+  background: rgba(15, 23, 42, 0.52);
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
   font-size: 0.8rem;
+}
+.sl-dq-task b {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--mint);
 }
 [data-theme="light"] .sl-dq-task {
   background: rgba(248, 250, 252, 0.95);
@@ -6257,18 +6264,20 @@ dialog::backdrop {
   color: var(--muted);
 }
 .sl-jeju-dmg-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 5px;
 }
 .sl-jeju-dmg-chips span {
-  padding: 2px 7px;
+  padding: 4px 7px;
   border-radius: 5px;
-  border: 1px solid var(--border);
-  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid rgba(244, 63, 94, 0.22);
+  background: rgba(15, 23, 42, 0.48);
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.65rem;
+  text-align: center;
   color: var(--muted);
+  white-space: nowrap;
 }
 [data-theme="light"] .sl-jeju-dmg-chips span {
   background: #ffffff;
