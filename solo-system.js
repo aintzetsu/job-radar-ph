@@ -838,6 +838,7 @@ export function renderManaRadar(container, matches, opts = {}) {
     : '';
 
   if (mode === 'world') {
+    container.classList.add('is-world-mode');
     const worldApi = renderWorldRadar(matches, job => onSelectJob?.(job), { newIds, pulseUntil, describeJob, isSaved });
     container.replaceChildren();
     if (modeTabsHtml) {
@@ -856,6 +857,7 @@ export function renderManaRadar(container, matches, opts = {}) {
     return updateWorld;
   }
 
+  container.classList.remove('is-world-mode');
   const resolveScore = (m, idx) => {
     if (typeof m.resumeMatch === 'number' && m.resumeMatch >= 10) {
       return Math.min(98, Math.max(18, Math.round(m.resumeMatch * 2.1)));

@@ -2648,9 +2648,15 @@ dialog[open] {
 .sl-console-foot {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   padding: 9px 16px;
   border-top: 1px solid var(--line-subtle);
+  background: var(--panel, #081124);
+  position: relative;
+  z-index: 2;
+  flex: none;
   font-size: 0.74rem;
   color: var(--muted);
   font-family: var(--font-mono);
@@ -6990,6 +6996,22 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   box-shadow: 0 0 12px color-mix(in srgb, var(--gate-accent) 70%, transparent);
 }
 .sl-mana-radar[hidden] { display: none; }
+.sl-mana-radar.is-world-mode {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  gap: 12px;
+}
+.sl-mana-radar.is-world-mode .sl-radar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#search-scope {
+  padding-right: 28px;
+}
 .sl-radar-info { min-width: 0; }
 .sl-radar-marker,
 .sl-radar-legend [data-rank-tier] { background: var(--gate-accent); }

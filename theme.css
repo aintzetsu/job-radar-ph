@@ -452,8 +452,8 @@
   font-size: 0.56rem;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #1d4ed8;
-  opacity: 0.92;
+  color: #0f172a;
+  opacity: 0.96;
   pointer-events: none;
 }
 
@@ -470,8 +470,8 @@
   font-size: 0.54rem;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #7dd3fc;
-  text-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+  color: #f8fafc;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
   opacity: 0;
   pointer-events: none;
 }
