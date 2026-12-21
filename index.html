@@ -204,7 +204,7 @@
             </select>
           </div>
           <div class="input-with-clear">
-            <input id="role" list="fj-role-suggestions" value="" maxlength="120" placeholder='e.g. "Data Annotator" OR Audio QA -senior'>
+            <input id="role" list="fj-role-suggestions" value="" maxlength="120" placeholder='e.g. "Data Annotator" OR annotat* -senior'>
             <datalist id="fj-role-suggestions"></datalist>
             <button type="button" id="clear-role" class="clear-input-btn" aria-label="Clear keyword" title="Clear keyword">×</button>
           </div>
@@ -237,11 +237,19 @@
         </label>
       </div>
       <details class="more-filters-toggle" id="more-filters-details">
-        <summary id="more-filters-summary">⚙ More filters (exclude, timezone, level, contract, min pay)</summary>
+        <summary id="more-filters-summary">⚙ More filters (exclude, non-voice, timezone, level, contract, min pay)</summary>
         <div class="filter-grid filter-grid-advanced">
           <label class="filter-field">
             <span>Exclude keywords</span>
             <input id="exclude-role" maxlength="120" placeholder="e.g. senior, director, chinese">
+          </label>
+          <label class="filter-field">
+            <span>Voice / call setup</span>
+            <select id="voice-filter">
+              <option value="all">All (voice &amp; non-voice)</option>
+              <option value="non-voice">🔇 Non-Voice only</option>
+              <option value="voice">🎧 Voice / Phone</option>
+            </select>
           </label>
           <label class="filter-field">
             <span>Timezone / shift</span>
@@ -385,6 +393,7 @@
           <button type="button" class="more-button" id="more-jobs" hidden>Show more jobs</button>
           <button type="button" class="fj-jump-top" id="fj-jump-top" hidden aria-label="Jump to top of job list">↑ Top</button>
         </div>
+        <div id="fj-split-resizer" class="fj-split-resizer" role="separator" aria-orientation="vertical" aria-label="Resize job list and job detail panes" tabindex="0" title="Drag or use ←/→ keys to resize list width (double-click to reset)"></div>
         <div class="job-detail-frame">
           <section id="job-detail" class="job-detail" aria-label="Job details" tabindex="-1">
             <div class="sl-empty-detail">

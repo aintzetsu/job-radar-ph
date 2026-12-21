@@ -52,19 +52,25 @@ import {
   annotateInlinePhpAmounts,
   auditResume,
   autoParsePastedPosting,
+  classifyVoiceSetup,
+  computeHiringSignal,
   computeMarketMedianPhp,
   dedupeJobs,
   decodePostingText,
   detectAtsPlatformTip,
+  detectEmploymentArrangement,
   estimatePhTakeHome,
   explainJobFitBreakdown,
   extractApplicationDeadline,
   extractCompensation,
   extractExperienceYears,
+  extractHardwareSpecs,
   extractHiringFriction,
   extractJobPerks,
   extractLanguageBadge,
+  extractPayoutInfo,
   extractSearchSnippet,
+  extractTechStackTools,
   extractTopSkills,
   externalUrl,
   feeds,
@@ -86,6 +92,7 @@ const excludeInput = byId('exclude-role');
 const locationInput = byId('location');
 const sourceInput = byId('source-filter');
 const age = byId('age');
+const voiceInput = byId('voice-filter');
 const timezoneInput = byId('timezone-filter');
 const levelInput = byId('level-filter');
 const typeInput = byId('type-filter');
@@ -132,13 +139,20 @@ function writeLocal(key, value) {
 function populateSourceFilter() {
   const total = feeds.length + remoteBoardNames.length;
   const allOpt = new Option(`All ${total} sources`, 'all');
+  const catGroup = document.createElement('optgroup');
+  catGroup.label = 'Quick Source Groups';
+  catGroup.append(
+    new Option(`🏢 All Direct Employer ATS (${feeds.length})`, 'group:direct-ats'),
+    new Option('🤖 AI & Data Annotation Vendors', 'group:ai-vendors'),
+    new Option(`🌐 Global Remote Boards (${remoteBoardNames.length})`, 'group:remote-boards')
+  );
   const directGroup = document.createElement('optgroup');
   directGroup.label = `Direct Employer ATS (${feeds.length})`;
   for (const feed of feeds) directGroup.append(new Option(feed.name, feed.name));
   const remoteGroup = document.createElement('optgroup');
   remoteGroup.label = `Trusted Remote Boards (${remoteBoardNames.length})`;
   for (const name of remoteBoardNames) remoteGroup.append(new Option(name, name));
-  sourceInput.replaceChildren(allOpt, directGroup, remoteGroup);
+  sourceInput.replaceChildren(allOpt, catGroup, directGroup, remoteGroup);
 }
 
 populateSourceFilter();
@@ -149,6 +163,7 @@ if (typeof savedFilters.role === 'string') role.value = savedFilters.role.slice(
 if (excludeInput && typeof savedFilters.exclude === 'string') excludeInput.value = savedFilters.exclude.slice(0, 120);
 if ([...locationInput.options].some(option => option.value === savedFilters.location)) locationInput.value = savedFilters.location;
 if ([...sourceInput.options].some(option => option.value === savedFilters.source)) sourceInput.value = savedFilters.source;
+if (voiceInput && [...voiceInput.options].some(o => o.value === savedFilters.voiceMode)) voiceInput.value = savedFilters.voiceMode;
 if (timezoneInput && [...timezoneInput.options].some(o => o.value === savedFilters.timezone)) timezoneInput.value = savedFilters.timezone;
 if (levelInput && [...levelInput.options].some(o => o.value === savedFilters.level)) levelInput.value = savedFilters.level;
 if (typeInput && [...typeInput.options].some(o => o.value === savedFilters.contractType)) typeInput.value = savedFilters.contractType;
@@ -975,6 +990,7 @@ function getLocalStateSnapshot() {
       source: sourceInput.value,
       liveAge: age.value,
       workMode,
+      voiceMode: voiceInput?.value || 'all',
       timezone: timezoneInput?.value || 'all',
       level: levelInput?.value || 'all',
       contractType: typeInput?.value || 'all',
@@ -1022,6 +1038,7 @@ function applyCloudWorkspaceState(cloud) {
       if (['all', 'remote', 'onsite'].includes(cloud.filters.workMode)) {
         workMode = cloud.filters.workMode;
       }
+      if (voiceInput && [...voiceInput.options].some(o => o.value === cloud.filters.voiceMode)) voiceInput.value = cloud.filters.voiceMode;
       if (timezoneInput && [...timezoneInput.options].some(o => o.value === cloud.filters.timezone)) timezoneInput.value = cloud.filters.timezone;
       if (levelInput && [...levelInput.options].some(o => o.value === cloud.filters.level)) levelInput.value = cloud.filters.level;
       if (typeInput && [...typeInput.options].some(o => o.value === cloud.filters.contractType)) typeInput.value = cloud.filters.contractType;
@@ -1114,7 +1131,18 @@ window.addEventListener('job-radar-theme-change', () => {
   if (!applyingCloudState) account?.scheduleSync();
 });
 
+function syncRadarClassAura() {
+  const radarEl = byId('sl-mana-radar');
+  if (!radarEl || typeof tracker === 'undefined') return;
+  const stageColor = tracker.getActiveStageVisual?.()?.color;
+  const rosterColor = tracker.getActiveRosterMeta?.()?.color;
+  const auraColor = stageColor || rosterColor || '';
+  if (auraColor) radarEl.style.setProperty('--radar-aura', auraColor);
+  else radarEl.style.removeProperty('--radar-aura');
+}
+
 function updatePipelineStats() {
+  syncRadarClassAura();
   const counts = tracker.getCounts();
   const g = tracker.getGamification?.();
   const rankPill = byId('nav-rank-pill');
@@ -1443,8 +1471,37 @@ function renderResumeProfiles() {
 const QUICK_FILTER_PRESETS = [
   { label: '🇵🇭 PH Remote · 24h', role: '', location: 'Philippines', workMode: 'remote', days: '1', hasPayOnly: false, phExplicitOnly: true },
   { label: '🤖 AI / Data Annotation', role: 'Annotator OR AI Trainer OR Transcription', location: 'Philippines', workMode: 'remote', days: '30', hasPayOnly: false, phExplicitOnly: false },
-  { label: '💰 Disclosed Pay · Remote', role: '', location: 'Remote', workMode: 'remote', days: '14', hasPayOnly: true, phExplicitOnly: false },
+  { label: '💰 Disclosed Pay · Remote', role: '', location: 'Remote', workMode: 'remote', days: '30', hasPayOnly: true, phExplicitOnly: false },
 ];
+
+let presetCountCacheKey = '';
+let presetCountsCached = [];
+
+function computeQuickPresetCounts() {
+  if (!allJobs.length) return [];
+  const cacheKey = `${allJobs.length}:${hiddenIds.size}:${mutedCompanies.size}`;
+  if (cacheKey === presetCountCacheKey && presetCountsCached.length === QUICK_FILTER_PRESETS.length) {
+    return presetCountsCached;
+  }
+  const base = mutedCompanies.size
+    ? allJobs.filter(j => !mutedCompanies.has((j.company || '').trim().toLowerCase()))
+    : allJobs;
+  presetCountsCached = QUICK_FILTER_PRESETS.map(p => {
+    const raw = selectJobs(base, {
+      keyword: p.role || '',
+      location: p.location || 'Philippines',
+      workMode: p.workMode || 'all',
+      voiceMode: p.voiceMode || 'all',
+      days: Number(p.days || 0),
+      hasPayOnly: Boolean(p.hasPayOnly),
+      phExplicitOnly: Boolean(p.phExplicitOnly),
+      hiddenIds,
+    });
+    return raw.length;
+  });
+  presetCountCacheKey = cacheKey;
+  return presetCountsCached;
+}
 
 function applySearchPreset(item) {
   role.value = item.role || '';
@@ -1459,7 +1516,8 @@ function applySearchPreset(item) {
     const validAge = [...age.options].some(o => o.value === String(item.days)) ? String(item.days) : '7';
     age.value = validAge;
   }
-  if (sourceInput && item.source) sourceInput.value = item.source;
+  if (sourceInput) sourceInput.value = item.source || 'all';
+  if (voiceInput) voiceInput.value = item.voiceMode || 'all';
   if (timezoneInput) timezoneInput.value = item.timezone || 'all';
   if (levelInput) levelInput.value = item.level || 'all';
   if (typeInput) typeInput.value = item.contractType || 'all';
@@ -1496,10 +1554,12 @@ function renderSavedSearches() {
   }
   if (!chips) return;
   chips.hidden = false;
+  const liveCounts = computeQuickPresetCounts();
   chips.replaceChildren(
     element('span', 'Presets:', 'fit-row-label'),
-    ...QUICK_FILTER_PRESETS.map(preset => {
-      const btn = button(preset.label, () => applySearchPreset(preset), 'mini-pill preset-quick-chip');
+    ...QUICK_FILTER_PRESETS.map((preset, i) => {
+      const countSuffix = liveCounts.length ? ` (${liveCounts[i]})` : '';
+      const btn = button(`${preset.label}${countSuffix}`, () => applySearchPreset(preset), 'mini-pill preset-quick-chip');
       return btn;
     }),
     ...savedSearches.map((item, idx) => {
@@ -1533,6 +1593,7 @@ byId('save-search-btn')?.addEventListener('click', () => {
     exclude: excludeInput?.value.trim() || '',
     location: locationInput.value,
     workMode,
+    voiceMode: voiceInput?.value || 'all',
     days: age?.value || '7',
     source: sourceInput?.value || 'all',
     timezone: timezoneInput?.value || 'all',
@@ -1836,6 +1897,7 @@ byId('clear-role')?.addEventListener('click', () => {
 function updateFilterBadges() {
   const advCount = [
     byId('exclude-role')?.value?.trim(),
+    byId('voice-filter')?.value && byId('voice-filter')?.value !== 'all',
     byId('timezone-filter')?.value !== 'all',
     byId('level-filter')?.value !== 'all',
     byId('type-filter')?.value !== 'all',
@@ -1845,7 +1907,7 @@ function updateFilterBadges() {
   if (summaryEl) {
     summaryEl.textContent = advCount
       ? `⚙ More filters (${advCount} active)`
-      : '⚙ More filters (exclude, timezone, level, contract, min pay)';
+      : '⚙ More filters (exclude, non-voice, timezone, level, contract, min pay)';
   }
   const activePillsCount = [
     Boolean(role.value.trim()),
@@ -1932,6 +1994,7 @@ byId('reset-filters-btn')?.addEventListener('click', () => {
   if (byId('location')) byId('location').value = 'Philippines';
   if (byId('source-filter')) byId('source-filter').value = 'all';
   if (byId('age')) byId('age').value = '7';
+  if (byId('voice-filter')) byId('voice-filter').value = 'all';
   if (byId('timezone-filter')) byId('timezone-filter').value = 'all';
   if (byId('level-filter')) byId('level-filter').value = 'all';
   if (byId('type-filter')) byId('type-filter').value = 'all';
@@ -1947,7 +2010,7 @@ byId('reset-filters-btn')?.addEventListener('click', () => {
   showToast('Filters reset');
 });
 
-for (const fid of ['role', 'exclude-role', 'location', 'source-filter', 'age', 'timezone-filter', 'level-filter', 'type-filter', 'min-pay-filter']) {
+for (const fid of ['role', 'exclude-role', 'location', 'source-filter', 'age', 'voice-filter', 'timezone-filter', 'level-filter', 'type-filter', 'min-pay-filter']) {
   byId(fid)?.addEventListener('input', updateFilterBadges);
   byId(fid)?.addEventListener('change', updateFilterBadges);
 }
@@ -1955,6 +2018,17 @@ for (const fid of ['role', 'exclude-role', 'location', 'source-filter', 'age', '
 role.addEventListener('input', () => {
   if (activePageName === 'jobs' && byId('topbar-search') && byId('topbar-search').value !== role.value) {
     byId('topbar-search').value = role.value;
+  }
+});
+
+role.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && role.value && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    event.stopPropagation();
+    role.value = '';
+    if (byId('topbar-search') && activePageName === 'jobs') byId('topbar-search').value = '';
+    updateFilterBadges();
+    resetResults({ sync: true });
   }
 });
 
@@ -1977,6 +2051,14 @@ byId('topbar-search')?.addEventListener('input', event => {
 });
 
 byId('topbar-search')?.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && event.target.value && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    event.stopPropagation();
+    clearTimeout(topbarSearchTimer);
+    event.target.value = '';
+    applyTopbarSearch('');
+    return;
+  }
   if (event.key !== 'Enter') return;
   event.preventDefault();
   clearTimeout(topbarSearchTimer);
@@ -2475,6 +2557,12 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
   }
   const langBadge = extractLanguageBadge(job);
   if (langBadge) badges.append(element('span', langBadge, 'job-tag fj-lang-tag'));
+  const voiceMeta = classifyVoiceSetup(job);
+  if (voiceMeta.explicit && voiceMeta.label) {
+    const vTag = element('span', voiceMeta.label, `job-tag ${voiceMeta.mode === 'non-voice' ? 'voice-nonvoice' : 'voice-calls'}`);
+    vTag.title = voiceMeta.detail;
+    badges.append(vTag);
+  }
   const expBadge = extractExperienceYears(job);
   if (expBadge) badges.append(element('span', expBadge, 'job-tag'));
   const friction = extractHiringFriction(job);
@@ -2689,6 +2777,194 @@ function jobEligibility(job) {
   return { label: 'Eligibility unclear', detail: 'Philippine hiring eligibility is unclear. Check the employer’s posting.' };
 }
 
+function buildInstantReconVerdict(job, fit, pay) {
+  const voice = classifyVoiceSetup(job);
+  const shift = detectPhShiftMeta(job);
+  const arrangement = detectEmploymentArrangement(job);
+  const tools = extractTechStackTools(job).slice(0, 4);
+  const signal = computeHiringSignal(job);
+  const hw = extractHardwareSpecs(job);
+  const friction = extractHiringFriction(job);
+  const elig = jobEligibility(job);
+
+  const coreParts = [
+    voice.label ? `${voice.label.replace(/^[^\w]+/, '').trim()} workflow` : 'Remote / digital execution',
+    shift ? shift.label.replace(/^[^\w]+/, '').trim() : 'hours unstated',
+    tools.length ? `using ${tools.join(', ')}` : '',
+  ].filter(Boolean);
+  const bullet1 = `Core daily work: ${coreParts.join(' · ')}.`;
+
+  const watchParts = [
+    elig.label,
+    arrangement ? arrangement.label.replace(/^[^\w]+/, '').trim() : 'contract setup unstated',
+    pay ? `pay listed (${pay})` : 'pay undisclosed',
+    hw.length ? `specs: ${hw.slice(0, 2).join(', ')}` : '',
+    friction && friction.label !== '⚡ Direct Apply' ? friction.label : '',
+    signal.label,
+  ].filter(Boolean);
+  const bullet2 = `Watch-outs & terms: ${watchParts.join(' · ')}.`;
+
+  const matched = fit?.matched?.slice(0, 3) || [];
+  const missing = fit?.missing?.slice(0, 2) || [];
+  const bullet3 = matched.length
+    ? `Best pitch angle: Lead with your ${matched.join(', ')} experience${missing.length ? ` and weave ${missing.join(' & ')} into your Forge résumé` : ''}.`
+    : `Best pitch angle: Highlight high-accuracy remote execution, SLA reliability, and relevant tools${tools.length ? ` (${tools.slice(0, 2).join(', ')})` : ''}.`;
+
+  return [bullet1, bullet2, bullet3];
+}
+
+async function fetchGeminiReconVerdict(job, apiKey) {
+  const desc = String(job?.description || '').slice(0, 3200);
+  const prompt = `Summarize this job posting for a Filipino remote applicant in exactly 3 concise plain-text lines (no markdown bullets, one line per item, max 24 words each):\n1) Core daily work:\n2) Watch-outs & requirements:\n3) Best application pitch angle:\n\nRole: ${job?.title || ''} at ${job?.company || ''}\nLocation: ${job?.location || ''}\nDescription:\n${desc}`;
+  const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.25, maxOutputTokens: 220 },
+    }),
+    signal: AbortSignal.timeout(8500),
+  });
+  if (!resp.ok) throw new Error('Gemini request failed');
+  const data = await resp.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const lines = rawText
+    .split(/\r?\n/)
+    .map(l => l.replace(/^(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .filter(l => l.length >= 12)
+    .slice(0, 3);
+  return lines.length >= 2 ? lines : null;
+}
+
+function buildCleanJobDescriptionText(job, applyUrlStr = '') {
+  const cleanLines = String(decodePostingText(job?.description || ''))
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l && !isAtsNoiseLine(l));
+  const header = [
+    `${job?.title || 'Job Opening'}${job?.company ? ` — ${job.company}` : ''}`,
+    formatJobLocation(job).short,
+    applyUrlStr || '',
+  ].filter(Boolean).join('\n');
+  return `${header}\n\n${cleanLines.join('\n')}`.trim();
+}
+
+function downloadJobCalendarIcs(job, applyUrlStr = '') {
+  const rawDesc = String(job?.description || '');
+  let targetDate = null;
+  const closeMatch = rawDesc.match(/\b(?:apply\s+(?:by|before)|application\s+deadline|applications?\s+close(?:\s+on)?|closing\s+date)\s*[:–-]?\s*([A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:,\s*20\d{2})?|\d{1,2}\s+[A-Z][a-z]{2,8}\.?(?:\s+20\d{2})?|20\d{2}-\d{2}-\d{2})/i);
+  if (closeMatch?.[1]) {
+    let candidateStr = closeMatch[1].trim();
+    if (!/\b20\d{2}\b/.test(candidateStr)) candidateStr += `, ${new Date().getFullYear()}`;
+    const parsedMs = Date.parse(candidateStr);
+    if (Number.isFinite(parsedMs) && parsedMs > Date.now() - 86400000) {
+      targetDate = new Date(parsedMs);
+      targetDate.setHours(10, 0, 0, 0);
+    }
+  }
+  if (!targetDate) {
+    targetDate = new Date(Date.now() + 24 * 3600000);
+    targetDate.setHours(10, 0, 0, 0);
+  }
+  const endDate = new Date(targetDate.getTime() + 45 * 60000);
+  const toIcsUtc = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const escIcs = s => String(s || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, '\\$&');
+  const summary = `Apply: ${job?.title || 'Quest'} @ ${job?.company || 'Employer'}`;
+  const notes = [
+    `GATEWORK Quest Reminder: ${job?.title || ''} (${job?.company || 'Employer'})`,
+    applyUrlStr ? `Portal: ${applyUrlStr}` : '',
+    extractCompensation(rawDesc) ? `Pay: ${extractCompensation(rawDesc)}` : '',
+  ].filter(Boolean).join('\n');
+  const icsLines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//GATEWORK//Quest Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:gatework-${encodeURIComponent(job?.id || Date.now())}@gatework.app`,
+    `DTSTAMP:${toIcsUtc(new Date())}`,
+    `DTSTART:${toIcsUtc(targetDate)}`,
+    `DTEND:${toIcsUtc(endDate)}`,
+    `SUMMARY:${escIcs(summary)}`,
+    `DESCRIPTION:${escIcs(notes)}`,
+    ...(applyUrlStr ? [`URL:${applyUrlStr}`] : []),
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const slug = String(job?.company || job?.title || 'quest').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'quest';
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `gatework-${slug}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+  showToast('📅 Calendar reminder (.ics) downloaded ✓');
+}
+
+function printQuestDossier(job, { fit, pay, payInfo, rankTier, pct }) {
+  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const apply = externalUrl(job?.applyUrl || job?.url);
+  const loc = formatJobLocation(job).all.join(' · ') || 'Location not listed';
+  const elig = jobEligibility(job);
+  const shift = detectPhShiftMeta(job);
+  const voice = classifyVoiceSetup(job);
+  const arrangement = detectEmploymentArrangement(job);
+  const tools = extractTechStackTools(job);
+  const hw = extractHardwareSpecs(job);
+  const tax = payInfo && !excludesPhilippines(job) ? estimatePhTakeHome(payInfo.phpMonthly) : null;
+  const { summary, sections } = descriptionParts(job?.description || '');
+
+  let secHtml = '';
+  for (const [label, items] of sections) {
+    if (!items.length) continue;
+    secHtml += `<h3>${esc(label)}</h3><ul>${items.slice(0, 8).map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+  }
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${esc(job?.title || 'Quest Dossier')} — GATEWORK</title>
+<style>
+  body { font: 13px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; color: #0f172a; max-width: 760px; margin: 24px auto; padding: 0 18px; }
+  header { border-bottom: 2px solid #0284c7; padding-bottom: 10px; margin-bottom: 14px; }
+  .kicker { font: 700 11px/1 ui-monospace, monospace; letter-spacing: .12em; color: #0284c7; text-transform: uppercase; }
+  h1 { margin: 4px 0; font-size: 20px; }
+  .meta { color: #475569; font-size: 12.5px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 14px; }
+  .grid div strong { display: block; font-size: 11px; text-transform: uppercase; color: #64748b; }
+  h3 { font-size: 13.5px; margin: 14px 0 5px; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; }
+  ul { margin: 4px 0 10px; padding-left: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+  .chip { padding: 2px 8px; border-radius: 999px; border: 1px solid #94a3b8; font-size: 11.5px; }
+  @media print { body { margin: 0; } }
+</style></head><body>
+<header>
+  <div class="kicker">GATEWORK · 1-Page Hunter Quest Dossier</div>
+  <h1>${esc(job?.title || 'Job Listing')}</h1>
+  <div class="meta">${esc(job?.company || 'Employer')} · ${esc(loc)}${pct !== null ? ` · ${esc(String(rankTier || '').toUpperCase())}-RANK (${pct}% Match)` : ''}</div>
+  ${apply ? `<div class="meta">${esc(apply)}</div>` : ''}
+</header>
+<div class="grid">
+  <div><strong>Eligibility</strong>${esc(elig.label)} — ${esc(elig.detail)}</div>
+  <div><strong>Compensation</strong>${esc(pay || 'Not disclosed')}${tax ? ` (~₱${tax.freelanceNet.toLocaleString()}/mo 8% contractor net)` : ''}</div>
+  <div><strong>Shift &amp; Setup</strong>${esc([voice.label, shift?.label, arrangement?.label].filter(Boolean).join(' · ') || 'Standard / Unstated')}</div>
+  <div><strong>Hardware &amp; Stack</strong>${esc([...hw, ...tools.slice(0, 5)].join(', ') || 'None specified')}</div>
+</div>
+${fit ? `<h3>Résumé Skill Alignment</h3><div class="chips">${fit.matched.map(k => `<span class="chip">✓ ${esc(k)}</span>`).join('')}${fit.missing.map(k => `<span class="chip">Gap: ${esc(k)}</span>`).join('')}</div>` : ''}
+${summary ? `<h3>Executive Summary</h3><p>${esc(summary)}</p>` : ''}
+${secHtml}
+</body></html>`;
+
+  const win = window.open('', '_blank', 'width=840,height=780');
+  if (!win) {
+    showToast('Allow pop-ups to print Quest Dossier');
+    return;
+  }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { try { win.print(); } catch {} }, 180);
+}
+
 function createQuestBriefing(job, fit, pay, rankTier) {
   const panel = element('section', '', 'detail-section quest-briefing');
   panel.dataset.rankTier = rankTier;
@@ -2698,15 +2974,82 @@ function createQuestBriefing(job, fit, pay, rankTier) {
   title.id = 'quest-briefing-title';
   panel.setAttribute('aria-labelledby', title.id);
   headRow.append(title);
+
+  const headActions = element('div', '', 'quest-briefing-head-actions');
+  const verdictBox = element('div', '', 'fj-recon-verdict');
+  verdictBox.hidden = true;
+  let verdictLoadedAi = false;
+
+  const renderVerdictList = (bullets, sourceTag) => {
+    const vHead = element('div', '', 'fj-recon-verdict-head');
+    vHead.append(element('span', `✦ ${sourceTag}`));
+    const ul = document.createElement('ul');
+    for (const b of bullets) ul.append(element('li', b));
+    verdictBox.replaceChildren(vHead, ul);
+  };
+
+  const verdictBtn = button('✦ Recon Verdict', async () => {
+    verdictBox.hidden = !verdictBox.hidden;
+    verdictBtn.setAttribute('aria-pressed', String(!verdictBox.hidden));
+    if (verdictBox.hidden) return;
+    if (!verdictBox.childElementCount) {
+      renderVerdictList(buildInstantReconVerdict(job, fit, pay), 'System Recon Verdict');
+    }
+    let gemKey = '';
+    try { gemKey = (localStorage.getItem('job-radar-gemini-key') || '').trim(); } catch {}
+    if (gemKey && !verdictLoadedAi) {
+      verdictLoadedAi = true;
+      try {
+        const aiBullets = await fetchGeminiReconVerdict(job, gemKey);
+        if (aiBullets && verdictBox.isConnected) {
+          renderVerdictList(aiBullets, 'Gemini AI Recon Verdict');
+        }
+      } catch {}
+    }
+  }, 'mini-pill');
+  verdictBtn.setAttribute('aria-pressed', 'false');
+  verdictBtn.title = 'Generate instant 3-bullet executive breakdown of daily duties, watch-outs & pitch angle';
+  headActions.append(verdictBtn);
+
   if (fit && (fit.matched.length || fit.missing.length)) {
     const forgeShortcut = button('✨ Tailor in Forge', () => application.open(job), 'mini-pill quest-forge-shortcut');
-    headRow.append(forgeShortcut);
+    forgeShortcut.title = 'Open tailored résumé & cover letter in Application Forge [G]';
+    headActions.append(forgeShortcut);
   }
+  headRow.append(headActions);
+
   const facts = element('dl', '', 'quest-briefing-facts');
   const matched = fit?.matched.slice(0, 5) || [];
   const missing = fit?.missing.slice(0, 5) || [];
 
   facts.append(element('dt', 'Eligibility'), element('dd', jobEligibility(job).detail));
+
+  const voiceSetup = classifyVoiceSetup(job);
+  const arrangement = detectEmploymentArrangement(job);
+  const payoutRails = extractPayoutInfo(job);
+  const hiringSignal = computeHiringSignal(job);
+  if (voiceSetup.label || arrangement || payoutRails.length || hiringSignal) {
+    const setupWrap = element('div', '', 'quest-skill-checklist');
+    const sigTag = element('span', hiringSignal.label, `job-tag signal-${hiringSignal.tier}`);
+    sigTag.title = hiringSignal.detail;
+    setupWrap.append(sigTag);
+    if (voiceSetup.label) {
+      const vChip = element('span', voiceSetup.label, `job-tag ${voiceSetup.mode === 'non-voice' ? 'voice-nonvoice' : 'voice-calls'}`);
+      vChip.title = voiceSetup.detail;
+      setupWrap.append(vChip);
+    }
+    if (arrangement) {
+      const arrChip = element('span', arrangement.label, arrangement.kind === 'eor-local' ? 'job-tag match' : 'job-tag');
+      arrChip.title = arrangement.detail;
+      setupWrap.append(arrChip);
+    }
+    for (const rail of payoutRails) {
+      setupWrap.append(element('span', rail, 'job-tag pay'));
+    }
+    const setupDd = element('dd', '');
+    setupDd.append(setupWrap);
+    facts.append(element('dt', 'Signal & Contract'), setupDd);
+  }
 
   const shiftMeta = detectPhShiftMeta(job);
   if (shiftMeta) {
@@ -2716,14 +3059,30 @@ function createQuestBriefing(job, fit, pay, rankTier) {
   const expYrs = extractExperienceYears(job);
   const frictionMeta = extractHiringFriction(job);
   const langReq = extractLanguageBadge(job);
-  if (expYrs || frictionMeta || langReq) {
+  const hwSpecs = extractHardwareSpecs(job);
+  if (expYrs || frictionMeta || langReq || hwSpecs.length) {
     const reqWrap = element('div', '', 'quest-skill-checklist');
     if (expYrs) reqWrap.append(element('span', expYrs, 'job-tag'));
     if (langReq) reqWrap.append(element('span', langReq, 'job-tag fj-lang-tag'));
     if (frictionMeta) reqWrap.append(element('span', `${frictionMeta.label} · ${frictionMeta.detail}`, 'job-tag'));
+    for (const spec of hwSpecs) reqWrap.append(element('span', spec, 'job-tag'));
     const reqDd = element('dd', '');
     reqDd.append(reqWrap);
-    facts.append(element('dt', 'Requirements & Process'), reqDd);
+    facts.append(element('dt', hwSpecs.length ? 'Requirements & WFH Specs' : 'Requirements & Process'), reqDd);
+  }
+
+  const stackTools = extractTechStackTools(job);
+  if (stackTools.length) {
+    const myTermSet = new Set((profile?.terms || []).map(t => t.toLowerCase()));
+    const stackWrap = element('div', '', 'quest-skill-checklist');
+    for (const tool of stackTools) {
+      const toolTokens = tool.toLowerCase().match(/[a-z0-9+#]{2,}/g) || [];
+      const inResume = myTermSet.size > 0 && toolTokens.some(tok => myTermSet.has(tok) || myTermSet.has(tok.replace(/s$/, '')));
+      stackWrap.append(element('span', inResume ? `✓ ${tool}` : tool, inResume ? 'job-tag match' : 'job-tag'));
+    }
+    const stackDd = element('dd', '');
+    stackDd.append(stackWrap);
+    facts.append(element('dt', 'Tools & Stack'), stackDd);
   }
 
   const perks = extractJobPerks(job);
@@ -2781,7 +3140,7 @@ function createQuestBriefing(job, fit, pay, rankTier) {
     element('dt', 'Before you apply'),
     element('dd', checks.join(' ') || 'Confirm the requirements and terms on the employer’s posting.')
   );
-  briefingContent.append(headRow, facts);
+  briefingContent.append(headRow, verdictBox, facts);
   panel.append(briefingContent);
   return panel;
 }
@@ -2845,6 +3204,8 @@ function showJob(job) {
   const detailPayInfo = parseCompensationPhp(job.description);
   const detailPayBadge = pay ? formatNormalizedPayBadge(pay, detailPayInfo) : '';
   const detailShift = detectPhShiftMeta(job);
+  const detailVoice = classifyVoiceSetup(job);
+  const detailSignal = computeHiringSignal(job);
   const detailTrust = getSourceTrustMeta(job);
   const detailDeadline = extractApplicationDeadline(job);
   const apply = externalUrl(job.applyUrl || job.url);
@@ -2857,7 +3218,9 @@ function showJob(job) {
     [detailPayBadge, 'job-tag pay'],
     [detailTrust.label, `job-tag ${detailTrust.cls}`],
     [verifiedHost ? `🔒 ${verifiedHost}` : '', 'job-tag fj-domain-pill'],
+    [detailVoice.label, `job-tag ${detailVoice.mode === 'non-voice' ? 'voice-nonvoice' : 'voice-calls'}`],
     [detailShift?.label || '', 'job-tag fj-shift-tag'],
+    [detailSignal.tier === 'high' ? detailSignal.label : '', 'job-tag signal-high'],
     [detailDeadline, 'job-tag warn'],
     [job.mergedSlotCount > 1 ? `Merged ${job.mergedSlotCount} city slots` : '', 'job-tag'],
     [job.kind, 'job-tag'],
@@ -2872,6 +3235,7 @@ function showJob(job) {
   const actions = element('div', '', 'actions detail-actions-clean');
   if (apply) {
     const applyLink = actionLink('Apply on employer site ↗', apply);
+    applyLink.title = 'Open employer application portal [Enter]';
     applyLink.addEventListener('click', () => {
       if (!tracker.getStatus(job) || tracker.getStatus(job) === 'Saved') {
         pendingApplyJob = job;
@@ -2910,6 +3274,7 @@ function showJob(job) {
     message.textContent = applied ? 'Marked as Applied in your Quest Log.' : 'Already marked as Applied.';
   });
   markAppliedBtn.id = 'apply-current-job';
+  markAppliedBtn.title = 'Mark this quest as Applied in Pipeline [A]';
   actions.append(markAppliedBtn);
 
   const save = button('Save', () => {
@@ -2925,6 +3290,7 @@ function showJob(job) {
     message.textContent = saved ? 'Saved to your pipeline.' : 'Already saved.';
   });
   save.id = 'save-current-job';
+  save.title = 'Save or unsave quest in Pipeline [S]';
   actions.append(save, findJobsTools.compareButton(job));
 
   // Clean overflow menu (⋯ More) for secondary recon & utility tools
@@ -3001,7 +3367,27 @@ function showJob(job) {
     }
     moreMenu.open = false;
   });
-  moreList.append(copySumBtn);
+  const copyCleanJdBtn = button('📄 Copy clean description', async () => {
+    const cleanText = buildCleanJobDescriptionText(job, apply);
+    try {
+      await navigator.clipboard.writeText(cleanText);
+      showToast('Clean job description copied ✓');
+    } catch {
+      message.textContent = 'Clipboard unavailable in this browser context.';
+    }
+    moreMenu.open = false;
+  });
+  const calendarIcsBtn = button('📅 Calendar reminder (.ics)', () => {
+    moreMenu.open = false;
+    downloadJobCalendarIcs(job, apply);
+  });
+  const printDossierBtn = button('🖨 Print quest briefing', () => {
+    moreMenu.open = false;
+    const fitNow = profile ? analyzeJobFit(job, profile) : null;
+    const { tier: rTier, percent: rPct } = getGateRating(fitNow, Boolean(profile));
+    printQuestDossier(job, { fit: fitNow, pay, payInfo: detailPayInfo, rankTier: rTier, pct: rPct });
+  });
+  moreList.append(copySumBtn, copyCleanJdBtn, calendarIcsBtn, printDossierBtn);
   if (job.company) {
     const intelLink = actionLink('🔍 Company Intel ↗', `https://www.google.com/search?q=${encodeURIComponent(`${job.company} reviews glassdoor salary`)}`);
     const peopleLink = actionLink('💼 LinkedIn Recon ↗', `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${job.company} recruiter`)}`);
@@ -3040,6 +3426,18 @@ function showJob(job) {
 
   const fitCheck = profile ? analyzeJobFit(job, profile) : null;
   const { tier: rankTier, percent: pct } = getGateRating(fitCheck, Boolean(profile));
+  if (openedNewGate && pct !== null && pct >= 80 && job.source !== 'Pasted posting') {
+    const todayPht = getPhtDateString();
+    if (soloState.lastSRankReconDate !== todayPht) {
+      soloState.lastSRankReconDate = todayPht;
+      const { goldGain } = grantScaledReward({ bonusGold: 2 });
+      saveSoloState({ sync: true, rerender: true });
+      if (goldGain > 0) {
+        spawnXpPopup(`🪙 +${goldGain} G · S-RANK RECON`, { gold: true });
+        showToast(`⚡ Daily S-Rank Discovery Bonus: +${goldGain} Hunter Gold!`);
+      }
+    }
+  }
   const detailHero = element('section', '', 'sl-detail-hero');
   detailHero.dataset.rankTier = rankTier;
   detailHero.classList.toggle('quest-gate-reveal', openedNewGate);
@@ -3326,8 +3724,10 @@ function showJob(job) {
   }
 
   const applicationBox = element('div', '', 'actions fj-application-actions');
+  const genAppBtn = button('✨ Generate application', () => application.open(job), 'sl-gen-app-btn');
+  genAppBtn.title = 'Tailor résumé & cover letter in Application Forge [G]';
   applicationBox.append(
-    button('✨ Generate application', () => application.open(job), 'sl-gen-app-btn'),
+    genAppBtn,
     button('⚔ Mock Boss', () => openPrepDialog(job, { focusBoss: true })),
     button('Prep & Follow-up', () => openPrepDialog(job))
   );
@@ -3367,7 +3767,9 @@ function showJob(job) {
     const full = element('details', '', 'description-toggle');
     const descBox = element('div', '', 'job-description');
     renderHighlightedDescription(descBox, description, profile);
-    full.append(element('summary', 'Full job description (keywords highlighted)'), descBox);
+    const fullSum = element('summary', 'Full job description (keywords highlighted)');
+    fullSum.title = 'Toggle full job description [Space]';
+    full.append(fullSum, descBox);
     reading.append(full);
   } else {
     reading.append(element('p', 'The source did not include a full description. Open the employer link above for complete details.'));
@@ -3382,10 +3784,10 @@ function showJob(job) {
   stickyTitle.append(element('strong', job.title), element('span', job.company || ''));
   const stickyActs = element('div', '', 'sl-sticky-detail-actions');
   const prevQuestBtn = button('←', () => stepSelectedQuest(-1), 'mini-pill');
-  prevQuestBtn.title = 'Previous quest (k)';
+  prevQuestBtn.title = 'Previous quest [K]';
   prevQuestBtn.setAttribute('aria-label', 'Previous quest');
   const nextQuestBtn = button('→', () => stepSelectedQuest(1), 'mini-pill');
-  nextQuestBtn.title = 'Next quest (j)';
+  nextQuestBtn.title = 'Next quest [J]';
   nextQuestBtn.setAttribute('aria-label', 'Next quest');
   stickyActs.append(prevQuestBtn, nextQuestBtn);
   if (apply) {
@@ -3491,6 +3893,7 @@ function updateGateRadar() {
 }
 
 function renderRadarView(matches, availableCount, allEligibleMatches = null) {
+  syncRadarClassAura();
   updateManaRadarSelection = renderManaRadar(byId('sl-mana-radar'), matches, {
     availableCount,
     allMatches: allEligibleMatches || matches,
@@ -3570,6 +3973,7 @@ function suggestFilterChanges(empty, opts) {
     add('keyword', '', 'Clear keyword', () => { role.value = ''; });
   }
   add('exclude', '', 'Clear excluded keywords', () => { excludeInput.value = ''; });
+  add('voiceMode', 'all', 'Include voice & non-voice setups', () => { if (voiceInput) voiceInput.value = 'all'; });
   add('timezone', 'all', 'Include all time zones', () => { timezoneInput.value = 'all'; });
   add('level', 'all', 'Include all seniority levels', () => { levelInput.value = 'all'; });
   add('contractType', 'all', 'Include all contract types', () => { typeInput.value = 'all'; });
@@ -3588,12 +3992,14 @@ function suggestFilterChanges(empty, opts) {
     const matches = selectJobs(base, { ...opts, [item.property]: item.value, hiddenIds });
     return { ...item, count: filterByGateRank(filterListingView(matches)).length };
   }).filter(item => item.count > 0).sort((a, b) => b.count - a.count).slice(0, 3);
-  for (const item of ranked) {
+  ranked.forEach((item, idx) => {
+    const cls = idx === 0 && gateRankFilter === 'all' ? 'primary' : '';
     empty.append(button(`${item.label} · ${item.count} ${item.count === 1 ? 'job' : 'jobs'}`, () => {
       item.action();
+      updateFilterBadges();
       resetResults({ sync: item.property !== 'searchScope' });
-    }));
-  }
+    }, cls));
+  });
   return ranked.length;
 }
 
@@ -3698,7 +4104,7 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
     }
     // #2 Company Flood Grouping (max 2 per company unless expanded or searching by employer)
     const displaySlice = [];
-    if (searchScope.value === 'employer' || source !== 'all') {
+    if (searchScope.value === 'employer' || (source !== 'all' && !source.startsWith('group:'))) {
       for (const m of matches.slice(0, visibleCount)) displaySlice.push(m);
     } else {
       const coTotals = new Map();
@@ -3756,13 +4162,14 @@ function renderResults() {
   const exclude = excludeInput?.value.trim() || '';
   const location = locationInput.value;
   const source = sourceInput.value;
+  const voiceMode = voiceInput?.value || 'all';
   const timezone = timezoneInput?.value || 'all';
   const level = levelInput?.value || 'all';
   const contractType = typeInput?.value || 'all';
   const minPayPhp = Number(minPayInput?.value || 0);
   const days = Number(age.value);
   const boardQuery = keyword || profile?.groups[0]?.label || '';
-  writeLocal(filtersKey, { role: keyword, searchScope: searchScope.value, exclude, location, source, liveAge: age.value, workMode, timezone, level, contractType, minPayPhp });
+  writeLocal(filtersKey, { role: keyword, searchScope: searchScope.value, exclude, location, source, liveAge: age.value, workMode, voiceMode, timezone, level, contractType, minPayPhp });
 
   byId('summary').textContent = [boardQuery || 'All roles', location, age.selectedOptions[0].text].join(' · ');
   renderBoards(boardQuery, location, days);
@@ -3775,6 +4182,7 @@ function renderResults() {
     days,
     source,
     workMode,
+    voiceMode,
     timezone,
     level,
     contractType,
@@ -3912,6 +4320,7 @@ async function applyFeedSnapshot(jobs, checkedFeeds, { redraw = true } = {}) {
     topSkills = extractTopSkills(jobs, 8);
     renderSkillCloud();
   }
+  renderSavedSearches();
   if (redraw) renderResults();
 }
 
@@ -3937,6 +4346,7 @@ function hydrateCachedJobsOnBoot() {
         topSkills = extractTopSkills(allJobs, 8);
         renderSkillCloud();
       }
+      renderSavedSearches();
       renderResults();
       const status = byId('feed-status');
       if (status) status.textContent = `Showing ${allJobs.length} cached roles · Syncing live sources…`;
@@ -7668,3 +8078,70 @@ const jobHunt = initJobHunt({
     };
   },
 });
+
+(function initWorkbenchSplitResizer() {
+  const resizer = byId('fj-split-resizer');
+  const workbench = resizer?.closest('.workbench');
+  if (!resizer || !workbench) return;
+  const splitStorageKey = 'gatework-workbench-split';
+  const clampPct = v => Math.max(30, Math.min(52, Number(v) || 39.5));
+
+  const applySplitPct = pct => {
+    const clean = Number(clampPct(pct).toFixed(1));
+    workbench.style.setProperty('--fj-left-col', `${clean}%`);
+    resizer.setAttribute('aria-valuenow', String(clean));
+    return clean;
+  };
+
+  resizer.setAttribute('aria-valuemin', '30');
+  resizer.setAttribute('aria-valuemax', '52');
+  const storedSplit = Number(readLocal(splitStorageKey, 0));
+  if (storedSplit >= 30 && storedSplit <= 52) {
+    applySplitPct(storedSplit);
+  } else {
+    resizer.setAttribute('aria-valuenow', '39.5');
+  }
+
+  let dragging = false;
+  resizer.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || matchMedia('(max-width: 860px)').matches) return;
+    dragging = true;
+    resizer.classList.add('is-dragging');
+    resizer.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  resizer.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const rect = workbench.getBoundingClientRect();
+    if (rect.width < 560) return;
+    const rawPct = ((e.clientX - rect.left) / rect.width) * 100;
+    applySplitPct(rawPct);
+  });
+
+  const endDrag = e => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('is-dragging');
+    try { resizer.releasePointerCapture(e.pointerId); } catch {}
+    const cur = Number(resizer.getAttribute('aria-valuenow') || 39.5);
+    writeLocal(splitStorageKey, cur);
+  };
+  resizer.addEventListener('pointerup', endDrag);
+  resizer.addEventListener('pointercancel', endDrag);
+
+  resizer.addEventListener('dblclick', () => {
+    workbench.style.removeProperty('--fj-left-col');
+    resizer.setAttribute('aria-valuenow', '39.5');
+    try { localStorage.removeItem(splitStorageKey); } catch {}
+    showToast('Split view width reset');
+  });
+
+  resizer.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const cur = Number(resizer.getAttribute('aria-valuenow') || 39.5);
+    const next = applySplitPct(cur + (e.key === 'ArrowRight' ? 2 : -2));
+    writeLocal(splitStorageKey, next);
+  });
+})();

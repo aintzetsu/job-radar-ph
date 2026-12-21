@@ -232,6 +232,7 @@ export function defaultSoloState(todayPht = getPhtDateString()) {
     skillActiveUntil: {},
     jejuClaimedWeek: '',
     orbBestGrade: '',
+    lastSRankReconDate: '',
     daily: {
       date: todayPht,
       reviewed: 0,
@@ -288,6 +289,7 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
     skillActiveUntil: cleanTimers(raw.skillActiveUntil),
     jejuClaimedWeek: typeof raw.jejuClaimedWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.jejuClaimedWeek) ? raw.jejuClaimedWeek : '',
     orbBestGrade: typeof raw.orbBestGrade === 'string' ? raw.orbBestGrade.slice(0, 24) : '',
+    lastSRankReconDate: typeof raw.lastSRankReconDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastSRankReconDate) ? raw.lastSRankReconDate : '',
     daily: sameDay
       ? {
           date: todayPht,

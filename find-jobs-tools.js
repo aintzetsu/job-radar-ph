@@ -7,6 +7,8 @@ const prefKey = 'gatework-find-jobs-preferences';
 const shiftRequired = /\b(?:night shifts?|graveyard shifts?|overnight (?:shifts?|hours|schedule)|third shift|3rd shift)\b/i;
 const nightOptional = /\b(?:optional|bonus|preferred but not required|available on request|overnight experience)\b/i;
 const nightExcluded = /\b(?:no|without)\s+(?:mandatory\s+)?(?:night shifts?|graveyard shifts?|overnight (?:shifts?|hours|schedule))\b/i;
+const seniorTitlePattern = /\b(?:senior|sr\.?|staff|principal|lead|director|\bvp\b|vice\s+president|head\s+of|chief|phd|doctorate|postdoc)\b/i;
+const seniorDescRequiredPattern = /\b(?:phd\s+required|must\s+(?:have|hold)\s+a\s+phd|(?:8|9|10|12|15)\+\s*years?\s+of\s+(?:relevant\s+)?experience)\b/i;
 
 function node(tag, text, className) {
   const result = document.createElement(tag);
@@ -52,14 +54,29 @@ export function evaluateDealBreakers(job, prefs) {
     if (isNight) return { include: false, hints };
     if (!/\b(?:day shift|daytime hours|no night shifts?|flexible schedule)\b/i.test(text)) hints.push('Check working hours');
   }
+  if (prefs.noSenior) {
+    if (seniorTitlePattern.test(job.title || '') || seniorDescRequiredPattern.test(job.description || '')) {
+      return { include: false, hints };
+    }
+    if (/\b(?:[567])\+\s*years?\s+of\s+(?:relevant\s+)?experience\b/i.test(job.description || '')) {
+      hints.push('Check 5+ yrs req');
+    }
+  }
   return { include: true, hints };
 }
 
 function loadPrefs() {
   try {
     const value = JSON.parse(localStorage.getItem(prefKey) || '{}');
-    return { remote: value?.remote === true, ph: value?.ph === true, noNight: value?.noNight === true };
-  } catch { return { remote: false, ph: false, noNight: false }; }
+    return {
+      remote: value?.remote === true,
+      ph: value?.ph === true,
+      noNight: value?.noNight === true,
+      noSenior: value?.noSenior === true,
+    };
+  } catch {
+    return { remote: false, ph: false, noNight: false, noSenior: false };
+  }
 }
 
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
@@ -72,7 +89,12 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
 
   const prefSummary = node('summary', '', 'fj-pref-summary');
   const prefChoices = node('div', '', 'fj-pref-choices');
-  for (const [key, label] of [['remote', 'Remote only'], ['ph', 'PH eligible'], ['noNight', 'No night shift']]) {
+  for (const [key, label] of [
+    ['remote', 'Remote only'],
+    ['ph', 'PH eligible'],
+    ['noNight', 'No night shift'],
+    ['noSenior', 'No Senior / Lead / PhD'],
+  ]) {
     const wrap = node('label');
     const check = node('input');
     check.type = 'checkbox';

@@ -1311,8 +1311,8 @@ textarea {
 
 .workbench {
   display: grid;
-  grid-template-columns: minmax(300px, 0.88fr) minmax(0, 1.35fr);
-  gap: 14px;
+  grid-template-columns: minmax(290px, var(--fj-left-col, 39.5%)) 12px minmax(0, 1fr);
+  gap: 2px;
   align-items: start;
 }
 
@@ -2315,6 +2315,10 @@ dialog[open] {
 @media (max-width: 860px) {
   .workbench {
     grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .fj-split-resizer {
+    display: none !important;
   }
   .job-results {
     max-height: 380px;
@@ -5950,10 +5954,10 @@ dialog::backdrop {
   aspect-ratio: 1;
   flex: none;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--mint) 78%, transparent);
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.14), rgba(3, 9, 24, 0.95) 74%);
+  border: 1.5px solid color-mix(in srgb, var(--radar-aura, var(--mint)) 68%, var(--mint));
+  background: radial-gradient(circle, color-mix(in srgb, var(--radar-aura, #38bdf8) 16%, transparent), rgba(3, 9, 24, 0.95) 74%);
   overflow: hidden;
-  box-shadow: 0 0 24px -6px color-mix(in srgb, var(--mint) 65%, transparent), inset 0 0 18px rgba(56, 189, 248, 0.12);
+  box-shadow: 0 0 24px -6px color-mix(in srgb, var(--radar-aura, var(--mint)) 65%, transparent), inset 0 0 18px color-mix(in srgb, var(--radar-aura, #38bdf8) 14%, transparent);
 }
 .sl-radar-ring {
   position: absolute;
@@ -5979,7 +5983,7 @@ dialog::backdrop {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: conic-gradient(from 0deg, color-mix(in srgb, var(--mint) 48%, transparent) 0deg, transparent 62deg, transparent 360deg);
+  background: conic-gradient(from 0deg, color-mix(in srgb, var(--radar-aura, var(--mint)) 48%, transparent) 0deg, transparent 62deg, transparent 360deg);
   animation: slRadarSpin 4.2s linear infinite;
 }
 .sl-radar-blip {
@@ -8201,4 +8205,164 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   color: #047857;
   background: #d1fae5;
   border-color: rgba(5, 150, 105, 0.35);
+}
+
+/* ==========================================================================
+   FIND JOBS BATCH 5 — Split Resizer, Recon Verdict, Voice/Signal Tags
+   ========================================================================== */
+
+.fj-split-resizer {
+  align-self: stretch;
+  min-height: 240px;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  touch-action: none;
+  border-radius: 6px;
+}
+
+.fj-split-resizer::before {
+  content: '';
+  width: 2px;
+  height: 54px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--line-subtle, rgba(148, 163, 184, 0.3)) 85%, transparent);
+  transition: background 150ms ease, height 150ms ease, box-shadow 150ms ease;
+}
+
+.fj-split-resizer:is(:hover, :focus-visible, .is-dragging)::before {
+  height: 88px;
+  background: var(--mint, #38bdf8);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mint, #38bdf8) 75%, transparent);
+}
+
+.fj-split-resizer:focus-visible {
+  outline: none;
+}
+
+.quest-briefing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.quest-briefing-head h4 {
+  margin: 0;
+}
+
+.quest-briefing-head-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fj-recon-verdict {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--mint, #38bdf8) 44%, var(--line-subtle));
+  background: color-mix(in srgb, var(--mint, #38bdf8) 8%, var(--surface-1));
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.fj-recon-verdict[hidden] {
+  display: none !important;
+}
+
+.fj-recon-verdict-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mint, #38bdf8);
+  margin-bottom: 5px;
+}
+
+.fj-recon-verdict ul {
+  margin: 0;
+  padding-left: 17px;
+  display: grid;
+  gap: 4px;
+  color: var(--ink);
+}
+
+[data-theme="light"] .fj-recon-verdict {
+  background: #f0f9ff;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+[data-theme="light"] .fj-recon-verdict-head {
+  color: #0369a1;
+}
+
+.job-tag.voice-nonvoice {
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.11);
+}
+
+.job-tag.voice-calls {
+  border-color: rgba(168, 85, 247, 0.42);
+  color: #d8b4fe;
+  background: rgba(168, 85, 247, 0.11);
+}
+
+.job-tag.signal-high {
+  border-color: rgba(16, 185, 129, 0.46);
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.11);
+}
+
+.job-tag.signal-medium {
+  border-color: rgba(250, 204, 21, 0.38);
+  color: #fde68a;
+  background: rgba(250, 204, 21, 0.09);
+}
+
+.job-tag.signal-low {
+  border-color: rgba(251, 146, 60, 0.45);
+  color: #fdba74;
+  background: rgba(251, 146, 60, 0.11);
+}
+
+[data-theme="light"] .job-tag.voice-nonvoice {
+  color: #0369a1;
+  background: #e0f2fe;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+[data-theme="light"] .job-tag.voice-calls {
+  color: #6d28d9;
+  background: #f3e8ff;
+  border-color: rgba(109, 40, 217, 0.32);
+}
+
+[data-theme="light"] .job-tag.signal-high {
+  color: #047857;
+  background: #d1fae5;
+  border-color: rgba(5, 150, 105, 0.38);
+}
+
+[data-theme="light"] .job-tag.signal-medium {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+[data-theme="light"] .job-tag.signal-low {
+  color: #c2410c;
+  background: #ffedd5;
+  border-color: rgba(234, 88, 12, 0.35);
 }

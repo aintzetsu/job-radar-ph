@@ -34,7 +34,15 @@ import {
   extractApplicationDeadline,
   explainJobFitBreakdown,
   annotateInlinePhpAmounts,
+  classifyVoiceSetup,
+  detectEmploymentArrangement,
+  extractPayoutInfo,
+  extractHardwareSpecs,
+  computeHiringSignal,
+  extractTechStackTools,
+  matchesSourceFilter,
 } from '../jobs.js';
+import { evaluateDealBreakers } from '../find-jobs-tools.js';
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
@@ -1598,4 +1606,88 @@ test('Find Jobs Batch 4: PH Best Fit composite sort and inline foreign-currency 
     },
   ], { location: 'Anywhere', sort: 'ph-fit', now });
   assert.equal(ranked[0].job.id, 'ph-explicit-paid');
+});
+
+test('Find Jobs Batch 5: wildcard search, voice/non-voice classifier, contractor/EOR, payout rails, hardware specs, hiring signal, tech stack, source groups, and noSenior deal-breaker', () => {
+  const now = Date.UTC(2026, 11, 22);
+  const aiNonVoiceJob = {
+    id: 'nv-1',
+    title: 'Data Annotator & LLM Evaluator',
+    company: 'Scale AI',
+    source: 'Scale AI',
+    location: 'Remote, Philippines',
+    workplace: 'remote',
+    applyUrl: 'https://boards.greenhouse.io/scaleai/jobs/777',
+    description:
+      'Purely non-voice back-office annotation role ($18/hour, weekly payouts, paid via Wise or Payoneer). Independent contractor agreement (1099). Requirements: 16GB RAM, Intel Core i5, 50 Mbps fiber, backup power (UPS), dual monitors, and hands-on proficiency in Python, SQL, Google Sheets, Notion, and Labelbox.',
+    date: now - 12 * 3600000,
+  };
+  const voiceSeniorJob = {
+    id: 'vc-2',
+    title: 'Senior Customer Support Lead',
+    company: 'Alorica',
+    source: 'Alorica',
+    location: 'Metro Manila, Philippines',
+    workplace: 'remote',
+    url: 'https://remotive.com/remote-jobs/customer-support/alorica-999',
+    description:
+      'Handle inbound and outbound calls for tier-2 escalations. Includes SSS, PhilHealth, Pag-IBIG, 13th-month pay, and HMO on Day 1. Uses Zendesk, HubSpot, and Slack.',
+    date: now - 40 * 86400000,
+  };
+
+  // 1. Prefix wildcard search (annotat*, evaluat*)
+  const wildAll = selectJobs([aiNonVoiceJob, voiceSeniorJob], { keyword: 'annotat*', location: 'Philippines', now });
+  assert.equal(wildAll.length, 1);
+  assert.equal(wildAll[0].job.id, 'nv-1');
+  const wildTitle = selectJobs([aiNonVoiceJob, voiceSeniorJob], { keyword: 'evaluat*', searchScope: 'title', location: 'Philippines', now });
+  assert.equal(wildTitle.length, 1);
+
+  // 2. Non-Voice vs Voice classifier + selectJobs voiceMode filter
+  assert.equal(classifyVoiceSetup(aiNonVoiceJob).mode, 'non-voice');
+  assert.equal(classifyVoiceSetup(voiceSeniorJob).mode, 'voice');
+  const nonVoiceFiltered = selectJobs([aiNonVoiceJob, voiceSeniorJob], { voiceMode: 'non-voice', location: 'Philippines', now });
+  assert.equal(nonVoiceFiltered.length, 1);
+  assert.equal(nonVoiceFiltered[0].job.id, 'nv-1');
+
+  // 3. Contractor vs PH Local Entity / EOR
+  assert.equal(detectEmploymentArrangement(aiNonVoiceJob)?.kind, 'contractor');
+  assert.equal(detectEmploymentArrangement(voiceSeniorJob)?.kind, 'eor-local');
+
+  // 4. Payout rail & frequency detector
+  const rails = extractPayoutInfo(aiNonVoiceJob);
+  assert.ok(rails.includes('💸 Wise'));
+  assert.ok(rails.includes('💸 Payoneer'));
+  assert.ok(rails.includes('🗓 Weekly Pay'));
+
+  // 5. WFH hardware & ISP spec extractor
+  const hw = extractHardwareSpecs(aiNonVoiceJob);
+  assert.ok(hw.includes('💻 16GB+ RAM'));
+  assert.ok(hw.some(s => /Core i5/i.test(s)));
+  assert.ok(hw.includes('🌐 50+ Mbps'));
+  assert.ok(hw.includes('🔋 Backup Power / ISP'));
+  assert.ok(hw.includes('🖥 Dual Monitor'));
+
+  // 6. Hiring confidence signal
+  assert.equal(computeHiringSignal(aiNonVoiceJob, now).tier, 'high');
+  assert.equal(computeHiringSignal(voiceSeniorJob, now).tier, 'low');
+
+  // 7. Tech stack extractor
+  const tools = extractTechStackTools(aiNonVoiceJob);
+  assert.ok(tools.includes('Python'));
+  assert.ok(tools.includes('SQL'));
+  assert.ok(tools.includes('Google Sheets'));
+  assert.ok(tools.includes('Notion'));
+  assert.ok(tools.includes('Labelbox'));
+
+  // 8. Source category group filters
+  assert.equal(matchesSourceFilter(aiNonVoiceJob, 'group:direct-ats'), true);
+  assert.equal(matchesSourceFilter(aiNonVoiceJob, 'group:ai-vendors'), true);
+  assert.equal(matchesSourceFilter(voiceSeniorJob, 'group:remote-boards'), true);
+  const aiGroupMatches = selectJobs([aiNonVoiceJob, voiceSeniorJob], { source: 'group:ai-vendors', location: 'Philippines', now });
+  assert.equal(aiGroupMatches.length, 1);
+  assert.equal(aiGroupMatches[0].job.id, 'nv-1');
+
+  // 9. No Senior / Lead / PhD deal-breaker
+  assert.equal(evaluateDealBreakers(voiceSeniorJob, { noSenior: true }).include, false);
+  assert.equal(evaluateDealBreakers(aiNonVoiceJob, { noSenior: true }).include, true);
 });

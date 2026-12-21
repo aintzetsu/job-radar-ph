@@ -1334,11 +1334,18 @@ function keywordScore(job, keyword, searchScope) {
 
 function keywordScoreSingle(job, keyword, searchScope) {
   const phrases = [];
-  const stripped = String(keyword).replace(/"([^"]+)"/g, (_, ph) => {
-    const clean = ph.trim().toLowerCase();
-    if (clean) phrases.push(clean);
-    return ' ';
-  }).trim();
+  const wildcards = [];
+  const stripped = String(keyword)
+    .replace(/"([^"]+)"/g, (_, ph) => {
+      const clean = ph.trim().toLowerCase();
+      if (clean) phrases.push(clean);
+      return ' ';
+    })
+    .replace(/(^|\s)([\p{L}\p{N}+#]{2,})\*(?=\s|$)/gu, (_, lead, prefix) => {
+      wildcards.push(prefix.toLowerCase());
+      return lead || ' ';
+    })
+    .trim();
   const scopeText = searchScope === 'title'
     ? String(job.title || '')
     : searchScope === 'employer'
@@ -1348,12 +1355,26 @@ function keywordScoreSingle(job, keyword, searchScope) {
         : `${job.title || ''} ${job.company || ''} ${job.description || ''}`;
   const lowerScope = scopeText.toLowerCase();
   if (phrases.length && !phrases.every(ph => lowerScope.includes(ph))) return 0;
-  if (!stripped) return phrases.length ? 16 : 1;
+  const tokenize = text => String(text || '').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#]*/gu) || [];
+  if (wildcards.length) {
+    const scopeTokens = tokenize(scopeText);
+    if (!wildcards.every(prefix => scopeTokens.some(tok => tok.startsWith(prefix)))) return 0;
+  }
+  if (!stripped) {
+    if (wildcards.length) {
+      if (['title', 'employer', 'skill'].includes(searchScope)) return 16;
+      const titleTokens = tokenize(job.title);
+      if (wildcards.every(prefix => titleTokens.some(tok => tok.startsWith(prefix)))) return 16;
+      const coTokens = tokenize(job.company);
+      if (wildcards.every(prefix => coTokens.some(tok => tok.startsWith(prefix)))) return 8;
+      return 6;
+    }
+    return phrases.length ? 16 : 1;
+  }
   if (['title', 'employer', 'skill'].includes(searchScope)) {
     const fields = { title: job.title, employer: job.company, skill: job.description };
-    const tokens = text => String(text || '').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#]*/gu) || [];
-    const query = tokens(stripped);
-    const available = new Set(tokens(fields[searchScope]));
+    const query = tokenize(stripped);
+    const available = new Set(tokenize(fields[searchScope]));
     return (!query.length || query.every(term => available.has(term))) ? 16 : 0;
   }
   const title = job.title.toLowerCase();
@@ -1765,6 +1786,7 @@ export function extractSearchSnippet(description, rawQuery) {
   const cleaned = String(rawQuery || '')
     .replace(/(?:^|\s)-[a-z0-9+#._-]+/gi, ' ')
     .replace(/"/g, ' ')
+    .replace(/\*/g, '')
     .split(/\s+OR\s+/i)[0]
     .trim();
   if (!cleaned || cleaned.length < 2) return null;
@@ -1888,6 +1910,209 @@ export function annotateInlinePhpAmounts(line) {
   });
 }
 
+const NON_VOICE_EXPLICIT_RE = /\b(?:non[- ]?voice|no\s+(?:phone\s+)?calls?|no\s+cold\s+calling|chat\s+(?:and|&|\/)\s+email\s+(?:only|support)|pure(?:ly)?\s+(?:chat|email|back[- ]?office)|written\s+support\s+only|ticket[- ]based\s+support)\b/i;
+const VOICE_EXPLICIT_RE = /\b(?:inbound\s+(?:and\s+outbound\s+|\/?\s*outbound\s+)?calls?|outbound\s+calls?|cold\s+call(?:ing|s)|phone\s+support|voice\s+(?:account|support|agent|representative|channel)|take\s+(?:customer\s+|inbound\s+)?calls|making\s+\d+\+?\s*calls|telemarketing|call\s+center\s+agent)\b/i;
+const NON_VOICE_ROLE_RE = /\b(?:data\s+annotat(?:or|ion)|ai\s+trainer|search\s+(?:quality\s+)?evaluator|llm\s+evaluator|transcri(?:ber|ption|ptionist)|data\s+entry|software\s+(?:engineer|developer)|frontend|backend|full[- ]?stack|qa\s+(?:engineer|analyst|tester)|copywriter|content\s+writer|graphic\s+designer|video\s+editor|bookkeeper|accountant|data\s+analyst)\b/i;
+
+export function classifyVoiceSetup(job) {
+  const title = String(job?.title || '');
+  const desc = String(job?.description || '');
+  const combined = `${title} ${desc}`;
+  if (NON_VOICE_EXPLICIT_RE.test(combined)) {
+    return { mode: 'non-voice', explicit: true, label: '🔇 Non-Voice', detail: 'Explicitly specifies non-voice, chat/email, or no-call duties.' };
+  }
+  if (VOICE_EXPLICIT_RE.test(combined)) {
+    return { mode: 'voice', explicit: true, label: '🎧 Voice / Calls', detail: 'Includes phone support, inbound/outbound calls, or voice queues.' };
+  }
+  if (NON_VOICE_ROLE_RE.test(title)) {
+    return { mode: 'non-voice', explicit: false, label: '🔇 Non-Voice', detail: 'Back-office, annotation, or technical role with no phone-call requirements.' };
+  }
+  return { mode: 'unspecified', explicit: false, label: '', detail: '' };
+}
+
+export function matchesVoiceSetup(job, voiceMode = 'all') {
+  if (!voiceMode || voiceMode === 'all') return true;
+  const classified = classifyVoiceSetup(job);
+  if (voiceMode === 'non-voice') return classified.mode === 'non-voice';
+  if (voiceMode === 'voice') return classified.mode === 'voice';
+  return true;
+}
+
+export function detectEmploymentArrangement(job) {
+  const text = `${job?.title || ''} ${job?.kind || ''} ${job?.description || ''}`;
+  if (/\b(?:sss\b|philhealth|pag[- ]?ibig|\bhdmf\b|13th[- ]month|hmo\s+(?:on\s+day\s+1|coverage|provided|from\s+day\s+1)|employer\s+of\s+record|\beor\b|local\s+payroll|regularization|ph\s+entity|bir\s+2316)\b/i.test(text)) {
+    return {
+      kind: 'eor-local',
+      label: '🏢 PH Entity / EOR',
+      detail: 'Includes PH statutory benefits (SSS/PhilHealth/Pag-IBIG/13th month/HMO) or Employer of Record payroll.',
+    };
+  }
+  if (/\b(?:independent\s+contractor|\b1099\b|freelance(?:r)?\s+(?:contract|agreement|role|basis)|self[- ]employed|contractor\s+(?:agreement|rate|role|basis)|service\s+agreement|b2b\s+contract|no\s+employer[- ]employee\s+relationship)\b/i.test(text)) {
+    return {
+      kind: 'contractor',
+      label: '🧾 Independent Contractor',
+      detail: 'Independent contractor / freelance engagement (self-managed BIR 8% tax & statutory contributions).',
+    };
+  }
+  return null;
+}
+
+export function extractPayoutInfo(job) {
+  const text = String(job?.description || '');
+  if (!text) return [];
+  const badges = [];
+  const rails = [
+    ['💸 Wise', /\b(?:transferwise|paid\s+via\s+wise|payouts?\s+via\s+wise|wise\s+transfer|\bwise\b(?=\s*(?:,\s*|or\s+|and\s+|\/)\s*(?:payoneer|paypal|deel|bank)))/i],
+    ['💸 Deel', /\b(?:paid\s+(?:via|through)\s+deel|deel\s+(?:contract|payroll|payout|wallet)|via\s+deel)\b/i],
+    ['💸 Payoneer', /\bpayoneer\b/i],
+    ['💸 PayPal', /\bpaypal\b/i],
+    ['💸 Direct Bank / GCash', /\b(?:direct\s+bank\s+transfer|local\s+bank\s+transfer|wire\s+transfer|\bgcash\b)\b/i],
+  ];
+  for (const [label, re] of rails) {
+    if (re.test(text)) badges.push(label);
+  }
+  if (/\b(?:weekly\s+(?:pay|payouts?|payments?|billing))\b/i.test(text)) badges.push('🗓 Weekly Pay');
+  else if (/\b(?:bi[- ]?weekly\s+(?:pay|payouts?|payments?|payroll)|fortnightly\s+pay|every\s+two\s+weeks)\b/i.test(text)) badges.push('🗓 Bi-Weekly Pay');
+  else if (/\b(?:semi[- ]?monthly|15th\s+and\s+30th|twice\s+a\s+month)\b/i.test(text)) badges.push('🗓 Semi-Monthly Pay');
+  else if (/\b(?:monthly\s+(?:payouts?|pay|invoice|retainer))\b/i.test(text)) badges.push('🗓 Monthly Pay');
+  return badges.slice(0, 3);
+}
+
+export function extractHardwareSpecs(job) {
+  const text = String(job?.description || '');
+  if (!text) return [];
+  const specs = [];
+  const ram = text.match(/\b(8|12|16|32|64)\s*gb\s+(?:of\s+)?ram\b/i);
+  if (ram) specs.push(`💻 ${ram[1]}GB+ RAM`);
+  const cpu = text.match(/\b(?:(?:intel\s+)?core\s+i[3579]|ryzen\s+[3579]|apple\s+m[1-4](?:\s+pro|\s+max)?)\b/i);
+  if (cpu) specs.push(`⚙ ${cpu[0].replace(/\s+/g, ' ').trim()}`);
+  const mbps = text.match(/\b(\d{2,3})\s*\+?\s*mbps\b/i);
+  if (mbps) specs.push(`🌐 ${mbps[1]}+ Mbps`);
+  if (/\b(?:backup\s+power|power\s+station|\bups\b|uninterruptible\s+power|generator|backup\s+internet|pocket\s+wifi)\b/i.test(text)) {
+    specs.push('🔋 Backup Power / ISP');
+  }
+  if (/\b(?:dual\s+monitors?|two\s+monitors?|second\s+monitor)\b/i.test(text)) {
+    specs.push('🖥 Dual Monitor');
+  }
+  if (/\b(?:noise[- ]cancell?ing\s+(?:headset|microphone)|usb\s+headset)\b/i.test(text)) {
+    specs.push('🎧 Noise-Canceling Headset');
+  }
+  return specs.slice(0, 5);
+}
+
+export function computeHiringSignal(job, now = Date.now()) {
+  let score = 0;
+  const ageDays = job?.date ? Math.max(0, (now - Number(job.date)) / 86400000) : null;
+  if (ageDays !== null) {
+    if (ageDays <= 3) score += 2;
+    else if (ageDays <= 14) score += 1;
+    else if (ageDays > 30) score -= 2;
+  } else {
+    score -= 1;
+  }
+  const url = String(job?.applyUrl || job?.url || '').toLowerCase();
+  const isDirectAts = /(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|myworkdayjobs\.com|recruitee\.com|breezy\.hr|teamtailor\.com)/.test(url);
+  if (isDirectAts) score += 2;
+  if (extractCompensation(job?.description || '')) score += 1;
+  const desc = String(job?.description || '');
+  const isPool = /\b(?:talent\s+pool|talent\s+community|future\s+openings|evergreen\s+requisition|express\s+interest)\b/i.test(`${job?.title || ''} ${desc}`);
+  if (isPool) score -= 2;
+  else if (desc.length >= 420) score += 1;
+
+  if (score >= 4) {
+    return { tier: 'high', label: '🟢 High Signal', detail: 'Fresh, well-specified posting on a verified employer ATS.' };
+  }
+  if (score >= 2) {
+    return { tier: 'medium', label: '🟡 Medium Signal', detail: 'Active listing — confirm opening status and scope on the employer portal.' };
+  }
+  return { tier: 'low', label: '🟠 Low / Aging Signal', detail: 'Older, evergreen, or aggregator listing — apply quickly without over-investing.' };
+}
+
+const TECH_STACK_CATALOG = [
+  ['Excel', /\b(?:microsoft\s+excel|ms\s+excel|advanced\s+excel|\bexcel\b)\b/i],
+  ['Google Sheets', /\bgoogle\s+sheets?\b/i],
+  ['Google Workspace', /\b(?:google\s+workspace|g\s*suite)\b/i],
+  ['Microsoft 365', /\b(?:microsoft\s+365|office\s+365|ms\s+office)\b/i],
+  ['SQL', /\b(?:sql|postgresql|postgres|mysql|bigquery|snowflake)\b/i],
+  ['Python', /\bpython\b/i],
+  ['JavaScript', /\bjavascript\b/i],
+  ['TypeScript', /\btypescript\b/i],
+  ['React', /\breact(?:\.js|js)?\b/i],
+  ['Node.js', /\bnode(?:\.js|js)\b/i],
+  ['AWS', /\b(?:aws|amazon\s+web\s+services)\b/i],
+  ['Docker', /\bdocker\b/i],
+  ['Playwright', /\bplaywright\b/i],
+  ['Git', /\b(?:github|gitlab|\bgit\b)\b/i],
+  ['Jira', /\bjira\b/i],
+  ['Confluence', /\bconfluence\b/i],
+  ['Notion', /\bnotion\b/i],
+  ['Asana', /\basana\b/i],
+  ['Trello', /\btrello\b/i],
+  ['ClickUp', /\bclickup\b/i],
+  ['Monday.com', /\bmonday\.com\b/i],
+  ['Airtable', /\bairtable\b/i],
+  ['Slack', /\bslack\b/i],
+  ['Zendesk', /\bzendesk\b/i],
+  ['Intercom', /\bintercom\b/i],
+  ['Freshdesk', /\bfreshdesk\b/i],
+  ['Gorgias', /\bgorgias\b/i],
+  ['HubSpot', /\bhubspot\b/i],
+  ['Salesforce', /\bsalesforce\b/i],
+  ['Shopify', /\bshopify\b/i],
+  ['WordPress', /\bwordpress\b/i],
+  ['Webflow', /\bwebflow\b/i],
+  ['Figma', /\bfigma\b/i],
+  ['Canva', /\bcanva\b/i],
+  ['Photoshop', /\bphotoshop\b/i],
+  ['Premiere Pro', /\bpremiere\s+pro\b/i],
+  ['CapCut', /\bcapcut\b/i],
+  ['QuickBooks', /\bquickbooks\b/i],
+  ['Xero', /\bxero\b/i],
+  ['NetSuite', /\bnetsuite\b/i],
+  ['Zapier', /\bzapier\b/i],
+  ['Make.com', /\b(?:make\.com|integromat)\b/i],
+  ['n8n', /\bn8n\b/i],
+  ['Power BI', /\bpower\s*bi\b/i],
+  ['Tableau', /\btableau\b/i],
+  ['Looker', /\blooker\b/i],
+  ['Labelbox', /\blabelbox\b/i],
+  ['CVAT', /\bcvat\b/i],
+];
+
+export function extractTechStackTools(job) {
+  const text = `${job?.title || ''} ${job?.description || ''}`;
+  if (!text.trim()) return [];
+  const coLower = String(job?.company || '').trim().toLowerCase();
+  const found = [];
+  for (const [label, re] of TECH_STACK_CATALOG) {
+    if (label.toLowerCase() === coLower) continue;
+    if (re.test(text)) found.push(label);
+    if (found.length >= 10) break;
+  }
+  return found;
+}
+
+const DIRECT_ATS_NAMES = new Set(feeds.map(f => f.name));
+const REMOTE_BOARD_SET = new Set(remoteBoardNames);
+const AI_VENDOR_RE = /\b(?:rws|trainai|welo|weloglobal|innodata|lilt|appen|scale\s*ai|snorkel|labelbox|roboflow|invisible|mercor|outlier|alignerr|mindrift|telus|transperfect|welocalize|lionbridge|centific|sama|surge\s*ai|turing|braintrust|cohere|anthropic|openai|perplexity|elevenlabs|together\s*ai|baseten|fireworks)\b/i;
+
+export function matchesSourceFilter(job, source = 'all') {
+  if (!source || source === 'all') return true;
+  const sources = [job?.source, ...(Array.isArray(job?.alsoOn) ? job.alsoOn : [])].filter(Boolean);
+  if (source === 'group:direct-ats') {
+    const url = String(job?.applyUrl || job?.url || '').toLowerCase();
+    return sources.some(s => DIRECT_ATS_NAMES.has(s)) ||
+      /(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|myworkdayjobs\.com)/.test(url);
+  }
+  if (source === 'group:ai-vendors') {
+    return AI_VENDOR_RE.test(`${sources.join(' ')} ${job?.company || ''}`);
+  }
+  if (source === 'group:remote-boards') {
+    return sources.some(s => REMOTE_BOARD_SET.has(s));
+  }
+  return sources.includes(source);
+}
+
 export function selectJobs(
   jobs,
   {
@@ -1898,6 +2123,7 @@ export function selectJobs(
     days = 0,
     source = 'all',
     workMode = 'all',
+    voiceMode = 'all',
     timezone = 'all',
     level = 'all',
     contractType = 'all',
@@ -1929,9 +2155,10 @@ export function selectJobs(
     .filter(job => {
       if (hiddenIds?.size && postingKeys(job).some(id => hiddenIds.has(id))) return false;
       if (!locationMatches(job, location)) return false;
-      if (source && source !== 'all' && job.source !== source && !job.alsoOn?.includes(source)) return false;
+      if (!matchesSourceFilter(job, source)) return false;
       if (workMode === 'remote' && !isRemoteJob(job)) return false;
       if (workMode === 'onsite' && isRemoteJob(job)) return false;
+      if (!matchesVoiceSetup(job, voiceMode)) return false;
       if (!matchesTimezone(job, timezone)) return false;
       if (!matchesLevel(job, level)) return false;
       if (!matchesContractType(job, contractType)) return false;
