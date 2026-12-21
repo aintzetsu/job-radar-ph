@@ -482,6 +482,19 @@ export const feeds = [
   { name: 'Restream', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/restream' },
   { name: 'Take-Two', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/take2' },
   { name: 'Larian', provider: 'lever', url: 'https://api.lever.co/v0/postings/larian?mode=json' },
+  { name: 'Deel', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/deel' },
+  { name: 'Remote.com', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/remotecom/jobs?content=true' },
+  { name: 'HubSpot', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/hubspot/jobs?content=true' },
+  { name: 'Grammarly', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/grammarly/jobs?content=true' },
+  { name: 'Kraken', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/kraken.com' },
+  { name: 'Shopify', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/shopify' },
+  { name: 'Weights & Biases', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/wandb/jobs?content=true' },
+  { name: 'Mistral AI', provider: 'lever', url: 'https://api.lever.co/v0/postings/mistral?mode=json' },
+  { name: 'Fireworks AI', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/fireworks.ai' },
+  { name: 'Groq', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/groq/jobs?content=true' },
+  { name: 'Retool', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/retool/jobs?content=true' },
+  { name: 'Automattic', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/automattic/jobs?content=true' },
+  { name: 'Suno', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/suno' },
 ];
 
 export const remoteBoardNames = [

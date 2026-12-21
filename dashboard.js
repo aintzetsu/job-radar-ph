@@ -2907,18 +2907,25 @@ async function refreshJobs() {
   });
 
   let completedFeeds = 0;
-  let lastRenderAt = Date.now();
+  let lastRenderAt = Date.now() - 1000;
+  let lastProgressiveAt = Date.now() - 300;
 
   const [directResponses, remoteResult] = await Promise.all([
-    allSettledBatched(activeFeeds, 36, async feed => {
+    allSettledBatched(activeFeeds, 56, async feed => {
       try {
         const items = await loadFeed(feed);
         cachedFeeds.set(feed.url, items);
         feedHealth[feed.url] = { fails: 0, lastFailAt: 0 };
         completedFeeds++;
-        if (!hadCached && Date.now() >= typingUntil && Date.now() - lastRenderAt > 1400) {
-          lastRenderAt = Date.now();
-          status.textContent = `Syncing sources… (${completedFeeds}/${activeFeeds.length} employer feeds)`;
+        const nowTick = Date.now();
+        if (!hadCached && items.length && nowTick - lastProgressiveAt > 650) {
+          lastProgressiveAt = nowTick;
+          allJobs = dedupeJobs([...cachedFeeds.values()].flat());
+          renderResults();
+        }
+        if (!hadCached && nowTick >= typingUntil && nowTick - lastRenderAt > 900) {
+          lastRenderAt = nowTick;
+          status.textContent = `Syncing sources… (${completedFeeds}/${activeFeeds.length} employer feeds · ${allJobs.length} roles)`;
         }
         return items;
       } catch (err) {
