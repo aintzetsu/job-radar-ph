@@ -87,7 +87,7 @@ function classifyLine(line, index, totalLines, kind) {
   const plain = stripInlineMarkdown(line).trim();
   if (!plain) return { role: 'blank', plain: '' };
   if (kind === 'resume' && index === 0) return { role: 'name', plain };
-  if (kind === 'resume' && index <= 4 && (/[|•@]/.test(plain) || /^https?:\/\//i.test(plain))) return { role: 'meta', plain };
+  if (kind === 'resume' && index <= 4 && !isHeading(plain) && (index === 1 || /[|•@]/.test(plain) || /^https?:\/\//i.test(plain))) return { role: 'meta', plain };
   if (/^(?:Applying for|Target Role:|Re:)\s+/i.test(plain)) return { role: 'target', plain };
   if (kind === 'resume' && isHeading(plain)) return { role: 'section', plain: plain.replace(/[:\s]+$/, '').toUpperCase() };
   if (kind === 'resume' && !bullet.test(plain) && /\s\|\s/.test(plain) && plain.length <= 120) {
@@ -789,9 +789,12 @@ function lintDraftText(text) {
   const typos = /\b(teh|recieve|seperate|experiance|managment|responsable|occured|definately|accomodate)\b/gi;
   const foundTypos = [...new Set((text.match(typos) || []).map(w => w.toLowerCase()))];
   if (foundTypos.length) issues.push(`Possible typos: ${foundTypos.join(', ')}`);
-  const cliches = /\b(hardworking|team player|think outside the box|synergy|self-starter|go-getter)\b/gi;
+  const cliches = /\b(hardworking|team player|think outside the box|synergy|self-starter|go-getter|responsible for|helped with|worked on|assisted with)\b/gi;
   const foundCliches = [...new Set((text.match(cliches) || []).map(w => w.toLowerCase()))];
-  if (foundCliches.length) issues.push(`Replace clichés with specifics: ${foundCliches.join(', ')}`);
+  if (foundCliches.length) issues.push(`Strengthen phrasing: ${foundCliches.join(', ')}`);
+  const aiSlop = /\b(i am writing to express my interest|thrilled to apply|esteemed organization|testament to|delve into|fast-paced environment)\b/gi;
+  const foundSlop = [...new Set((text.match(aiSlop) || []).map(w => w.toLowerCase()))];
+  if (foundSlop.length) issues.push(`Generic/AI phrasing: ${foundSlop.join(', ')}`);
   const startVerbs = new Map();
   for (const line of String(text || '').split('\n')) {
     const m = line.trim().match(/^[•*-]\s+([A-Za-z]+)/);
@@ -832,7 +835,7 @@ function polishDraftLocally(text, kind) {
     .trim();
 }
 
-export function initApplication({ getResume, onGenerated, onMissingResume, onSaveCleanResume, onSaveDraft, onGeminiKeyChange }) {
+export function initApplication({ getResume, onGenerated, onMissingResume, onSaveCleanResume, onSaveDraft, onApplyAndSave, onGeminiKeyChange }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'apply-dialog';
   dialog.className = 'application-dialog';
@@ -845,45 +848,58 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
           <h2 id="application-heading">TAILORED APPLICATION DRAFTS</h2>
           <p class="application-job"></p>
         </div>
-        <button type="button" class="application-close sl-close-btn" aria-label="Close application drafts">✕ Close</button>
+        <div class="application-header-right">
+          <button type="button" class="application-expand" aria-pressed="false" title="Expand modal width">⛶ Expand</button>
+          <button type="button" class="application-close sl-close-btn" aria-label="Close application drafts">✕ Close</button>
+        </div>
       </div>
       <div class="application-toolbar">
-        <div role="tablist" aria-label="Application documents" class="application-tabs">
-          <button type="button" id="application-resume-tab" role="tab" aria-selected="true" aria-controls="application-panel" data-application-tab="resume">Tailored Résumé</button>
-          <button type="button" id="application-cover-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="cover" tabindex="-1">Cover Letter</button>
-          <button type="button" id="application-dm-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="dm" tabindex="-1">Recruiter DM</button>
-          <button type="button" id="application-linkedin-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="linkedin" tabindex="-1">LinkedIn Bio</button>
+        <div class="application-toolbar-top">
+          <div role="tablist" aria-label="Application documents" class="application-tabs">
+            <button type="button" id="application-resume-tab" role="tab" aria-selected="true" aria-controls="application-panel" data-application-tab="resume">Tailored Résumé</button>
+            <button type="button" id="application-cover-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="cover" tabindex="-1">Cover Letter</button>
+            <button type="button" id="application-dm-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="dm" tabindex="-1">Recruiter DM</button>
+            <button type="button" id="application-linkedin-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="linkedin" tabindex="-1">LinkedIn Bio</button>
+          </div>
+          <div class="application-tones" role="group" aria-label="Draft tone">
+            <button type="button" data-tone="balanced" aria-pressed="true">Balanced</button>
+            <button type="button" data-tone="concise" aria-pressed="false">Concise</button>
+            <button type="button" data-tone="technical" aria-pressed="false">Technical</button>
+            <button type="button" data-tone="ph-formal" aria-pressed="false">PH Formal</button>
+            <button type="button" data-tone="casual" aria-pressed="false">Startup Casual</button>
+          </div>
         </div>
-        <div class="application-tones" role="group" aria-label="Cover letter tone">
-          <button type="button" data-tone="balanced" aria-pressed="true">Balanced</button>
-          <button type="button" data-tone="concise" aria-pressed="false">Concise</button>
-          <button type="button" data-tone="technical" aria-pressed="false">Technical</button>
-          <button type="button" data-tone="ph-formal" aria-pressed="false">PH Formal</button>
-          <button type="button" data-tone="casual" aria-pressed="false">Startup Casual</button>
+        <div class="application-controls-row">
+          <select class="application-template" aria-label="Document template">
+            <option value="classic">Classic ATS</option>
+            <option value="modern">Modern</option>
+            <option value="minimal">Minimal</option>
+          </select>
+          <select class="application-margins" aria-label="Page margins">
+            <option value="standard">Margins: Standard</option>
+            <option value="compact">Margins: Compact</option>
+            <option value="wide">Margins: Wide</option>
+          </select>
+          <select class="application-polish-mode" aria-label="AI Polish mode">
+            <option value="ats">ATS Boost</option>
+            <option value="tighten">Tighten</option>
+            <option value="impact">Impact</option>
+          </select>
+          <button type="button" class="application-ai-polish" title="Polish current draft (Shift+click to update Gemini AIza key)">✨ Polish with AI</button>
+          <button type="button" class="application-kw-highlight" aria-pressed="false" title="Highlight matched ATS keywords in preview">🔍 Highlight KW</button>
+          <button type="button" class="application-fit-page" hidden title="Compact spacing & trim extra blank lines to fit 1 page">📄 Fit 1 Page</button>
+          <button type="button" class="application-zoom" aria-pressed="false" title="Toggle 90% / 100% preview zoom">100%</button>
         </div>
-        <select class="application-template" aria-label="Document template">
-          <option value="classic">Classic ATS</option>
-          <option value="modern">Modern</option>
-          <option value="minimal">Minimal</option>
-        </select>
-        <select class="application-margins" aria-label="Page margins">
-          <option value="standard">Margins: Standard</option>
-          <option value="compact">Margins: Compact</option>
-          <option value="wide">Margins: Wide</option>
-        </select>
-        <button type="button" class="application-target-toggle" aria-pressed="true" title="Show or hide Target Role line">Target role</button>
-        <select class="application-polish-mode" aria-label="AI Polish mode">
-          <option value="ats">ATS Boost</option>
-          <option value="tighten">Tighten</option>
-          <option value="impact">Impact</option>
-        </select>
-        <button type="button" class="application-ai-polish" title="Polish current draft (Shift+click to update Gemini AIza key)">✨ Polish with AI</button>
       </div>
       <details class="application-options-toggle">
-        <summary>⚙ Custom AI instruction &amp; export filename</summary>
+        <summary>⚙ Custom AI instruction, sections &amp; export filename</summary>
         <div class="application-custom-bar">
           <input type="text" class="application-ai-note" maxlength="160" placeholder="Custom AI instruction (e.g. mention US night shift, keep under 150 words)">
           <input type="text" class="application-filename" maxlength="80" placeholder="Custom export filename (optional)">
+        </div>
+        <div class="application-section-toggles">
+          <label><input type="checkbox" class="application-opt-target"> Show Target Role banner</label>
+          <label><input type="checkbox" class="application-opt-portfolio" checked> Include Portfolio URL</label>
         </div>
       </details>
       <div class="application-cover-custom" hidden>
@@ -891,8 +907,15 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
         <input type="text" class="cover-highlight" maxlength="180" placeholder="Custom highlight or metric to include (optional)">
       </div>
       <div class="application-keywords-bar" hidden></div>
+      <div class="application-lint-bar" hidden></div>
       <div id="application-panel" class="application-body" role="tabpanel" aria-labelledby="application-resume-tab">
-        <article class="application-paper" data-template="classic" aria-label="Document preview"></article>
+        <div class="application-edit-split">
+          <label class="application-edit-area" hidden>
+            <span>Edit document text (updates preview live)</span>
+            <textarea spellcheck="true"></textarea>
+          </label>
+          <article class="application-paper" data-template="classic" aria-label="Document preview"></article>
+        </div>
         <div class="application-compare-grid" hidden>
           <section class="application-compare-col">
             <header class="application-compare-label">Before</header>
@@ -903,25 +926,30 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
             <article class="application-paper application-paper-after" data-template="classic" aria-label="After document"></article>
           </section>
         </div>
-        <label class="application-edit-area" hidden>
-          <span>Edit document text</span>
-          <textarea spellcheck="true"></textarea>
-          <div class="application-lint-bar" hidden></div>
-        </label>
       </div>
       <div class="application-footer">
-        <span class="application-stats" aria-live="polite"></span>
-        <div class="application-footer-actions">
-          <button type="button" class="application-save-clean" hidden>Save clean résumé</button>
-          <button type="button" class="application-save-pipeline">Save to Pipeline</button>
-          <button type="button" class="application-undo-polish" hidden>Undo polish</button>
-          <button type="button" class="application-compare">Before / After</button>
-          <button type="button" class="application-diff">Show changes</button>
-          <button type="button" class="application-copy">Copy text</button>
-          <button type="button" class="application-edit">Edit text</button>
-          <button type="button" class="application-print">Print</button>
-          <button type="button" class="application-docx">Download DOCX</button>
-          <button type="button" class="application-download">Download PDF</button>
+        <div class="application-stats-bar">
+          <span class="application-stats" aria-live="polite"></span>
+          <div class="application-ats-meter" hidden>
+            <div class="application-ats-track"><div class="application-ats-fill"></div></div>
+          </div>
+        </div>
+        <div class="application-footer-groups">
+          <div class="application-footer-actions application-footer-tools">
+            <button type="button" class="application-save-clean" hidden>Save clean résumé</button>
+            <button type="button" class="application-save-pipeline">Save to Pipeline</button>
+            <button type="button" class="application-undo-polish" hidden>Undo polish</button>
+            <button type="button" class="application-compare">Before / After</button>
+            <button type="button" class="application-diff">Show changes</button>
+            <button type="button" class="application-edit">Edit + Preview</button>
+            <button type="button" class="application-print">Print</button>
+          </div>
+          <div class="application-footer-actions application-footer-exports">
+            <button type="button" class="application-copy">Copy text</button>
+            <button type="button" class="application-docx">Download DOCX</button>
+            <button type="button" class="application-download">Download PDF</button>
+            <button type="button" class="application-apply-save">🚀 Apply &amp; Save</button>
+          </div>
         </div>
       </div>
     </div>`;
@@ -932,6 +960,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
   const compareGrid = dialog.querySelector('.application-compare-grid');
   const paperBefore = dialog.querySelector('.application-paper-before');
   const paperAfter = dialog.querySelector('.application-paper-after');
+  const editSplit = dialog.querySelector('.application-edit-split');
   const editArea = dialog.querySelector('.application-edit-area');
   const editButton = dialog.querySelector('.application-edit');
   const compareButton = dialog.querySelector('.application-compare');
@@ -939,13 +968,21 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
   const copyButton = dialog.querySelector('.application-copy');
   const editText = dialog.querySelector('textarea');
   const statsEl = dialog.querySelector('.application-stats');
+  const atsMeter = dialog.querySelector('.application-ats-meter');
+  const atsFill = dialog.querySelector('.application-ats-fill');
   const tonesWrap = dialog.querySelector('.application-tones');
   const templateSelect = dialog.querySelector('.application-template');
   const marginsSelect = dialog.querySelector('.application-margins');
   const aiNoteInput = dialog.querySelector('.application-ai-note');
   const filenameInput = dialog.querySelector('.application-filename');
   const lintBar = dialog.querySelector('.application-lint-bar');
-  const targetToggle = dialog.querySelector('.application-target-toggle');
+  const optTargetCheck = dialog.querySelector('.application-opt-target');
+  const optPortfolioCheck = dialog.querySelector('.application-opt-portfolio');
+  const expandBtn = dialog.querySelector('.application-expand');
+  const kwHighlightBtn = dialog.querySelector('.application-kw-highlight');
+  const fitPageBtn = dialog.querySelector('.application-fit-page');
+  const zoomBtn = dialog.querySelector('.application-zoom');
+  const applySaveBtn = dialog.querySelector('.application-apply-save');
   const polishModeSelect = dialog.querySelector('.application-polish-mode');
   const aiPolishBtn = dialog.querySelector('.application-ai-polish');
   const undoPolishBtn = dialog.querySelector('.application-undo-polish');
@@ -965,7 +1002,10 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
   let tone = 'balanced';
   let template = 'classic';
   let margins = 'standard';
-  let includeTarget = true;
+  let includeTarget = false;
+  let includePortfolio = true;
+  let highlightKw = false;
+  let zoomCompact = false;
   let editing = false;
   let showDiff = false;
   let showCompare = false;
@@ -1033,7 +1073,26 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       });
       return btn;
     });
-    keywordsBar.replaceChildren(label, ...pills);
+    const addAllBtn = document.createElement('button');
+    addAllBtn.type = 'button';
+    addAllBtn.className = 'application-kw-pill application-kw-all';
+    addAllBtn.textContent = `+ Add All (${missing.length})`;
+    addAllBtn.title = 'Insert all missing ATS keywords into your Skills / Summary';
+    addAllBtn.addEventListener('click', () => {
+      const kwList = missing.join(', ');
+      let next = draft[kind] || '';
+      if (/^(?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)\b/im.test(next)) {
+        next = next.replace(/^((?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)[^\n]*\n+)([^\n]+)/im, `$1$2, ${kwList}`);
+      } else {
+        next = next.trimEnd() + `\n\nKEY SKILLS: ${kwList}`;
+      }
+      draft[kind] = next;
+      if (editing) editText.value = next;
+      drawPaper();
+      renderMissingKeywords();
+      renderLint();
+    });
+    keywordsBar.replaceChildren(label, addAllBtn, ...pills);
   }
 
   function currentDocText() {
@@ -1042,21 +1101,77 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     if (kind === 'resume' && !editing && !includeTarget) {
       text = text.replace(/\n*Target Role:[^\n]*\n*/g, '\n\n').replace(/\n{3,}/g, '\n\n');
     }
+    if (kind === 'resume' && !editing && !includePortfolio) {
+      text = text.replace(/\nhttps?:\/\/[^\s\n]+/gi, '').replace(/\n{3,}/g, '\n\n');
+    }
     return text;
+  }
+
+  function appendTextWithLinksAndHighlights(container, rawText, kwRegex) {
+    const urlOrEmail = /(https?:\/\/[^\s,;)]+|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})/gi;
+    const parts = rawText.split(urlOrEmail);
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^https?:\/\//i.test(part)) {
+        const a = document.createElement('a');
+        a.href = part;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = part;
+        container.append(a);
+      } else if (/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(part)) {
+        const a = document.createElement('a');
+        a.href = 'mailto:' + part;
+        a.textContent = part;
+        container.append(a);
+      } else if (kwRegex) {
+        const subParts = part.split(kwRegex);
+        for (const sp of subParts) {
+          if (!sp) continue;
+          if (kwRegex.test(sp)) {
+            const mark = document.createElement('mark');
+            mark.className = 'application-kw-hit';
+            mark.textContent = sp;
+            container.append(mark);
+          } else {
+            container.append(document.createTextNode(sp));
+          }
+          kwRegex.lastIndex = 0;
+        }
+      } else {
+        container.append(document.createTextNode(part));
+      }
+    }
   }
 
   function renderPaperInto(targetEl, text, baselineText = '') {
     targetEl.dataset.template = template;
+    targetEl.classList.toggle('is-zoom-compact', zoomCompact);
     const origSet = baselineText
       ? new Set(baselineText.split(/\r?\n/).map(l => l.trim().toLowerCase()).filter(Boolean))
       : null;
+    let kwRegex = null;
+    if (highlightKw && job) {
+      const kws = [...new Set(tokens(`${job.title || ''} ${job.description || ''}`).filter(w => w.length >= 3))].slice(0, 18);
+      if (kws.length) {
+        const escaped = kws.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        kwRegex = new RegExp(`\\b(${escaped.join('|')})\\b`, 'gi');
+      }
+    }
     const lines = text.split('\n');
     const roles = lines.map((line, index) => classifyLine(line, index, lines.length, kind));
     let lastMetaIndex = -1;
     roles.forEach((entry, idx) => {
       if (entry.role === 'meta') lastMetaIndex = idx;
     });
-    const elements = lines.map((line, index) => {
+    const elements = [];
+    lines.forEach((line, index) => {
+      if (kind === 'resume' && index > 0 && index % 44 === 0 && lines.length > 46) {
+        const brk = document.createElement('div');
+        brk.className = 'application-page-break';
+        brk.textContent = `Page ${Math.floor(index / 44)} / Page ${Math.floor(index / 44) + 1}`;
+        elements.push(brk);
+      }
       const { role } = roles[index];
       const classMap = {
         name: 'application-name',
@@ -1075,22 +1190,24 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       ].filter(Boolean).join(' ');
       if (role === 'blank') {
         item.textContent = '\u00a0';
-        return item;
+        elements.push(item);
+        return;
       }
       if (role === 'section') {
         item.textContent = stripInlineMarkdown(line).replace(/[:\s]+$/, '').toUpperCase();
-        return item;
+        elements.push(item);
+        return;
       }
       for (const run of parseInlineBold(line)) {
         if (run.bold) {
           const strong = document.createElement('strong');
-          strong.textContent = run.text;
+          appendTextWithLinksAndHighlights(strong, run.text, kwRegex);
           item.append(strong);
         } else {
-          item.append(document.createTextNode(run.text));
+          appendTextWithLinksAndHighlights(item, run.text, kwRegex);
         }
       }
-      return item;
+      elements.push(item);
     });
     targetEl.replaceChildren(...elements);
   }
@@ -1105,18 +1222,29 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       renderPaperInto(paperAfter, currentText, beforeText);
     }
     const wordsCount = currentText.trim().split(/\s+/).filter(Boolean).length;
-    const estPages = Math.max(1, Math.ceil(currentText.split('\n').length / 46));
+    const estPages = Math.max(1, Math.ceil(currentText.split('\n').length / (margins === 'compact' ? 54 : 44)));
+    if (fitPageBtn) fitPageBtn.hidden = kind !== 'resume' || estPages <= 1;
     let atsText = 'ATS-ready';
+    let meterPct = 0;
     if (job) {
       const kwMap = jobKeywords(job);
       const baseScore = computeAtsScore(sourceResume, kwMap);
       const curScore = computeAtsScore(currentText, kwMap);
       const delta = curScore - baseScore;
+      meterPct = curScore;
       atsText = kind === 'resume'
         ? `ATS Match: ${baseScore}% → ${curScore}%${delta > 0 ? ` (+${delta}%)` : ''}`
         : `ATS Match: ${curScore}%`;
     }
-    if (statsEl) statsEl.textContent = `${wordsCount} words · ~${estPages} ${estPages === 1 ? 'page' : 'pages'} · ${atsText}`;
+    if (atsMeter && atsFill) {
+      atsMeter.hidden = !job;
+      atsFill.style.width = `${Math.max(4, meterPct)}%`;
+      atsFill.classList.toggle('is-strong', meterPct >= 70);
+    }
+    const dmNote = kind === 'dm'
+      ? ` · ${currentText.length} chars (${currentText.length <= 300 ? '✓ LinkedIn Note <300' : currentText.length <= 600 ? '✓ InMail <600' : '⚠ Long >600'})`
+      : '';
+    if (statsEl) statsEl.textContent = `${wordsCount} words · ~${estPages} ${estPages === 1 ? 'page' : 'pages'} · ${atsText}${dmNote}`;
   }
 
   function update() {
@@ -1126,8 +1254,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       tab.tabIndex = active ? 0 : -1;
       if (active) panel.setAttribute('aria-labelledby', tab.id);
     }
-    if (tonesWrap) tonesWrap.hidden = kind !== 'cover';
-    if (targetToggle) targetToggle.hidden = kind !== 'resume' || editing;
+    if (tonesWrap) tonesWrap.hidden = !['cover', 'dm', 'linkedin'].includes(kind);
     if (coverCustomWrap) coverCustomWrap.hidden = kind !== 'cover' || editing;
     if (saveCleanBtn) {
       const cleaned = normalizeResumeLines(sourceResume.split(/\r?\n/).map(l => l.trim())).join('\n');
@@ -1138,15 +1265,17 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       btn.setAttribute('aria-pressed', String(btn.dataset.tone === tone));
     }
     editArea.hidden = !editing;
+    editSplit?.classList.toggle('is-editing', editing);
     if (compareGrid) compareGrid.hidden = editing || !showCompare;
-    paper.hidden = editing || showCompare;
-    editButton.textContent = editing ? 'Preview' : 'Edit text';
+    paper.hidden = showCompare && !editing;
+    editButton.textContent = editing ? 'Full Preview' : 'Edit + Preview';
     compareButton?.setAttribute('aria-pressed', String(!editing && showCompare));
     if (compareButton) compareButton.textContent = showCompare ? 'Single view' : 'Before / After';
     copyButton.textContent = 'Copy text';
     if (editing) editText.value = draft[kind];
     drawPaper();
     renderMissingKeywords();
+    renderLint();
     panel.scrollTop = 0;
   }
 
@@ -1183,9 +1312,29 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
 
   function renderLint() {
     if (!lintBar) return;
-    const issues = editing ? lintDraftText(editText.value) : [];
+    const text = editing ? editText.value : currentDocText();
+    const issues = lintDraftText(text);
     lintBar.hidden = issues.length === 0;
-    lintBar.textContent = issues.join(' · ');
+    if (!issues.length) {
+      lintBar.replaceChildren();
+      return;
+    }
+    const msg = document.createElement('span');
+    msg.textContent = '⚠ ' + issues.join(' · ');
+    const fixBtn = document.createElement('button');
+    fixBtn.type = 'button';
+    fixBtn.className = 'application-lint-fix';
+    fixBtn.textContent = '✨ Fix Phrasing';
+    fixBtn.addEventListener('click', () => {
+      const fixed = polishDraftLocally(currentDocText(), kind);
+      if (fixed && fixed !== currentDocText()) {
+        draft[kind] = fixed;
+        if (editing) editText.value = fixed;
+        drawPaper();
+        renderLint();
+      }
+    });
+    lintBar.replaceChildren(msg, fixBtn);
   }
 
   editText.addEventListener('input', () => {
@@ -1227,10 +1376,44 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     template = templateSelect.value;
     drawPaper();
   });
-  targetToggle?.addEventListener('click', () => {
-    includeTarget = !includeTarget;
-    targetToggle.setAttribute('aria-pressed', String(includeTarget));
+  optTargetCheck?.addEventListener('change', () => {
+    includeTarget = optTargetCheck.checked;
     drawPaper();
+  });
+  optPortfolioCheck?.addEventListener('change', () => {
+    includePortfolio = optPortfolioCheck.checked;
+    drawPaper();
+  });
+  expandBtn?.addEventListener('click', () => {
+    const next = !dialog.classList.contains('is-expanded');
+    dialog.classList.toggle('is-expanded', next);
+    expandBtn.setAttribute('aria-pressed', String(next));
+    expandBtn.textContent = next ? '🗗 Compact' : '⛶ Expand';
+  });
+  kwHighlightBtn?.addEventListener('click', () => {
+    highlightKw = !highlightKw;
+    kwHighlightBtn.setAttribute('aria-pressed', String(highlightKw));
+    drawPaper();
+  });
+  zoomBtn?.addEventListener('click', () => {
+    zoomCompact = !zoomCompact;
+    zoomBtn.setAttribute('aria-pressed', String(zoomCompact));
+    zoomBtn.textContent = zoomCompact ? '90%' : '100%';
+    drawPaper();
+  });
+  fitPageBtn?.addEventListener('click', () => {
+    margins = 'compact';
+    if (marginsSelect) marginsSelect.value = 'compact';
+    const compacted = (draft.resume || '').replace(/\n{2,}/g, '\n').replace(/\n([A-Z][A-Z &]{3,})\n/g, '\n\n$1\n');
+    draft.resume = compacted;
+    if (editing && kind === 'resume') editText.value = compacted;
+    drawPaper();
+  });
+  applySaveBtn?.addEventListener('click', () => {
+    if (!job || !onApplyAndSave) return;
+    onApplyAndSave(job, { resume: draft.resume, cover: activeCoverText() });
+    applySaveBtn.textContent = '✓ Applied & Saved';
+    setTimeout(() => { applySaveBtn.textContent = '🚀 Apply & Save'; }, 1800);
   });
   saveCleanBtn?.addEventListener('click', () => {
     const cleaned = normalizeResumeLines(sourceResume.split(/\r?\n/).map(l => l.trim())).join('\n');
@@ -1399,6 +1582,13 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       kind = 'resume';
       editing = false;
       showCompare = false;
+      if (filenameInput) {
+        const candidateName = (sourceResume.split('\n')[0] || 'Hunter').trim().replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
+        const co = (job.company || '').trim().replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
+        const rTitle = (job.title || '').trim().replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').slice(0, 28);
+        const smartName = [candidateName, rTitle, co].filter(Boolean).join('_').slice(0, 72);
+        filenameInput.value = smartName;
+      }
       dialog.querySelector('.application-job').textContent = [job.title, job.company].filter(Boolean).join(' · ');
       update();
       if (!dialog.open) dialog.showModal();

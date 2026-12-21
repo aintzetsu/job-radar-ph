@@ -454,3 +454,226 @@
     break-after: avoid;
   }
 }
+
+/* ==========================================================================
+   SYSTEM APPLICATION FORGE — 20 Upgrades Layout & Polish
+   ========================================================================== */
+
+.application-dialog.is-expanded {
+  width: min(1160px, calc(100% - 20px));
+}
+
+.application-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.application-expand {
+  font-size: 0.78rem;
+  padding: 0.35rem 0.65rem;
+}
+
+.application-toolbar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.application-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.application-controls-row select {
+  width: auto;
+  min-width: 120px;
+  max-width: 170px;
+  padding: 0.38rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.application-controls-row .btn {
+  padding: 0.38rem 0.68rem;
+  font-size: 0.79rem;
+  white-space: nowrap;
+}
+
+.application-kw-highlight.is-active,
+.application-zoom.is-active,
+.application-expand.is-active {
+  border-color: var(--accent, #38bdf8);
+  color: var(--accent, #38bdf8);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.application-section-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  padding: 0.35rem 0 0.5rem;
+  font-size: 0.82rem;
+  color: var(--text-muted, #94a3b8);
+}
+
+.application-section-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.application-kw-all {
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  color: var(--accent, #38bdf8) !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  font-weight: 600;
+}
+
+.application-lint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.75rem;
+  margin-bottom: 0.55rem;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  background: rgba(251, 191, 36, 0.08);
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+
+.application-lint-fix {
+  flex-shrink: 0;
+  padding: 0.26rem 0.6rem !important;
+  font-size: 0.75rem !important;
+}
+
+.application-edit-split {
+  display: block;
+}
+
+.application-edit-split.is-editing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+  align-items: stretch;
+}
+
+.application-edit-split.is-editing .application-edit-area,
+.application-edit-split.is-editing .application-paper {
+  min-height: 460px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 860px) {
+  .application-edit-split.is-editing {
+    grid-template-columns: 1fr;
+  }
+}
+
+.application-paper.is-zoom-compact {
+  font-size: 0.82rem;
+  padding: clamp(1rem, 2.5vw, 1.7rem);
+}
+
+.application-paper a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.application-kw-hit {
+  background: rgba(250, 204, 21, 0.34);
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+.application-page-break {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1.15rem 0;
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.application-page-break::before,
+.application-page-break::after {
+  content: '';
+  flex: 1;
+  border-top: 1.5px dashed #cbd5e1;
+}
+
+.application-stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  margin-bottom: 0.45rem;
+}
+
+.application-ats-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.application-ats-track {
+  width: 110px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.application-ats-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  transition: width 0.25s ease;
+}
+
+.application-ats-fill.is-strong {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.application-footer-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.application-footer-tools,
+.application-footer-exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.application-apply-save {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+  border-color: rgba(16, 185, 129, 0.7) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+.application-apply-save:hover {
+  filter: brightness(1.08);
+}

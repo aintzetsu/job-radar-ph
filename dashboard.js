@@ -457,6 +457,18 @@ const application = initApplication({
     updateSaveButton();
     account?.scheduleSync();
   },
+  onApplyAndSave: (job, draft) => {
+    if (!job) return;
+    if (!tracker.isSaved(job)) saveFromFindJobs(job);
+    tracker.attachSnapshot?.(job, draft);
+    const applied = tracker.markApplied(job);
+    if (applied) jobHunt?.remember?.(job);
+    updateSaveButton();
+    account?.scheduleSync();
+    const targetUrl = externalUrl(job.applyUrl || job.url);
+    if (targetUrl) window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    showToast(applied ? '🚀 Marked Applied & saved tailored draft!' : '🚀 Saved draft & opened employer portal!');
+  },
   onGeminiKeyChange: () => {
     account?.scheduleSync();
   },
