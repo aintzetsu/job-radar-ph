@@ -190,6 +190,9 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   const analyticsBar = element('div', 'tracker-analytics');
   analyticsBar.hidden = true;
   let pulseMode = 'heatmap'; // 'heatmap' or 'month'
+  let pulseCollapsed = false;
+  try { pulseCollapsed = localStorage.getItem('gatework-pulse-collapsed') === '1'; } catch {}
+  let activeStatusTab = 'evo';
   let pulseMonthOffset = 0; // 0 = current month, -1 = previous month, etc.
   let activeDateFilter = '';
   let sortBy = 'recent';
@@ -501,7 +504,26 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     render();
     recordChange(`Snoozed ${moved} overdue follow-up${moved === 1 ? '' : 's'} to ${targetDate}.`);
   });
-  quickToggles.append(starFilterBtn, dueFilterBtn, snoozeDueBtn, clearClosedBtn);
+  const overdueBanner = element('div', 'sl-overdue-queue');
+  overdueBanner.hidden = true;
+  const archiveStaleBtn = element('button', 'tracker-button', '📦 Archive Stale');
+  archiveStaleBtn.type = 'button';
+  archiveStaleBtn.hidden = true;
+  archiveStaleBtn.title = 'Move Saved quests older than 14 days to Closed';
+  archiveStaleBtn.addEventListener('click', () => {
+    const cutoff = localIsoDate(-14);
+    let moved = 0;
+    for (const entry of entries) {
+      if (entry.status === 'Saved' && entry.savedAt && entry.savedAt <= cutoff) {
+        entry.status = 'Closed';
+        moved += 1;
+      }
+    }
+    if (!moved) return;
+    render();
+    recordChange(`Archived ${moved} stale Saved quest${moved === 1 ? '' : 's'} to Closed.`);
+  });
+  quickToggles.append(starFilterBtn, dueFilterBtn, snoozeDueBtn, archiveStaleBtn, clearClosedBtn);
 
   const toolbar = element('div', 'tracker-toolbar');
   const toolbarTop = element('div', 'sl-toolbar-top');
@@ -680,7 +702,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   const statusBanner = element('div', 'sl-status-banner', '[ STATUS WINDOW · HUNTER QUEST LOG ]');
   container.classList.add('application-tracker');
   container.setAttribute('aria-labelledby', heading.id);
-  container.replaceChildren(statusBanner, bar, note, rankCard, pulseCard, funnelBar, analyticsBar, toolbar, list, board, outreachPane, empty, feedback);
+  container.replaceChildren(statusBanner, bar, note, rankCard, pulseCard, funnelBar, analyticsBar, toolbar, overdueBanner, list, board, outreachPane, empty, feedback);
 
   function normalizeList(parsed) {
     if (!Array.isArray(parsed)) return [];
@@ -836,7 +858,15 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       pulseMode = 'month';
       renderPulseCalendar();
     });
-    headControls.append(heatmapBtn, monthBtn);
+    const collapseBtn = element('button', 'pulse-mode-btn', pulseCollapsed ? '▸ Expand' : '▾ Collapse');
+    collapseBtn.type = 'button';
+    collapseBtn.setAttribute('aria-expanded', String(!pulseCollapsed));
+    collapseBtn.addEventListener('click', () => {
+      pulseCollapsed = !pulseCollapsed;
+      try { localStorage.setItem('gatework-pulse-collapsed', pulseCollapsed ? '1' : '0'); } catch {}
+      renderPulseCalendar();
+    });
+    headControls.append(heatmapBtn, monthBtn, collapseBtn);
     if (activeDateFilter) {
       const clearDateBtn = element('button', 'pulse-mode-btn is-filter', `${activeDateFilter} ×`);
       clearDateBtn.type = 'button';
@@ -848,6 +878,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
     head.append(titleWrap, headControls);
 
+    if (pulseCollapsed) {
+      pulseCard.classList.add('is-collapsed');
+      pulseCard.replaceChildren(head);
+      return;
+    }
+    pulseCard.classList.remove('is-collapsed');
     const body = element('div', 'pulse-body');
 
     if (pulseMode === 'heatmap') {
@@ -1298,14 +1334,31 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     bindPill.addEventListener('click', () => onRequestSignIn?.());
     ptsLeft.append(ptsLbl, bindPill);
     statPtsBar.append(ptsLeft);
+    const confirmStatLock = desc => {
+      try {
+        if (sessionStorage.getItem('gatework-stat-lock-ack') === '1') return true;
+      } catch {}
+      const ok = window.confirm(
+        `[ ! ] SYSTEM WARNING — PERMANENT ABILITY ALLOCATION\n\nOnce you put Ability Points into ${desc}, they are PERMANENTLY LOCKED and you will NEVER get them back (no refund or reset).\n\nProceed?`
+      );
+      if (ok) {
+        try { sessionStorage.setItem('gatework-stat-lock-ack', '1'); } catch {}
+      }
+      return ok;
+    };
+
     const ptsActions = element('div', 'sl-stat-pts-actions');
+    const lockNote = element('span', 'sl-stat-lock-badge', '🔒 PERMANENT · NO REFUND');
+    lockNote.title = 'Once Ability Points are allocated, they are permanently locked and cannot be refunded or reset.';
+    ptsActions.append(lockNote);
     const hasRoomUnderCap = STAT_KEYS.some(k => (statAlloc[k] || 0) < stageStatCap);
     if (availStatPts > 0 && hasRoomUnderCap) {
       const autoBtn = element('button', 'sl-stat-auto-btn', '⚡ Auto-Build');
       autoBtn.type = 'button';
-      autoBtn.title = `Auto-allocate points tuned for ${stageVis.name} (strictly capped at ${stageStatCap}/stat — no exceeding)`;
+      autoBtn.title = `Permanently auto-allocate points tuned for ${stageVis.name} (capped at ${stageStatCap}/stat — no refund)`;
       autoBtn.addEventListener('click', () => {
         if (availStatPts <= 0) return;
+        if (!confirmStatLock(`${stageVis.name} Auto-Build`)) return;
         const beforeSum = Object.values(statAlloc).reduce((a, b) => a + b, 0);
         statAlloc = allocateClassBuild(hunterClass, availStatPts, statAlloc, stageStatCap);
         const afterSum = Object.values(statAlloc).reduce((a, b) => a + b, 0);
@@ -1318,20 +1371,6 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         onChange?.(snapshot());
       });
       ptsActions.append(autoBtn);
-    }
-    if (spentStatPts > 0) {
-      const resetPtsBtn = element('button', 'sl-stat-reset-btn', '↺ Reset');
-      resetPtsBtn.type = 'button';
-      resetPtsBtn.title = 'Refund all allocated Ability Points';
-      resetPtsBtn.addEventListener('click', () => {
-        statAlloc = { STR: 0, AGI: 0, INT: 0, PER: 0, VIT: 0 };
-        flashStatKey = '';
-        saveStatAlloc();
-        renderRankAndGoal();
-        onStatChange?.({ action: 'reset', stat: selectedStatKey, amount: 0, statAlloc: { ...statAlloc } });
-        onChange?.(snapshot());
-      });
-      ptsActions.append(resetPtsBtn);
     }
     statPtsBar.append(ptsActions);
 
@@ -1386,21 +1425,6 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       );
 
       const ctrls = element('div', 'sl-stat-ctrls');
-      const minusBtn = element('button', 'sl-stat-step sl-stat-minus', '−');
-      minusBtn.type = 'button';
-      minusBtn.disabled = alloc <= 0;
-      minusBtn.title = alloc > 0 ? `Refund 1 point from ${abbr}` : `No allocated ${abbr} points to refund`;
-      minusBtn.setAttribute('aria-label', `Remove point from ${abbr}`);
-      minusBtn.addEventListener('click', () => {
-        if ((statAlloc[abbr] || 0) <= 0) return;
-        selectedStatKey = abbr;
-        statAlloc[abbr] -= 1;
-        flashStatKey = abbr;
-        saveStatAlloc();
-        renderRankAndGoal();
-        onStatChange?.({ action: 'refund', stat: abbr, amount: -1, value: val - 1, statAlloc: { ...statAlloc } });
-        onChange?.(snapshot());
-      });
 
       const room = Math.max(0, stageStatCap - alloc);
       const canAdd = availStatPts > 0 && room > 0;
@@ -1410,12 +1434,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       plusBtn.title = room <= 0
         ? `Stage ${classStage} cap reached (${stageStatCap}/${stageStatCap}) — evolve to raise cap!`
         : availStatPts > 0
-          ? `Allocate +1 Ability Point to ${abbr} (${alloc}/${stageStatCap})`
+          ? `Permanently allocate +1 Ability Point to ${abbr} (${alloc}/${stageStatCap} — cannot be refunded)`
           : 'Earn more XP to level up for Ability Points';
       plusBtn.setAttribute('aria-label', `Add point to ${abbr}`);
       plusBtn.addEventListener('click', () => {
         const curRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
         if (availStatPts <= 0 || curRoom <= 0) return;
+        if (!confirmStatLock(`+1 ${abbr}`)) return;
         selectedStatKey = abbr;
         statAlloc[abbr] = Math.min(stageStatCap, (statAlloc[abbr] || 0) + 1);
         flashStatKey = abbr;
@@ -1432,13 +1457,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       plusFiveBtn.title = room <= 0
         ? `Maxed at ${stageStatCap}/${stageStatCap} for Stage ${classStage} (no exceeding)`
         : bulkDelta > 0
-          ? `Allocate +${bulkDelta} to ${abbr} (stops strictly at ${stageStatCap}/${stageStatCap})`
+          ? `Permanently allocate +${bulkDelta} to ${abbr} (no refund)`
           : 'Earn more XP to level up for Ability Points';
       plusFiveBtn.setAttribute('aria-label', `Add ${bulkDelta || 5} points to ${abbr}`);
       plusFiveBtn.addEventListener('click', () => {
         const curRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
         const add = Math.min(5, availStatPts, curRoom);
         if (add <= 0) return;
+        if (!confirmStatLock(`+${add} ${abbr}`)) return;
         selectedStatKey = abbr;
         statAlloc[abbr] = Math.min(stageStatCap, (statAlloc[abbr] || 0) + add);
         flashStatKey = abbr;
@@ -1448,7 +1474,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         onChange?.(snapshot());
       });
 
-      ctrls.append(minusBtn, plusBtn, plusFiveBtn);
+      ctrls.append(plusBtn, plusFiveBtn);
       cell.append(nameWrap, allocEl, ctrls);
       statMatrix.append(cell);
     }
@@ -1763,6 +1789,38 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       lastReadyStage = classStage;
     }
 
+    const unlockedTitlesCount = titlesDefs.filter(t => t.unlocked).length;
+    const statusTabDefs = [
+      ['evo', `🧬 Evolution (Stg ${classStage}/5)`],
+      ['titles', `🏅 Titles (${unlockedTitlesCount}/${titlesDefs.length})`],
+      ['roster', `⚔ ${rosterMeta.rosterTitle}`],
+      ['ladder', `📜 Ladder (${unlockedRankCount}/${classRanks.length})`],
+    ];
+    const statusTabsBar = element('div', 'sl-status-tabs');
+    statusTabsBar.setAttribute('role', 'tablist');
+    for (const [tid, tlabel] of statusTabDefs) {
+      const tbtn = element('button', 'sl-status-tab', tlabel);
+      tbtn.type = 'button';
+      tbtn.setAttribute('role', 'tab');
+      tbtn.setAttribute('aria-selected', String(activeStatusTab === tid));
+      tbtn.addEventListener('click', () => {
+        activeStatusTab = tid;
+        renderRankAndGoal();
+      });
+      statusTabsBar.append(tbtn);
+    }
+    const statusTabBody = element('div', 'sl-status-tab-body');
+    if (activeStatusTab === 'titles') {
+      statusTabBody.append(titlesRow);
+    } else if (activeStatusTab === 'roster') {
+      statusTabBody.append(armyWrap);
+    } else if (activeStatusTab === 'ladder') {
+      ladderWrap.open = true;
+      statusTabBody.append(ladderBar);
+    } else {
+      statusTabBody.append(evoCard, bossMeter);
+    }
+
     rankInfo.append(
       idGrid,
       rankHead,
@@ -1771,11 +1829,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       xpBreak,
       sysDock,
       statVisualRow,
-      evoCard,
-      bossMeter,
-      titlesRow,
-      armyWrap,
-      ladderBar,
+      statusTabsBar,
+      statusTabBody,
       element('small', 'tracker-note', `${rankStats.rank.perk} · +2 Applied · +3 Outreach · +8 Interview · +20 Offer · +1/day Streak`)
     );
     const rankTop = element('div', 'tracker-rank-top');
@@ -2184,7 +2239,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       recordChange(entry.starred ? `Pinned ${job.title} as Priority Quest.` : `Unpinned ${job.title}.`);
       render();
     });
-    titleRow.append(monoCrest, starBtn, element('h3', '', job.title));
+    const rowGateRank = job.pay ? 'S' : job.remote ? 'A' : (job.tags?.length ? 'B' : 'C');
+    const rowRankBadge = element('span', `gate-rank rank-${rowGateRank.toLowerCase()}`, rowGateRank);
+    rowRankBadge.title = `${rowGateRank}-Rank Dungeon Gate`;
+    titleRow.append(monoCrest, starBtn, rowRankBadge, element('h3', '', job.title));
+    if (job.pay) {
+      const payChip = element('span', 'sl-row-pay', job.pay);
+      titleRow.append(payChip);
+    }
     identity.append(titleRow);
     const meta = buildMeta(job, entry);
     if (meta) identity.append(element('p', 'tracker-note', meta));
@@ -2548,9 +2610,33 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
     const currentDay = today();
     const dueCount = entries.filter(e => e.status !== 'Closed' && e.followUp && e.followUp <= currentDay).length;
+    const staleCutoff = localIsoDate(-14);
+    const staleSavedCount = entries.filter(e => e.status === 'Saved' && e.savedAt && e.savedAt <= staleCutoff).length;
     clearClosedBtn.hidden = (countsByStage().Closed || 0) === 0;
+    archiveStaleBtn.hidden = staleSavedCount === 0;
+    if (staleSavedCount > 0) archiveStaleBtn.textContent = `📦 Archive Stale (${staleSavedCount})`;
     snoozeDueBtn.hidden = dueCount === 0;
     if (dueCount > 0) snoozeDueBtn.textContent = `⏰ Snooze Due (${dueCount}) +3d`;
+    if (viewMode !== 'outreach' && dueCount > 0) {
+      overdueBanner.hidden = false;
+      const filterDueQuick = element('button', 'tracker-button', dueOnly ? '✓ Showing Due' : 'Filter Due');
+      filterDueQuick.type = 'button';
+      filterDueQuick.addEventListener('click', () => {
+        dueOnly = !dueOnly;
+        dueFilterBtn.setAttribute('aria-pressed', String(dueOnly));
+        render();
+      });
+      const snoozeAllQuick = element('button', 'tracker-button sl-snooze-btn', `⏰ Snooze All +3d`);
+      snoozeAllQuick.type = 'button';
+      snoozeAllQuick.addEventListener('click', () => snoozeDueBtn.click());
+      overdueBanner.replaceChildren(
+        element('span', 'sl-overdue-msg', `[ ! ] OVERDUE FOLLOW-UP QUEUE — ${dueCount} quest${dueCount === 1 ? '' : 's'} draining HP`),
+        element('div', 'sl-overdue-acts')
+      );
+      overdueBanner.lastElementChild.append(filterDueQuick, snoozeAllQuick);
+    } else {
+      overdueBanner.hidden = true;
+    }
     const filtered = getFilteredEntries();
 
     if (viewMode === 'outreach') {

@@ -7012,6 +7012,23 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 #search-scope {
   padding-right: 28px;
 }
+
+.sl-gen-app-btn {
+  border-color: color-mix(in srgb, var(--mint, #38bdf8) 72%, transparent) !important;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.2)) !important;
+  color: #e0f2fe !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 18px -6px rgba(56, 189, 248, 0.65);
+}
+.sl-gen-app-btn:hover {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.32), rgba(99, 102, 241, 0.32)) !important;
+  box-shadow: 0 0 22px -4px rgba(56, 189, 248, 0.85);
+}
+[data-theme="light"] .sl-gen-app-btn {
+  background: linear-gradient(135deg, #e0f2fe, #e0e7ff) !important;
+  color: #1e3a8a !important;
+  border-color: rgba(37, 99, 235, 0.55) !important;
+}
 .sl-radar-info { min-width: 0; }
 .sl-radar-marker,
 .sl-radar-legend [data-rank-tier] { background: var(--gate-accent); }

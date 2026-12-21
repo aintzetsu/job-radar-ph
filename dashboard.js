@@ -1310,7 +1310,7 @@ function renderFeedHealth() {
 }
 
 function useResume() {
-  const text = resumeDraft.trim();
+  const text = (resumeDraft || resumeText || '').trim();
   if (text.length < 25) {
     byId('resume-status').textContent = 'Upload a résumé with at least a few lines of experience or skills.';
     resumeFile.focus();
@@ -1318,6 +1318,7 @@ function useResume() {
   }
   const previousId = selectedJob?.id;
   resumeText = text;
+  resumeDraft = text;
   profile = resumeProfile(text);
   resumeProfiles.slots[resumeProfiles.active] = {
     ...resumeProfiles.slots[resumeProfiles.active],
@@ -1331,7 +1332,18 @@ function useResume() {
     : 'Résumé matching active for this visit (browser storage unavailable).';
   role.value = '';
   sort.value = 'match';
-  resetResults({ sync: true });
+  gateRankFilter = 'all';
+  byId('gate-rank-pills')?.querySelectorAll('button[data-gate-rank]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.gateRank === 'all'));
+  });
+  if (pendingFeed && applyFeedUpdateButton) {
+    applyFeedUpdateButton.click();
+  } else {
+    resetResults({ sync: true });
+  }
+  if (resumeBox) resumeBox.open = false;
+  showToast('🎯 Ranked Live Dungeon Gates by your résumé!');
+  byId('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (selectedJob && selectedJob.id === previousId) showJob(selectedJob);
 }
 
@@ -2366,7 +2378,7 @@ function showJob(job) {
 
   const applicationBox = element('div', '', 'actions fj-application-actions');
   applicationBox.append(
-    button('Generate application', () => application.open(job)),
+    button('✨ Generate application', () => application.open(job), 'sl-gen-app-btn'),
     button('Prep & Follow-up', () => openPrepDialog(job))
   );
   children.push(applicationBox);
