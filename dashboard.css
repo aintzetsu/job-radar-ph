@@ -4902,10 +4902,11 @@ body.sl-focus-mode .workbench {
 }
 
 /* Universal Holographic Unfold & Deep Obsidian-Sapphire Backdrop */
-dialog[open] {
-  position: fixed;
-  inset: 0;
-  margin: auto;
+dialog[open],
+#paste-dialog[open] {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
   animation: slHoloUnfold 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
