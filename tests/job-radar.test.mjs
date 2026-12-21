@@ -27,7 +27,7 @@ import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from '../prep.js';
 import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_EVOLUTIONS, CLASS_PROFILES, CLASS_STAT_BUILDS, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, EVOLUTION_MIN_LEVEL, EVOLUTION_MIN_XP, getBaseClass, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, MYTHIC_MIN_LEVEL, MYTHIC_MIN_XP, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS } from '../gamify.js';
-import { ACTIVE_SKILLS, canCastSkill, canEquipGear, computeGearBonuses, computeJejuRaidState, computeManaReading, curateInstantDungeonJobs, DUNGEON_KEY_TIERS, GEAR_CATALOG, getPhtWeekKey, sanitizeEquippedGear } from '../hunter-arsenal.js';
+import { ACTIVE_SKILLS, canCastSkill, canEquipGear, computeGearBonuses, computeJejuRaidState, computeManaReading, computeVitalsMultiplier, curateInstantDungeonJobs, DUNGEON_KEY_TIERS, GEAR_CATALOG, getPhtWeekKey, sanitizeEquippedGear } from '../hunter-arsenal.js';
 import {
   buildSessionCookieHeader,
   constantTimeHexEqual,
@@ -1335,6 +1335,17 @@ test('strict class-restricted gear & skills block cross-class weapons, armor & s
   assert.equal(canCastSkill('skill-overclock', 'ASSASSIN').ok, false);
   assert.equal(canCastSkill('skill-fortress', 'TANK').ok, true);
   assert.equal(canCastSkill('skill-fortress', 'RANGER').ok, false);
+  assert.equal(ACTIVE_SKILLS.find(s => s.id === 'skill-sprint')?.mpCost, 15);
+  assert.equal(ACTIVE_SKILLS.find(s => s.id === 'skill-stealth')?.mpCost, 25);
+
+  // Vitals & Penalty Zone real gameplay multipliers
+  assert.equal(computeVitalsMultiplier({ hpPct: 100, fatiguePct: 20, penaltyActive: false }).xpMult, 1);
+  assert.equal(computeVitalsMultiplier({ hpPct: 35, fatiguePct: 20, penaltyActive: false }).xpMult, 0.5);
+  assert.equal(computeVitalsMultiplier({ hpPct: 100, fatiguePct: 100, penaltyActive: false }).goldMult, 0.5);
+  assert.equal(computeVitalsMultiplier({ hpPct: 100, fatiguePct: 100, penaltyActive: false, restored: true }).goldMult, 1);
+  assert.equal(computeVitalsMultiplier({ hpPct: 30, fatiguePct: 100, penaltyActive: false }).xpMult, 0.25);
+  assert.equal(computeVitalsMultiplier({ hpPct: 100, fatiguePct: 0, penaltyActive: true }).xpMult, 0);
+  assert.equal(computeVitalsMultiplier({ hpPct: 100, fatiguePct: 0, penaltyActive: true }).goldMult, 0);
 });
 
 test('Mana Crystal Orb, Instant Dungeon curator, Jeju Island Weekly Raid & cloud schema persistence work cleanly', () => {

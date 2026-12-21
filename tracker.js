@@ -105,12 +105,13 @@ function downloadIcsReminder(entry) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onOpenEvolve, onEvolutionReady, onStatChange, onRequestSignIn, onOpenOrb, onOpenGear, onOpenSkills, onOpenKeys, isSignedIn = () => false, getBonusXp = () => 0, getGearBonuses = () => ({ xpBonusPct: 0, goldBonusPct: 0, fatigueReductionPct: 0, powerScore: 0 }) }) {
+export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollowUp, onExportBackup, onImportBackup, onStageChange, onLevelUp, onOpenLicense, onOpenProgression, onExtractShadow, onChooseClass, onOpenEvolve, onEvolutionReady, onStatChange, onRequestSignIn, onOpenOrb, onOpenGear, onOpenSkills, onOpenKeys, isSignedIn = () => false, getBonusXp = () => 0, getGearBonuses = () => ({ xpBonusPct: 0, goldBonusPct: 0, fatigueReductionPct: 0, powerScore: 0 }), getVitalsState = () => ({ penaltyActive: false, restored: false }) }) {
   let entries = [];
   let lastHunterLevel = null;
   let lastEvoUnlocked = null;
   let lastMythicUnlocked = null;
   let lastReadyStage = null;
+  let lastVitals = { hpPct: 100, mpPct: 15, fatiguePct: 0 };
   let justEvolvedOpenLadder = false;
   let adminSandboxXp = 0;
   try {
@@ -1226,8 +1227,9 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
     lastHunterLevel = hunterLevel;
 
-    // Canonical Solo Leveling HP, MP & Fatigue Bars (VIT reduces overdue HP penalty & daily fatigue)
+    // Canonical Solo Leveling HP, MP & Fatigue Bars (real gameplay debuffs at <=40% HP & 100% Fatigue)
     const bonuses = rankStats.statBonuses || computeStatBonuses(statAlloc);
+    const vitalsCfg = getVitalsState?.() || { penaltyActive: false, restored: false };
     const dueNow = countsByStage().due;
     const effectiveDue = Math.max(0, dueNow - bonuses.hpShield);
     const hpPct = Math.max(20, 100 - effectiveDue * 14);
@@ -1235,17 +1237,20 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const todayActions = entries.filter(e => e.appliedAt === today() || e.savedAt === today()).length + outreach.filter(o => o.date === today()).length;
     const rawFatigue = todayActions * bonuses.fatiguePerAction;
     const fatiguePct = Math.min(100, Math.max(0, Math.round(rawFatigue * (1 - Math.min(60, gearBonuses.fatigueReductionPct || 0) / 100))));
+    lastVitals = { hpPct, mpPct, fatiguePct };
+    const hpCritical = hpPct <= 40;
+    const fatigueExhausted = fatiguePct >= 100 && !vitalsCfg.restored;
     const vitalsBar = element('div', 'sl-vitals-bar');
     vitalsBar.innerHTML = `
-      <div class="sl-vital-item is-hp" title="${bonuses.hpShield ? `VIT Shield: ${bonuses.hpShield} overdue alert(s) absorbed` : 'Overdue follow-ups lower HP (-14% each). Allocate VIT to shield!'}">
-        <span>HP <b>${hpPct}%</b>${bonuses.hpShield ? `<small class="sl-vital-shield">🛡${bonuses.hpShield}</small>` : ''}</span>
+      <div class="sl-vital-item is-hp${hpCritical ? ' is-critical' : ''}" title="${hpCritical ? 'CRITICAL HP (<=40%): Bonus XP & Gold halved! Clear/Snooze overdue follow-ups or allocate VIT.' : bonuses.hpShield ? `VIT Shield: ${bonuses.hpShield} overdue alert(s) absorbed` : 'Overdue follow-ups lower HP (-14% each; <=40% halves bonus XP/Gold). Allocate VIT to shield!'}">
+        <span>HP <b>${hpPct}%</b>${hpCritical ? '<small class="sl-vital-warn">⚠ -50% XP/G</small>' : bonuses.hpShield ? `<small class="sl-vital-shield">🛡${bonuses.hpShield}</small>` : ''}</span>
         <div class="sl-vital-track"><div class="sl-vital-fill" style="width:${hpPct}%"></div></div>
       </div>
-      <div class="sl-vital-item is-mp">
+      <div class="sl-vital-item is-mp" title="MP fuels Active Skills (15% Shared · 25% Class Skills). Increase MP by completing Weekly Quests!">
         <span>MP <b>${mpPct}%</b></span>
         <div class="sl-vital-track"><div class="sl-vital-fill" style="width:${mpPct}%"></div></div>
       </div>
-      <div class="sl-vital-fatigue" title="${bonuses.fatiguePerAction}% fatigue per today action (lowered by VIT)">FATIGUE: <b>${fatiguePct}%</b></div>
+      <div class="sl-vital-fatigue${fatigueExhausted ? ' is-exhausted' : vitalsCfg.restored ? ' is-restored' : ''}" title="${fatigueExhausted ? 'EXHAUSTED (100%): Bonus XP & Gold halved until midnight PHT or Healer/Tank skill!' : vitalsCfg.restored ? 'RESTORED: Fatigue debuff negated by active skill!' : `${bonuses.fatiguePerAction}% fatigue per today action (100% halves bonus XP/Gold)`}">FATIGUE: <b>${fatiguePct}%</b>${fatigueExhausted ? ' <small>⚠ -50% XP/G</small>' : vitalsCfg.restored ? ' <small>✦ RESTORED</small>' : ''}</div>
     `;
 
     const stageStatCap = getStageStatCap(classStage);
@@ -2879,6 +2884,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     getClassHistory: () => ({ ...classHistory }),
     getActiveStageVisual: resolveActiveStageVisual,
     getActiveRosterMeta: resolveStageRoster,
+    getVitals: () => ({ ...lastVitals }),
     adminSetStage(targetStage = 1, statOverride = null, { sync = false } = {}) {
       const stg = Math.max(1, Math.min(5, Math.floor(Number(targetStage) || 1)));
       const base = getBaseClass(hunterClass);

@@ -111,18 +111,46 @@ export function computeGearBonuses(equipped = {}, hunterClass = 'ASSASSIN') {
  */
 export const ACTIVE_SKILLS = [
   // Shared System Skills
-  { id: 'skill-sprint', name: 'SPRINT', icon: '⚡', kind: 'shared', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 20 * 60 * 1000, color: '#38bdf8', effect: '15m Speed Raid: +4 bonus Gold on every Dungeon Gate applied!' },
-  { id: 'skill-ruler', name: "RULER'S AUTHORITY", icon: '👑', kind: 'shared', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 0, cooldownMs: 3 * 60 * 1000, color: '#fbbf24', effect: 'Telekinetically pulls & focuses your top S/A-Rank matching gates immediately!' },
-  { id: 'skill-bloodlust', name: 'BLOODLUST', icon: '🩸', kind: 'shared', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 5 * 60 * 1000, color: '#f43f5e', effect: 'Exposes ghost/caution jobs in crimson pulse & sharpens S-Rank gate contrast.' },
+  { id: 'skill-sprint', name: 'SPRINT', icon: '⚡', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 20 * 60 * 1000, color: '#38bdf8', effect: '15m Speed Raid: +4 bonus Gold on every Dungeon Gate applied! (Req: 15% MP)' },
+  { id: 'skill-ruler', name: "RULER'S AUTHORITY", icon: '👑', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 0, cooldownMs: 3 * 60 * 1000, color: '#fbbf24', effect: 'Telekinetically pulls & focuses your top S/A-Rank matching gates immediately! (Req: 15% MP)' },
+  { id: 'skill-bloodlust', name: 'BLOODLUST', icon: '🩸', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 5 * 60 * 1000, color: '#f43f5e', effect: 'Exposes ghost/caution jobs in crimson pulse & sharpens S-Rank gate contrast. (Req: 15% MP)' },
 
   // Class-Exclusive Signature Active Skills
-  { id: 'skill-stealth', name: 'SHADOW STEALTH', icon: '🌑', kind: 'class', allowedBases: ['ASSASSIN'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#a855f7', effect: 'Assassins only: Locks onto <24h fresh gates & grants +2 Bonus Gold on Applied for 15m.' },
-  { id: 'skill-overclock', name: 'ARCANE OVERCLOCK', icon: '🔮', kind: 'class', allowedBases: ['MAGE'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#38bdf8', effect: 'Mages only: Infuses +5 Bonus XP burst & sharpens best-match sorting.' },
-  { id: 'skill-berserk', name: 'BERSERKER RUSH', icon: '🔥', kind: 'class', allowedBases: ['FIGHTER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#ef4444', effect: 'Fighters only: +4 Bonus Gold on every job marked Applied for 15m!' },
-  { id: 'skill-fortress', name: 'IRON FORTRESS', icon: '🛡️', kind: 'class', allowedBases: ['TANK'], durationMs: 30 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#94a3b8', effect: 'Tanks only: Clears Penalty Zone & grants +1 temporary HP Shield for 30m.' },
-  { id: 'skill-blessing', name: 'RADIANT BLESSING', icon: '✨', kind: 'class', allowedBases: ['HEALER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#fde047', effect: 'Healers only: Restores vigor, clears Penalty & boosts Outreach focus for 15m.' },
-  { id: 'skill-hawkeye', name: 'HAWK EYE SNIPE', icon: '🎯', kind: 'class', allowedBases: ['RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 10 * 60 * 1000, color: '#22d3ee', effect: 'Rangers only: Filters Live Gates straight to highest disclosed-pay S/A-Rank targets.' },
+  { id: 'skill-stealth', name: 'SHADOW STEALTH', icon: '🌑', kind: 'class', mpCost: 25, allowedBases: ['ASSASSIN'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#a855f7', effect: 'Assassins only: Locks onto <24h fresh gates & grants +2 Bonus Gold on Applied for 15m. (Req: 25% MP)' },
+  { id: 'skill-overclock', name: 'ARCANE OVERCLOCK', icon: '🔮', kind: 'class', mpCost: 25, allowedBases: ['MAGE'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#38bdf8', effect: 'Mages only: Infuses +5 Bonus XP burst & sharpens best-match sorting. (Req: 25% MP)' },
+  { id: 'skill-berserk', name: 'BERSERKER RUSH', icon: '🔥', kind: 'class', mpCost: 25, allowedBases: ['FIGHTER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#ef4444', effect: 'Fighters only: +4 Bonus Gold on every job marked Applied for 15m! (Req: 25% MP)' },
+  { id: 'skill-fortress', name: 'IRON FORTRESS', icon: '🛡️', kind: 'class', mpCost: 25, allowedBases: ['TANK'], durationMs: 30 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#94a3b8', effect: 'Tanks only: Clears Penalty Zone, negates Exhaustion & grants +1 HP Shield for 30m. (Req: 25% MP)' },
+  { id: 'skill-blessing', name: 'RADIANT BLESSING', icon: '✨', kind: 'class', mpCost: 25, allowedBases: ['HEALER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#fde047', effect: 'Healers only: Restores vigor, clears Penalty & negates Fatigue for 15m. (Req: 25% MP)' },
+  { id: 'skill-hawkeye', name: 'HAWK EYE SNIPE', icon: '🎯', kind: 'class', mpCost: 25, allowedBases: ['RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 10 * 60 * 1000, color: '#22d3ee', effect: 'Rangers only: Filters Live Gates straight to highest disclosed-pay S/A-Rank targets. (Req: 25% MP)' },
 ];
+
+/** Real gameplay multiplier driven by Penalty Zone, Critical HP (<=40%) and Exhausted Fatigue (>=100%). */
+export function computeVitalsMultiplier({ hpPct = 100, fatiguePct = 0, penaltyActive = false, restored = false } = {}) {
+  if (penaltyActive) {
+    return {
+      xpMult: 0,
+      goldMult: 0,
+      hpDebuff: false,
+      fatigueDebuff: false,
+      status: 'PENALTY',
+      reason: 'Penalty Zone active — Bonus XP & Gold FROZEN until you inspect/apply to 1 gate!',
+    };
+  }
+  const hpDebuff = Number(hpPct) <= 40;
+  const fatigueDebuff = Number(fatiguePct) >= 100 && !restored;
+  const mult = (hpDebuff ? 0.5 : 1) * (fatigueDebuff ? 0.5 : 1);
+  const reasons = [];
+  if (hpDebuff) reasons.push('Critical HP (≤40%)');
+  if (fatigueDebuff) reasons.push('Exhausted Fatigue (100%)');
+  return {
+    xpMult: mult,
+    goldMult: mult,
+    hpDebuff,
+    fatigueDebuff,
+    status: reasons.length ? 'DEBUFFED' : 'OPTIMAL',
+    reason: reasons.length ? `${reasons.join(' + ')} — Bonus XP & Gold ×${mult}` : 'All vitals nominal',
+  };
+}
 
 export function canCastSkill(skillOrId, hunterClass = 'ASSASSIN') {
   const skill = typeof skillOrId === 'string' ? ACTIVE_SKILLS.find(s => s.id === skillOrId) : skillOrId;

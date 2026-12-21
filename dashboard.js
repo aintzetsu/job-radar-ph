@@ -33,6 +33,7 @@ import {
   computeGearBonuses,
   computeJejuRaidState,
   computeManaReading,
+  computeVitalsMultiplier,
   curateInstantDungeonJobs,
   DUNGEON_KEY_TIERS,
   GEAR_BY_ID,
@@ -221,6 +222,34 @@ function isSkillActive(skillId) {
   return Number(soloState?.skillActiveUntil?.[skillId] || 0) > Date.now();
 }
 
+function getCurrentVitalsMultiplier() {
+  const v = tracker?.getVitals?.() || { hpPct: 100, mpPct: 15, fatiguePct: 0 };
+  const restored = isSkillActive('skill-blessing') || isSkillActive('skill-fortress');
+  return {
+    ...v,
+    ...computeVitalsMultiplier({
+      hpPct: v.hpPct,
+      fatiguePct: v.fatiguePct,
+      penaltyActive: Boolean(soloState?.penaltyActive),
+      restored,
+    }),
+  };
+}
+
+function grantScaledReward({ bonusXp = 0, bonusGold = 0 } = {}) {
+  const vm = getCurrentVitalsMultiplier();
+  const xpGain = Math.round((Number(bonusXp) || 0) * vm.xpMult);
+  const goldGain = Math.round((Number(bonusGold) || 0) * vm.goldMult);
+  if (xpGain > 0) {
+    soloState.bonusXp = (soloState.bonusXp || 0) + xpGain;
+    addSessionXp(xpGain);
+  }
+  if (goldGain > 0) {
+    soloState.bonusGold = (soloState.bonusGold || 0) + goldGain;
+  }
+  return { xpGain, goldGain, vm };
+}
+
 function enforceClassGearCompatibility(nextClass) {
   const before = soloState?.equippedGear || {};
   const clean = sanitizeEquippedGear(before, nextClass);
@@ -384,6 +413,10 @@ const tracker = initTracker({
   isSignedIn: () => Boolean(account?.isSignedIn?.()),
   getBonusXp: () => soloState?.bonusXp || 0,
   getGearBonuses: () => getActiveGearBonuses(),
+  getVitalsState: () => ({
+    penaltyActive: Boolean(soloState?.penaltyActive),
+    restored: isSkillActive('skill-blessing') || isSkillActive('skill-fortress'),
+  }),
   onOpenOrb: () => openManaOrbDialog(),
   onOpenGear: () => openGearDialog(),
   onOpenSkills: () => openSkillsDialog(),
@@ -440,9 +473,10 @@ const tracker = initTracker({
       if (isSkillActive('skill-berserk')) extraGold += 4;
       if (isSkillActive('skill-stealth')) extraGold += 2;
       if (extraGold > 0) {
-        soloState.bonusGold = (soloState.bonusGold || 0) + extraGold;
+        const { goldGain, vm } = grantScaledReward({ bonusGold: extraGold });
         saveSoloState({ sync: true, rerender: true });
-        spawnXpPopup(`🪙 +${extraGold} BONUS G`, { gold: true });
+        if (goldGain > 0) spawnXpPopup(`🪙 +${goldGain} BONUS G`, { gold: true });
+        else if (vm.status === 'PENALTY') showToast(vm.reason);
       }
     }
     if (status === 'Interviewing') {
@@ -466,11 +500,11 @@ const tracker = initTracker({
           audio: soloAudio,
           onConfirm: ({ grade }) => {
             tracker.markExtracted?.(job.id);
-            soloState.bonusGold = (soloState.bonusGold || 0) + 6;
+            const { goldGain } = grantScaledReward({ bonusGold: 6 });
             saveSoloState({ sync: true });
             manaSurgeUntil = Date.now() + 2600;
             triggerShockwave(grade?.color || '#a855f7');
-            spawnXpPopup(`${grade?.icon || '⚡'} ${grade?.rank || 'COMMANDER'} · +6 G`, { gold: true });
+            spawnXpPopup(`${grade?.icon || '⚡'} ${grade?.rank || 'COMMANDER'} · +${goldGain} G`, { gold: true });
           },
         });
       }, 1550);
@@ -1874,17 +1908,18 @@ function showJob(job) {
       const fitNow = profile ? analyzeJobFit(job, profile) : null;
       const modNow = getGateModifier(job, fitNow?.pct || 0, { phpMonthly: payInfoNow?.phpMonthly || 0 });
       if (modNow?.bonusGold) {
-        soloState.bonusGold = (soloState.bonusGold || 0) + modNow.bonusGold;
+        const { goldGain } = grantScaledReward({ bonusGold: modNow.bonusGold });
         saveSoloState({ sync: true });
+        modNow.awardedGold = goldGain;
       }
       noteDailyActivity('apply');
       triggerSystemAlert(
         modNow ? `${modNow.short} CLEARED` : 'QUEST ACCEPTED',
-        `${job.company || 'Employer'} · +2 XP${modNow ? ` · +${modNow.bonusGold} 🪙 BONUS GOLD` : ' · +4 🪙 G'}`,
+        `${job.company || 'Employer'} · +2 XP${modNow ? ` · +${modNow.awardedGold ?? modNow.bonusGold} 🪙 BONUS GOLD` : ' · +4 🪙 G'}`,
         'NOTIFICATION'
       );
       addSessionXp(2);
-      spawnXpPopup(modNow ? `+2 XP · +${modNow.bonusGold} G` : '+2 XP · APPLIED', { gold: Boolean(modNow) });
+      spawnXpPopup(modNow ? `+2 XP · +${modNow.awardedGold ?? modNow.bonusGold} G` : '+2 XP · APPLIED', { gold: Boolean(modNow) });
       triggerShockwave(modNow?.kind === 'double' ? '#a855f7' : modNow?.kind === 'red' ? '#f43f5e' : '#38bdf8');
     }
     message.textContent = applied ? 'Marked as Applied in your Quest Log.' : 'Already marked as Applied.';
@@ -2643,13 +2678,11 @@ function openPrepDialog(job) {
     questionsCount: questions.length,
     audio: soloAudio,
     onBossDefeated: () => {
-      soloState.bonusXp = (soloState.bonusXp || 0) + 4;
-      soloState.bonusGold = (soloState.bonusGold || 0) + 8;
+      const { xpGain, goldGain, vm } = grantScaledReward({ bonusXp: 4, bonusGold: 8 });
       soloState.bossClears = (soloState.bossClears || 0) + 1;
       saveSoloState({ sync: true });
       tracker.refreshIdentity?.();
-      addSessionXp(4);
-      spawnXpPopup('🏆 BOSS CLEARED · +4 XP · +8 G', { gold: true });
+      spawnXpPopup(vm.status === 'PENALTY' ? '⚠ PENALTY: REWARD FROZEN' : `🏆 BOSS CLEARED · +${xpGain} XP · +${goldGain} G`, { gold: xpGain > 0 });
       triggerShockwave('#fbbf24');
     },
   });
@@ -4307,6 +4340,10 @@ function renderDailyQuestPanel() {
           soloState.penaltyActive = false;
           showToast('🛡 Streak Shield Scroll consumed — Penalty Zone blocked!');
         } else {
+          if (!soloState.penaltyActive) {
+            const penaltyTax = Math.min(15, getCurrentGoldInfo().gold);
+            if (penaltyTax > 0) soloState.goldSpent = (soloState.goldSpent || 0) + penaltyTax;
+          }
           soloState.penaltyActive = true;
         }
       }
@@ -4346,7 +4383,7 @@ function renderDailyQuestPanel() {
   if (soloState.penaltyActive) {
     const pBar = element('div', '', 'sl-dq-penalty-bar');
     pBar.append(
-      element('span', '⚠ PENALTY ZONE ACTIVE — You missed a day! Inspect or apply to 1 Dungeon Gate to survive and clear the Penalty.'),
+      element('span', '⚠ PENALTY ZONE ACTIVE (-15G Tax) — Bonus XP & Gold FROZEN! Inspect or apply to 1 Dungeon Gate to survive and unfreeze.'),
       button('⚔ Enter Live Gates', () => setActivePage('jobs'), 'mini-pill')
     );
     card.append(pBar);
@@ -4382,17 +4419,15 @@ function renderDailyQuestPanel() {
       );
     };
     claim('xp', '⚡ +6 XP + 🗝️ C-Key', () => {
-      soloState.bonusXp += 6;
+      grantScaledReward({ bonusXp: 6 });
       soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
-      addSessionXp(6);
     });
     claim('ap', '✦ +12 XP + 🗝️ C-Key', () => {
-      soloState.bonusXp += 12;
+      grantScaledReward({ bonusXp: 12 });
       soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
-      addSessionXp(12);
     });
     claim('gold', '🪙 +20 Gold + 🔑 B-Key', () => {
-      soloState.bonusGold += 20;
+      grantScaledReward({ bonusGold: 20 });
       soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), B: (soloState.dungeonKeys?.B || 0) + 1 };
     });
     card.append(rewBar);
@@ -4450,16 +4485,14 @@ function renderJejuRaidPanel() {
       element('span', '🏆 BERU SLAIN! Claim +60 🪙 G & 🔑 1 S-Rank Key:', 'sl-jeju-tag'),
       button('👑 Claim Jeju Conquest', () => {
         soloState.jejuClaimedWeek = raid.weekStart;
-        soloState.bonusGold = (soloState.bonusGold || 0) + 60;
-        soloState.bonusXp = (soloState.bonusXp || 0) + 15;
+        const { xpGain, goldGain } = grantScaledReward({ bonusXp: 15, bonusGold: 60 });
         soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), S: (soloState.dungeonKeys?.S || 0) + 1 };
         saveSoloState({ sync: true });
         tracker.refreshIdentity?.();
-        addSessionXp(15);
         playSystemChime('levelup');
         triggerShockwave('#fbbf24');
-        triggerSystemAlert('🐜 JEJU RAID CONQUEROR', '+60 🪙 GOLD · +15 XP · 🔑 1 S-RANK KEY CLAIMED!', 'ANT KING BERU SLAIN', { arise: true });
-        spawnXpPopup('👑 +60 G · 🔑 S-KEY', { gold: true });
+        triggerSystemAlert('🐜 JEJU RAID CONQUEROR', `+${goldGain} 🪙 GOLD · +${xpGain} XP · 🔑 1 S-RANK KEY CLAIMED!`, 'ANT KING BERU SLAIN', { arise: true });
+        spawnXpPopup(`👑 +${goldGain} G · 🔑 S-KEY`, { gold: true });
       }, 'primary')
     );
   } else if (raid.claimed) {
@@ -4509,12 +4542,15 @@ function renderSkillsModal() {
   if (!grid) return;
   const hunterClass = tracker.getHunterClass?.() || 'ASSASSIN';
   const baseClass = getBaseClass(hunterClass);
+  const vitalsNow = tracker.getVitals?.() || { hpPct: 100, mpPct: 15, fatiguePct: 0 };
   const now = Date.now();
-  if (badge) badge.textContent = `BASE CLASS: ${baseClass}`;
+  if (badge) badge.textContent = `BASE CLASS: ${baseClass} · MP ${vitalsNow.mpPct}%`;
 
   grid.replaceChildren(
     ...ACTIVE_SKILLS.map(skill => {
       const check = canCastSkill(skill, hunterClass);
+      const mpCost = skill.mpCost || 15;
+      const enoughMp = vitalsNow.mpPct >= mpCost;
       const activeUntil = Number(soloState.skillActiveUntil?.[skill.id] || 0);
       const cdUntil = Number(soloState.skillCooldowns?.[skill.id] || 0);
       const isActive = activeUntil > now;
@@ -4528,13 +4564,13 @@ function renderSkillsModal() {
 
       const top = element('div', '', 'sl-skill-top');
       const scopeTag = skill.kind === 'shared'
-        ? element('span', 'ALL HUNTERS', 'sl-class-lock-pill is-ok')
-        : element('span', check.ok ? `✓ ${baseClass} EXCLUSIVE` : `🔒 ${skill.allowedBases.join('/')} ONLY`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
+        ? element('span', `ALL · ${mpCost}% MP`, 'sl-class-lock-pill is-ok')
+        : element('span', check.ok ? `✓ ${baseClass} · ${mpCost}% MP` : `🔒 ${skill.allowedBases.join('/')} ONLY`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
       top.append(element('strong', `${skill.icon} ${skill.name}`), scopeTag);
 
       const desc = element('p', skill.effect, 'sl-skill-desc');
 
-      let btnLabel = '⚡ Cast Skill';
+      let btnLabel = `⚡ Cast Skill (${mpCost}% MP)`;
       let disabled = false;
       if (!check.ok) {
         btnLabel = `🔒 ${skill.allowedBases.join('/')} Only`;
@@ -4547,12 +4583,20 @@ function renderSkillsModal() {
         const remS = Math.ceil((cdUntil - now) / 1000);
         btnLabel = `⏳ Cooldown (${Math.floor(remS / 60)}m ${remS % 60}s)`;
         disabled = true;
+      } else if (!enoughMp) {
+        btnLabel = `🔒 Need ${mpCost}% MP (Have ${vitalsNow.mpPct}%)`;
+        disabled = true;
       }
 
       const castBtn = button(btnLabel, () => {
         const verify = canCastSkill(skill, tracker.getHunterClass?.() || 'ASSASSIN');
         if (!verify.ok) {
           showToast(verify.reason);
+          return;
+        }
+        const curMp = tracker.getVitals?.()?.mpPct ?? 15;
+        if (curMp < mpCost) {
+          showToast(`Need ${mpCost}% MP (Weekly Quest progress) to cast ${skill.name}!`);
           return;
         }
         const castAt = Date.now();
@@ -4571,12 +4615,12 @@ function renderSkillsModal() {
           setActivePage('jobs');
           byId('gate-rank-pills')?.querySelector('[data-gate-rank="fresh"]')?.click();
         } else if (skill.id === 'skill-overclock') {
-          soloState.bonusXp = (soloState.bonusXp || 0) + 5;
-          addSessionXp(5);
+          grantScaledReward({ bonusXp: 5 });
           tracker.refreshIdentity?.();
           if (sort) { sort.value = 'match'; resetResults({ sync: false }); }
         } else if (skill.id === 'skill-fortress' || skill.id === 'skill-blessing') {
           soloState.penaltyActive = false;
+          tracker.refreshIdentity?.();
         } else if (skill.id === 'skill-hawkeye') {
           skillsDialog?.close();
           setActivePage('jobs');
@@ -4940,15 +4984,13 @@ function renderVaultKeysModal(activeDungeon = null) {
       const openBtn = button(count > 0 ? `🚪 Open ${tier.rank}-Dungeon` : 'No Keys', () => {
         if ((soloState.dungeonKeys?.[tier.rank] || 0) <= 0) return;
         soloState.dungeonKeys = { ...(soloState.dungeonKeys || {}), [tier.rank]: (soloState.dungeonKeys[tier.rank] || 1) - 1 };
-        soloState.bonusGold = (soloState.bonusGold || 0) + tier.bonusGold;
-        soloState.bonusXp = (soloState.bonusXp || 0) + tier.bonusXp;
+        const { xpGain, goldGain } = grantScaledReward({ bonusXp: tier.bonusXp, bonusGold: tier.bonusGold });
         saveSoloState({ sync: true });
         tracker.refreshIdentity?.();
-        addSessionXp(tier.bonusXp);
         playSystemChime('levelup');
         triggerShockwave(tier.color);
         const curated = curateInstantDungeonJobs(currentMatches.length ? currentMatches : allJobs.map(j => ({ job: j, resumeMatch: 0 })), tier.rank, 8);
-        triggerSystemAlert(`${tier.icon} INSTANT DUNGEON OPENED`, `${tier.name} · +${tier.bonusGold} 🪙 G · +${tier.bonusXp} XP!`, 'SECRET GATE', { arise: true });
+        triggerSystemAlert(`${tier.icon} INSTANT DUNGEON OPENED`, `${tier.name} · +${goldGain} 🪙 G · +${xpGain} XP!`, 'SECRET GATE', { arise: true });
         renderVaultKeysModal({ tier, curated });
       }, count > 0 ? 'primary' : 'mini-pill');
       openBtn.disabled = count <= 0;
