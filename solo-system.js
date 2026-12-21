@@ -876,7 +876,7 @@ export function renderManaRadar(container, matches, opts = {}) {
       const y = 50 + Math.sin(angleRad) * radiusPct;
       const pressed = selectedId && m.job.id === selectedId ? 'true' : 'false';
       const isNew = newIds?.has?.(m.job.id) ? ' sl-radar-blip-new' : '';
-      return `<button type="button" class="sl-radar-blip is-${rank.toLowerCase()}${isNew}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="[${rank}-RANK · ${score}%] ${String(m.job.title || '').replaceAll('"', '&quot;')} @ ${String(m.job.company || '').replaceAll('"', '&quot;')}" aria-label="${rank}-Rank gate: ${String(m.job.title || '').replaceAll('"', '&quot;')}"><span class="sl-radar-marker"></span></button>`;
+      return `<button type="button" class="sl-radar-blip is-${rank.toLowerCase()}${isNew}" data-rank-tier="${rank.toLowerCase()}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="[${rank}-RANK · ${score}%] ${String(m.job.title || '').replaceAll('"', '&quot;')} @ ${String(m.job.company || '').replaceAll('"', '&quot;')}" aria-label="${rank}-Rank gate: ${String(m.job.title || '').replaceAll('"', '&quot;')}"><span class="sl-radar-marker"></span></button>`;
     })
     .join('');
 
@@ -900,9 +900,9 @@ export function renderManaRadar(container, matches, opts = {}) {
       </div>
       <p id="sl-radar-readout">Click any glowing mana blip to lock onto that Dungeon Gate immediately.</p>
       <div class="sl-radar-legend">
-        <span><i class="dot-s"></i> S-Rank (80%+)</span>
-        <span><i class="dot-a"></i> A-Rank (60%+)</span>
-        <span><i class="dot-b"></i> B-Rank Gate</span>
+        <span><i class="dot-s" data-rank-tier="s"></i> S-Rank (80%+)</span>
+        <span><i class="dot-a" data-rank-tier="a"></i> A-Rank (60%+)</span>
+        <span><i class="dot-b" data-rank-tier="b"></i> B-Rank Gate</span>
       </div>
     </div>
   `;
