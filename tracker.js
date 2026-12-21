@@ -1078,11 +1078,20 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const nameBound = isEffectiveNameLocked();
     const classBound = isEffectiveClassLocked();
 
-    const identityRow = element('div', 'sl-hunter-id-row');
+    const sysHeader = element('div', 'sl-sys-titlebar');
+    sysHeader.innerHTML = `<span class="sl-sys-line"></span><span class="sl-sys-title">[ STATUS ]</span><span class="sl-sys-line"></span>`;
+
+    const idGrid = element('div', 'sl-sys-id-grid');
+    const makeIdCell = (lbl, ctrl) => {
+      const cell = element('div', 'sl-sys-id-cell');
+      cell.append(element('span', 'sl-sys-id-lbl', lbl), ctrl);
+      return cell;
+    };
+
     const nameBtn = element(
       'button',
       `sl-callsign-btn${nameBound ? ' is-locked' : ''}`,
-      nameBound ? `PLAYER: ${hunterName} 🔒` : signedIn ? `PLAYER: ${hunterName} (BIND ✎)` : `PLAYER: ${hunterName} ✎`
+      nameBound ? `${hunterName} 🔒` : signedIn ? `${hunterName} (BIND ✎)` : `${hunterName} ✎`
     );
     nameBtn.type = 'button';
     nameBtn.title = nameBound
@@ -1123,7 +1132,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       onChooseClass?.(hunterClass);
     });
 
-    const guildBtn = element('button', `sl-guild-btn${guildInfo.unlocked ? ' is-unlocked' : ' is-locked'}`, guildInfo.unlocked ? `🛡 GUILD: ${guildInfo.name}` : 'GUILD: SOLO HUNTER 🔒');
+    const guildBtn = element('button', `sl-guild-btn${guildInfo.unlocked ? ' is-unlocked' : ' is-locked'}`, guildInfo.unlocked ? `🛡 ${guildInfo.name}` : 'SOLO HUNTER 🔒');
     guildBtn.type = 'button';
     guildBtn.title = guildInfo.unlocked
       ? `Employer Guild unlocked from your Offer!${guildInfo.offers.length > 1 ? ' Click to switch Offer company.' : ''}`
@@ -1165,39 +1174,47 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     ladderBtn.type = 'button';
     ladderBtn.title = `Inspect ${stageVis.name} 12-Tier Awakening Ladder & 7 Class Titles`;
     ladderBtn.addEventListener('click', () => onOpenProgression?.(buildProgressionPayload()));
-    identityRow.append(nameBtn, classBtn, guildBtn, licenseBtn, ladderBtn);
+
+    idGrid.append(
+      makeIdCell('NAME', nameBtn),
+      makeIdCell('JOB', classBtn),
+      makeIdCell('TITLE', rankBadgeEl),
+      makeIdCell('GUILD', guildBtn)
+    );
+
+    const sysDock = element('div', 'sl-sys-dock');
+    sysDock.append(licenseBtn, ladderBtn);
     if (onOpenOrb) {
       const orbBtn = element('button', 'sl-quick-mod-btn', '🔮 Orb');
       orbBtn.type = 'button';
       orbBtn.title = 'Hunter Association Mana Measurement Crystal Orb';
       orbBtn.addEventListener('click', () => onOpenOrb());
-      identityRow.append(orbBtn);
+      sysDock.append(orbBtn);
     }
     if (onOpenGear) {
       const gearBtn = element('button', 'sl-quick-mod-btn', `🗡️ Gear${gearBonuses.xpBonusPct ? ` (+${gearBonuses.xpBonusPct}%XP)` : ''}`);
       gearBtn.type = 'button';
       gearBtn.title = 'Class-Restricted Weapons, Armor & Relics Arsenal';
       gearBtn.addEventListener('click', () => onOpenGear());
-      identityRow.append(gearBtn);
+      sysDock.append(gearBtn);
     }
     if (onOpenSkills) {
       const skillsBtn = element('button', 'sl-quick-mod-btn', '⚡ Skills');
       skillsBtn.type = 'button';
       skillsBtn.title = 'Active Hunter Skills & Class Signature Abilities';
       skillsBtn.addEventListener('click', () => onOpenSkills());
-      identityRow.append(skillsBtn);
+      sysDock.append(skillsBtn);
     }
     if (onOpenKeys) {
       const keysBtn = element('button', 'sl-quick-mod-btn', '🔑 Keys');
       keysBtn.type = 'button';
       keysBtn.title = 'Dungeon Keys & Secret Instant Dungeons';
       keysBtn.addEventListener('click', () => onOpenKeys());
-      identityRow.append(keysBtn);
+      sysDock.append(keysBtn);
     }
 
     rankHead.append(
       gradeEl,
-      rankBadgeEl,
       element('strong', 'tracker-xp-num', `${rankStats.xp} XP`),
       element('span', 'tracker-xp-next', rankStats.nextRank ? `${rankStats.remainingXp} XP → ${rankStats.nextRank.slTitle || rankStats.nextRank.name}` : 'MAX AWAKENING!')
     );
@@ -1320,13 +1337,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       );
     };
 
-    const statMatrix = element('div', 'sl-stat-grid');
+    const statMatrix = element('div', 'sl-stat-list');
     for (const [abbr, label, val] of statsList) {
       const alloc = statAlloc[abbr] || 0;
       const meta = STAT_META[abbr];
       const isSelected = selectedStatKey === abbr;
       const isFlash = flashStatKey === abbr || flashStatKey === 'ALL';
-      const cell = element('div', `sl-stat-cell${isSelected ? ' is-selected' : ''}${isFlash ? ' is-flash' : ''}`);
+      const cell = element('div', `sl-stat-row${isSelected ? ' is-selected' : ''}${isFlash ? ' is-flash' : ''}`);
       cell.tabIndex = 0;
       cell.title = `${meta.name} (${label}${alloc ? `, +${alloc} allocated` : ''}) — ${meta.describe(alloc)}`;
       cell.addEventListener('click', e => {
@@ -1344,19 +1361,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         }
       });
 
-      const head = element('div', 'sl-stat-head');
-      head.append(element('span', 'sl-stat-k', abbr));
       const isCapped = alloc >= stageStatCap;
-      head.append(
-        element(
-          'span',
-          `sl-stat-alloc${isCapped ? ' is-capped' : ''}`,
-          isCapped ? `✓ ${alloc}/${stageStatCap}` : `${alloc}/${stageStatCap}`
-        )
+      const nameWrap = element('div', 'sl-stat-row-name');
+      nameWrap.append(
+        element('span', 'sl-stat-k', abbr),
+        element('strong', 'sl-stat-v', String(val))
       );
 
-      const foot = element('div', 'sl-stat-foot');
-      foot.append(element('strong', 'sl-stat-v', String(val)));
+      const allocEl = element(
+        'span',
+        `sl-stat-alloc${isCapped ? ' is-capped' : ''}`,
+        isCapped ? `✓ ${alloc}/${stageStatCap}` : `${alloc}/${stageStatCap}`
+      );
 
       const ctrls = element('div', 'sl-stat-ctrls');
       const minusBtn = element('button', 'sl-stat-step sl-stat-minus', '−');
@@ -1422,8 +1438,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       });
 
       ctrls.append(minusBtn, plusBtn, plusFiveBtn);
-      foot.append(ctrls);
-      cell.append(head, foot);
+      cell.append(nameWrap, allocEl, ctrls);
       statMatrix.append(cell);
     }
     updateInspector();
@@ -1581,7 +1596,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
 
     const xpBreak = element('div', 'sl-xp-breakdown');
     const st = rankStats.stats || {};
-    for (const [lbl, val] of [
+    const xpSources = [
       ['Applied', (st.applied || 0) * 2],
       ['Outreach', (st.outreachCount || 0) * 3],
       ['Interviews', (st.interviews || 0) * 8],
@@ -1589,8 +1604,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       ['Streak', (st.streakDays || 0) * 1],
       ...(rankStats.statBonusXp > 0 ? [['Stats', rankStats.statBonusXp]] : []),
       ...(totalBonusXp() > 0 ? [['System', totalBonusXp()]] : []),
-    ]) {
-      xpBreak.append(element('span', `sl-xp-chip${val > 0 ? ' has-xp' : ''}`, `${lbl} +${val}`));
+    ].filter(([, val]) => val > 0);
+    for (const [lbl, val] of xpSources) {
+      xpBreak.append(element('span', 'sl-xp-chip has-xp', `${lbl} +${val}`));
+    }
+    if (!xpSources.length) {
+      xpBreak.append(element('span', 'sl-xp-chip', 'Log applications or outreach to earn XP'));
     }
 
     const copyStatusBtn = element('button', 'tracker-button sl-copy-status-btn', '📋 Copy Hunter Card');
@@ -1734,11 +1753,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     }
 
     rankInfo.append(
-      identityRow,
+      idGrid,
       rankHead,
-      vitalsBar,
       rankBar,
+      vitalsBar,
       xpBreak,
+      sysDock,
       statVisualRow,
       evoCard,
       bossMeter,
@@ -1749,9 +1769,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     );
     const rankTop = element('div', 'tracker-rank-top');
     rankTop.append(crest, rankInfo);
-    left.append(rankTop);
+    left.append(sysHeader, rankTop);
 
     const right = element('div', 'tracker-goal-col');
+    const questSysHeader = element('div', 'sl-sys-titlebar');
+    questSysHeader.innerHTML = `<span class="sl-sys-line"></span><span class="sl-sys-title">[ QUEST INFO ]</span><span class="sl-sys-line"></span>`;
     const rRadius = 24;
     const rCirc = 2 * Math.PI * rRadius;
     const rOffset = rCirc - (goalStats.goalPct / 100) * rCirc;
@@ -1781,7 +1803,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       renderRankAndGoal();
       onChange?.(snapshot());
     });
-    const goalLabel = element('label', 'tracker-goal-label', '[ ! ] Daily / Weekly Quest ');
+    const goalLabel = element('label', 'tracker-goal-label', 'Weekly Target ');
     goalLabel.append(goalInput);
     goalHead.append(
       goalLabel,
@@ -1823,22 +1845,23 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const noOverdue = dueNow === 0;
     const hasOutreachOrStar = outreach.length > 0 || entries.some(e => e.starred);
     dailyList.append(
-      element('span', appliedToday ? 'is-done' : '', `${appliedToday ? '✓' : '○'} Bounty I: Apply to 1+ Quest Today`),
-      element('span', noOverdue ? 'is-done' : '', `${noOverdue ? '✓' : '⚠'} Bounty II: Zero Overdue Follow-ups`),
-      element('span', hasOutreachOrStar ? 'is-done' : '', `${hasOutreachOrStar ? '✓' : '○'} Bounty III: Log Outreach or ★ Star Target`),
-      element('span', goalStats.goalPct >= 100 ? 'is-done' : '', `[${goalStats.thisWeekCount}/${weeklyGoal}] Weekly Quests Submitted`),
-      element('span', interviewCount > 0 ? 'is-done' : '', `[${interviewCount}] Boss Interviews Unlocked`)
+      element('span', appliedToday ? 'is-done' : '', `${appliedToday ? '✓' : '○'} Apply to 1+ Dungeon Gate Today`),
+      element('span', noOverdue ? 'is-done' : '', `${noOverdue ? '✓' : '⚠'} Zero Overdue Follow-ups`),
+      element('span', hasOutreachOrStar ? 'is-done' : '', `${hasOutreachOrStar ? '✓' : '○'} Log Outreach or ★ Star Target`),
+      element('span', interviewCount > 0 ? 'is-done' : '', `${interviewCount > 0 ? '✓' : '◇'} Boss Interviews Unlocked: ${interviewCount}`)
     );
-    goalBody.append(penaltyBox, dailyList);
-    goalBody.append(
-      goalHead,
-      element('strong', 'tracker-goal-count', `${goalStats.thisWeekCount} / ${goalStats.weeklyGoal} this week`),
-      element('small', 'tracker-note', 'Applications + Outreach logged in last 7 days')
+    const weeklySummary = element('div', 'sl-dq-summary-row');
+    const weeklyMeta = element('div', 'sl-dq-summary-meta');
+    weeklyMeta.append(
+      element('strong', 'tracker-goal-count', `${goalStats.thisWeekCount} / ${goalStats.weeklyGoal} Quests This Week`),
+      goalHead
     );
+    weeklySummary.append(ring, weeklyMeta);
+    goalBody.append(penaltyBox, weeklySummary, dailyList);
 
     const goalRow = element('div', 'tracker-goal-row');
-    goalRow.append(ring, goalBody);
-    right.append(goalRow);
+    goalRow.append(goalBody);
+    right.append(questSysHeader, goalRow);
 
     rankCard.replaceChildren(left, right);
   }
