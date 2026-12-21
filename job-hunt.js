@@ -78,15 +78,18 @@ export function initJobHunt(options) {
     try { localStorage.setItem(key, JSON.stringify([...searches].slice(-1000))); } catch {}
   }
 
+  let combo = 0;
+  let sessionHuntXp = 0;
+
   function renderHunt() {
-    heading.textContent = 'Tonight’s Hunt';
+    heading.textContent = 'Tonight’s Hunt · Rapid Triage';
     body.replaceChildren();
     if (!queue.length) {
-      body.append(node('p', 'No unviewed, unsaved jobs match the current filters. Try widening the search.'));
+      body.append(node('p', 'No unsaved jobs match the current filters. Try widening the search.'));
       return;
     }
     if (index >= queue.length) {
-      const label = `${queue.length} reviewed · ${filled} saved`;
+      const label = `${queue.length} reviewed · ${filled} saved${sessionHuntXp ? ` · +${sessionHuntXp} XP earned` : ''}`;
       body.append(node('p', label, 'fj-hunt-progress'), button('Start another hunt', startHunt));
       return;
     }
@@ -94,24 +97,71 @@ export function initJobHunt(options) {
     const { job } = item;
     const info = options.describe(job);
     const advance = () => { handled.add(job.id); index++; };
-    const next = () => { advance(); renderHunt(); };
-    const actions = node('div', '', 'fj-hunt-actions');
-    actions.append(button('Open listing', () => {
+    const doSave = () => {
+      if (options.save(job)) {
+        filled++;
+        combo++;
+        sessionHuntXp += 5;
+      }
+      advance();
+      renderHunt();
+    };
+    const doSkip = () => {
+      combo = 0;
+      advance();
+      renderHunt();
+    };
+    const doOpen = () => {
       dialog.close();
       advance();
       options.open(job);
-    }));
-    actions.append(button('Save & next', () => {
-      if (options.save(job)) filled++;
-      next();
-    }));
-    actions.append(button('Skip', next));
+    };
+    const doForge = () => {
+      dialog.close();
+      advance();
+      options.open(job);
+      options.forge?.(job);
+    };
+
+    const topRow = node('div', '', 'fj-hunt-toprow');
+    topRow.append(node('span', `Quest ${index + 1} of ${queue.length}`, 'fj-hunt-progress'));
+    if (combo > 0 || sessionHuntXp > 0) {
+      topRow.append(node('span', `${combo >= 2 ? `🔥 ${combo}x Combo · ` : ''}+${sessionHuntXp} XP`, 'fj-hunt-combo'));
+    }
+
+    const badges = node('div', '', 'job-tags fj-hunt-tags');
+    for (const tag of [info.rank, info.pay, info.eligibility, info.shift].filter(Boolean)) {
+      badges.append(node('span', tag, 'job-tag'));
+    }
+
+    const actions = node('div', '', 'fj-hunt-actions');
+    const skipBtn = button('← Skip', doSkip);
+    const openBtn = button('Space · Open', doOpen);
+    const forgeBtn = button('↑ Forge Draft', doForge);
+    const saveBtn = button('Save & Next →', doSave);
+    saveBtn.className = 'primary';
+    actions.append(skipBtn, openBtn, forgeBtn, saveBtn);
+
+    const hint = node('small', 'Keys: [→] Save & Next · [←] Skip · [↑] Forge Draft · [Space] Open Listing', 'fj-hunt-keyhint');
     body.append(
-      node('p', `${index + 1} of ${queue.length}`, 'fj-hunt-progress'),
-      node('h4', job.title), node('p', [job.company, info.location].filter(Boolean).join(' · ')),
-      node('p', info.reason), actions
+      topRow,
+      node('h4', job.title),
+      node('p', [job.company, info.location].filter(Boolean).join(' · '), 'fj-hunt-company'),
+      badges,
+      node('p', info.reason),
+      actions,
+      hint
     );
+    dialog._huntKeyHandler = e => {
+      if (heading.textContent.startsWith('Search outcomes') || index >= queue.length) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); doSave(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); doSkip(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); doForge(); }
+      else if (e.key === ' ' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); doOpen(); }
+    };
   }
+
+  dialog.addEventListener('keydown', e => dialog._huntKeyHandler?.(e));
 
   function startHunt() {
     queue = pickHuntJobs(options.getMatches().filter(({ job }) => !handled.has(job.id)), options);

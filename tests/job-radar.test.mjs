@@ -1411,3 +1411,66 @@ test('Mana Crystal Orb, Instant Dungeon curator, Jeju Island Weekly Raid & cloud
   assert.equal(cloud.filters.soloSystem.dungeonKeys.S, 1);
   assert.equal(cloud.filters.soloSystem.orbBestGrade, 'UNMEASURABLE');
 });
+
+test('Find Jobs 20 upgrades: inline boolean -exclude, exact quoted phrase search, multi-currency daily pay, and scam flags', () => {
+  const now = Date.UTC(2026, 11, 21);
+  const sample = [
+    {
+      id: 'jr-1',
+      title: 'Data Annotator',
+      company: 'Alpha AI',
+      source: 'Alpha AI',
+      location: 'Remote - Philippines',
+      workplace: 'remote',
+      description: 'Hands-on data annotation and audio labeling at $100/day.',
+      date: now - 3600000,
+    },
+    {
+      id: 'sr-2',
+      title: 'Senior Data Annotator Lead',
+      company: 'Beta AI',
+      source: 'Beta AI',
+      location: 'Remote - Philippines',
+      workplace: 'remote',
+      description: 'Lead data annotation team.',
+      date: now - 3600000,
+    },
+    {
+      id: 'loose-3',
+      title: 'Data Operations Specialist',
+      company: 'Gamma Ops',
+      source: 'Gamma Ops',
+      location: 'Remote - Philippines',
+      workplace: 'remote',
+      description: 'General operations and annotator support.',
+      date: now - 3600000,
+    },
+  ];
+
+  // Exact phrase + inline -senior negation
+  const filtered = selectJobs(sample, {
+    keyword: '"Data Annotator" -senior',
+    location: 'Philippines',
+    now,
+  });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].job.id, 'jr-1');
+
+  // Daily USD compensation normalized to PHP/month ($100/day * 22 * 58 = 127,600)
+  const dailyPay = parseCompensationPhp('Compensation: $100/day contractor rate.');
+  assert.ok(dailyPay && dailyPay.phpMonthly === 127600);
+
+  // GBP annual compensation normalized to PHP/month (£36,000/year -> 3,000 * 73 = 219,000)
+  const gbpPay = parseCompensationPhp('Salary: £36,000/year remote.');
+  assert.ok(gbpPay && gbpPay.phpMonthly === 219000);
+
+  // Expanded red-flag detector catches personal Gmail recruiter & US citizenship/W-2 restriction
+  const flags = analyzeJobFlags({
+    title: 'Remote Assistant',
+    description: 'US citizens only (W-2 only). Send your CV to recruiter.fast@gmail.com or Viber only.',
+    date: now,
+  }, now);
+  assert.ok(flags.some(f => f.label === 'Personal email recruiter'));
+  assert.ok(flags.some(f => f.label === 'US work-auth restriction'));
+  assert.ok(flags.some(f => f.label === 'Messaging-only hiring'));
+});

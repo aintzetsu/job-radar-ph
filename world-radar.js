@@ -288,7 +288,7 @@ function spreadMarker(anchor, placed, width, height) {
   return anchor;
 }
 
-export function renderWorldRadar(entries, onOpen, { newIds = new Set(), pulseUntil = 0, describeJob, isSaved = () => false } = {}) {
+export function renderWorldRadar(entries, onOpen, { newIds = new Set(), pulseUntil = 0, describeJob, isSaved = () => false, onLocationFilter } = {}) {
   const groups = makeGroups(entries);
   const root = element('div', 'world-radar');
   const chart = element('div', 'world-radar-chart');
@@ -349,10 +349,15 @@ export function renderWorldRadar(entries, onOpen, { newIds = new Set(), pulseUnt
   const resultHead = element('div', 'world-radar-result-head');
   const heading = element('h4', 'world-radar-heading');
   const jobCount = element('span', 'world-radar-result-count');
+  const filterListBtn = button('mini-pill world-radar-filter-btn', 'Filter list');
+  filterListBtn.hidden = !onLocationFilter;
+  filterListBtn.addEventListener('click', () => {
+    if (activeGroup && onLocationFilter) onLocationFilter(groupName(activeGroup), activeGroup.id);
+  });
   const briefing = element('div', 'world-radar-briefing');
   briefing.hidden = true;
   const list = element('ul', 'world-radar-jobs');
-  resultHead.append(heading, jobCount);
+  resultHead.append(heading, jobCount, filterListBtn);
   panel.append(resultHead, briefing, list);
   summary.append(controls, panel);
   const compactBar = element('div', 'world-radar-compact-bar');
@@ -594,6 +599,9 @@ export function renderWorldRadar(entries, onOpen, { newIds = new Set(), pulseUnt
     compactLocation.textContent = groupName(group);
     const size = group.members.size;
     jobCount.textContent = `${size} ${size === 1 ? 'gate' : 'gates'}`;
+    if (filterListBtn && onLocationFilter) {
+      filterListBtn.textContent = group.id === 'world' ? 'All locations' : `Filter: ${groupName(group)}`;
+    }
     regionLabel.hidden = !group.bounds;
     regionLabel.textContent = group.bounds ? `${group.name} · Remote area` : '';
     refreshSpotlight();

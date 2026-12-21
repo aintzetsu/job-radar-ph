@@ -64,7 +64,7 @@ function loadPrefs() {
 
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' });
 
-export function initFindJobsTools({ controls, drawer, options, onChange, onOpen, describe, notify }) {
+export function initFindJobsTools({ controls, drawer, options, onChange, onOpen, onForge, describe, notify }) {
   const prefs = loadPrefs();
   const history = createJobHistory();
   const compared = new Map();
@@ -164,10 +164,12 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
       compareContent.append(node('p', 'Choose two or three listings to compare.'));
       return;
     }
+    const items = [...compared.entries()].map(([key, job]) => ({ key, job, data: describe(job) }));
+    const maxPhp = Math.max(0, ...items.map(i => i.data.phpMonthly || 0));
+    const maxMatch = Math.max(0, ...items.map(i => i.data.matchPct || 0));
     const columns = node('div', '', 'fj-compare-columns');
     columns.style.setProperty('--compare-count', compared.size);
-    for (const [key, job] of compared) {
-      const data = describe(job);
+    for (const { key, job, data } of items) {
       const card = node('article', '', 'fj-compare-card');
       const title = node('h4', job.title);
       const actions = node('div', '', 'fj-compare-actions');
@@ -178,10 +180,26 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
         closeCompare.focus();
       });
       remove.setAttribute('aria-label', `Remove ${job.title} from comparison`);
-      actions.append(button('View listing', () => { drawer.close(); onOpen(job); }), remove);
+      actions.append(button('View listing', () => { drawer.close(); onOpen(job); }));
+      if (onForge) {
+        actions.append(button('✨ Forge Draft', () => { drawer.close(); onForge(job); }, 'primary'));
+      }
+      actions.append(remove);
       const facts = node('dl', '', 'fj-compare-facts');
-      for (const [label, value] of [['Pay', data.pay], ['Work setup', data.setup], ['Location', data.location], ['PH eligibility', data.eligibility], ['Posting status', verificationText(job)]]) {
-        facts.append(node('dt', label), node('dd', value));
+      const rows = [
+        ['Match & Rank', data.rankLabel || 'Upload résumé', maxMatch > 0 && data.matchPct === maxMatch],
+        ['Pay (Est. PHP)', data.payNormalized || data.pay, maxPhp > 0 && data.phpMonthly === maxPhp],
+        ['Shift (PHT)', data.shift || 'Unstated', false],
+        ['Source Trust', data.trust || job.source || 'Employer', data.isDirectAts],
+        ['Work setup', data.setup, false],
+        ['PH eligibility', data.eligibility, /philippines|worldwide/i.test(data.eligibility || '')],
+        ['Posting status', verificationText(job), false],
+      ];
+      for (const [label, value, highlight] of rows) {
+        const dt = node('dt', label);
+        const dd = node('dd', value);
+        if (highlight) dd.classList.add('is-best');
+        facts.append(dt, dd);
       }
       const quals = node('ul');
       for (const requirement of data.requirements) quals.append(node('li', requirement));

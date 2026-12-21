@@ -217,6 +217,47 @@ let currentSearch = { query: '', scope: '' };
 let lastSearchOptions;
 let openedSearch;
 let keepOpenedJob = false;
+function formatNormalizedPayBadge(rawPay, payInfo) {
+  if (!rawPay) return '';
+  if (!payInfo?.phpMonthly) return rawPay;
+  if (/₱|PHP/i.test(rawPay) && !/\b(?:hr|hour|day|daily|yr|year|annum)\b/i.test(rawPay)) return rawPay;
+  const k = payInfo.phpMonthly >= 1000 ? `₱${Math.round(payInfo.phpMonthly / 1000)}k/mo` : `₱${payInfo.phpMonthly}/mo`;
+  return `${rawPay} (~${k})`;
+}
+
+function getSourceTrustMeta(job) {
+  const src = String(job?.source || '').trim();
+  const url = String(job?.url || job?.applyUrl || '').toLowerCase();
+  if (src === 'Pasted posting') return { label: 'Custom Quest', cls: 'trust-custom', direct: false };
+  const isBoard = /^(?:Remotive|WeWorkRemotely|Himalayas|Jobicy|RemoteOK|WorkingNomads|Arbeitnow)/i.test(src) ||
+    /(?:remotive\.com|weworkremotely\.com|himalayas\.app|jobicy\.com|remoteok\.com|workingnomads\.com)/i.test(url);
+  if (isBoard) return { label: 'Remote Board', cls: 'trust-board', direct: false };
+  return { label: '✓ Direct ATS', cls: 'trust-direct', direct: true };
+}
+
+function detectPhShiftMeta(job) {
+  const text = `${job?.title || ''} ${job?.location || ''} ${job?.description || ''}`;
+  if (/\b(?:est|edt|eastern\s+time|new\s+york\s+hours|us\s+east\s+coast)\b/i.test(text)) {
+    return { label: '🌙 Night Shift · ~9PM–5AM PHT', detail: 'Lists US Eastern (EST/EDT) overlap (~9:00 PM – 5:00 AM PHT).' };
+  }
+  if (/\b(?:pst|pdt|pacific\s+time|california\s+hours|us\s+west\s+coast)\b/i.test(text)) {
+    return { label: '🌙 Graveyard · ~12AM–8AM PHT', detail: 'Lists US Pacific (PST/PDT) overlap (~12:00 AM – 8:00 AM PHT).' };
+  }
+  if (/\b(?:cst|cdt|central\s+time|mst|mdt)\b/i.test(text)) {
+    return { label: '🌙 Night Shift · ~10PM–6AM PHT', detail: 'Lists US Central/Mountain overlap (~10:00 PM – 6:00 AM PHT).' };
+  }
+  if (/\b(?:cet|cest|uk\s+hours|gmt\s*[+-]?[01]\b|bst|european\s+hours|london\s+hours)\b/i.test(text)) {
+    return { label: '🌆 Mid-Shift · ~3PM–12AM PHT', detail: 'Lists UK/European timezone overlap (~3:00 PM – 12:00 AM PHT).' };
+  }
+  if (/\b(?:pht|gmt\+8|utc\+8|sgt|awst|aest|jst|manila\s+time|apac\s+hours|day\s+shift)\b/i.test(text)) {
+    return { label: '☀ Day Shift · PH/APAC Hours', detail: 'Compatible with Philippine / APAC daytime working hours.' };
+  }
+  if (/\b(?:async|asynchronous|flexible\s+hours|choose\s+your\s+own\s+hours|any\s+timezone)\b/i.test(text)) {
+    return { label: '⚡ Async · Flexible PHT', detail: 'Mentions asynchronous or flexible self-scheduled hours.' };
+  }
+  return null;
+}
+
 const findJobsTools = initFindJobsTools({
   controls: byId('find-jobs-view-controls'),
   drawer: byId('find-jobs-compare-dialog'),
@@ -227,10 +268,27 @@ const findJobsTools = initFindJobsTools({
     detail.focus({ preventScroll: true });
     detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   },
+  onForge: job => {
+    viewListing(job);
+    application.open(job);
+  },
   describe: job => {
     const location = formatJobLocation(job);
+    const rawPay = extractCompensation(job.description || '');
+    const payInfo = parseCompensationPhp(job.description || '');
+    const fit = profile ? analyzeJobFit(job, profile) : null;
+    const rating = getGateRating(fit, Boolean(profile));
+    const trust = getSourceTrustMeta(job);
+    const shift = detectPhShiftMeta(job);
     return {
-      pay: extractCompensation(job.description || '') || 'Not disclosed',
+      pay: rawPay || 'Not disclosed',
+      payNormalized: rawPay ? formatNormalizedPayBadge(rawPay, payInfo) : 'Not disclosed',
+      phpMonthly: payInfo?.phpMonthly || 0,
+      matchPct: rating.percent ?? 0,
+      rankLabel: rating.percent !== null ? `${rating.tier.toUpperCase()}-RANK · ${rating.percent}%` : 'Upload résumé to score',
+      shift: shift?.label || 'Hours unstated',
+      trust: `${trust.label} (${job.source || 'Employer'})`,
+      isDirectAts: trust.direct,
       setup: location.workplace || job.workplace || (isRemoteJob(job) ? 'Remote' : 'Not listed'),
       location: location.all.join(' · '),
       eligibility: jobEligibility(job).label,
@@ -1075,6 +1133,42 @@ function renderResumeProfiles() {
   );
 }
 
+const QUICK_FILTER_PRESETS = [
+  { label: '🇵🇭 PH Remote · 24h', role: '', location: 'Philippines', workMode: 'remote', days: '1', hasPayOnly: false, phExplicitOnly: true },
+  { label: '🤖 AI / Data Annotation', role: 'Annotator OR AI Trainer OR Transcription', location: 'Philippines', workMode: 'remote', days: '30', hasPayOnly: false, phExplicitOnly: false },
+  { label: '💰 Disclosed Pay · Remote', role: '', location: 'Remote', workMode: 'remote', days: '14', hasPayOnly: true, phExplicitOnly: false },
+];
+
+function applySearchPreset(item) {
+  role.value = item.role || '';
+  if (byId('topbar-search') && activePageName === 'jobs') byId('topbar-search').value = role.value;
+  if (excludeInput) excludeInput.value = item.exclude || '';
+  locationInput.value = item.location || 'Philippines';
+  workMode = item.workMode || 'all';
+  document.querySelectorAll('#work-mode-group [data-work-mode]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.workMode === workMode));
+  });
+  if (age && item.days !== undefined) {
+    const validAge = [...age.options].some(o => o.value === String(item.days)) ? String(item.days) : '7';
+    age.value = validAge;
+  }
+  if (sourceInput && item.source) sourceInput.value = item.source;
+  if (timezoneInput) timezoneInput.value = item.timezone || 'all';
+  if (levelInput) levelInput.value = item.level || 'all';
+  if (typeInput) typeInput.value = item.contractType || 'all';
+  if (minPayInput) minPayInput.value = String(item.minPayPhp || 0);
+  hasPayOnly = Boolean(item.hasPayOnly);
+  phExplicitOnly = Boolean(item.phExplicitOnly);
+  byId('has-pay-btn')?.setAttribute('aria-pressed', String(hasPayOnly));
+  byId('ph-explicit-btn')?.setAttribute('aria-pressed', String(phExplicitOnly));
+  if (item.gateRank) {
+    gateRankFilter = item.gateRank;
+    syncGateRankButtons();
+  }
+  updateFilterBadges();
+  resetResults({ sync: true });
+}
+
 function renderSavedSearches() {
   const chips = byId('saved-searches-chips');
   const unhideBtn = byId('unhide-jobs-btn');
@@ -1094,22 +1188,16 @@ function renderSavedSearches() {
     notifyBtn.textContent = notifyEnabled ? '🔔 Alerts on' : '🔔 Alerts off';
   }
   if (!chips) return;
-  chips.hidden = savedSearches.length === 0;
+  chips.hidden = false;
   chips.replaceChildren(
-    element('span', 'Saved searches:', 'fit-row-label'),
+    element('span', 'Presets:', 'fit-row-label'),
+    ...QUICK_FILTER_PRESETS.map(preset => {
+      const btn = button(preset.label, () => applySearchPreset(preset), 'mini-pill preset-quick-chip');
+      return btn;
+    }),
     ...savedSearches.map((item, idx) => {
       const wrap = element('span', '', 'saved-chip');
-      const applyBtn = button(item.label, () => {
-        role.value = item.role || '';
-        if (excludeInput) excludeInput.value = item.exclude || '';
-        locationInput.value = item.location || 'Philippines';
-        workMode = item.workMode || 'all';
-        if (timezoneInput) timezoneInput.value = item.timezone || 'all';
-        if (levelInput) levelInput.value = item.level || 'all';
-        if (typeInput) typeInput.value = item.contractType || 'all';
-        if (minPayInput) minPayInput.value = String(item.minPayPhp || 0);
-        resetResults({ sync: true });
-      });
+      const applyBtn = button(`★ ${item.label}`, () => applySearchPreset(item));
       const delBtn = button('×', () => {
         savedSearches.splice(idx, 1);
         writeLocal(savedSearchesKey, savedSearches);
@@ -1123,7 +1211,13 @@ function renderSavedSearches() {
 }
 
 byId('save-search-btn')?.addEventListener('click', () => {
-  const label = [role.value.trim() || 'All roles', locationInput.value, workMode !== 'all' ? workMode : '']
+  const label = [
+    role.value.trim() || 'All roles',
+    locationInput.value,
+    workMode !== 'all' ? workMode : '',
+    hasPayOnly ? 'Paid' : '',
+    phExplicitOnly ? 'PH' : '',
+  ]
     .filter(Boolean)
     .join(' · ');
   const entry = {
@@ -1132,16 +1226,22 @@ byId('save-search-btn')?.addEventListener('click', () => {
     exclude: excludeInput?.value.trim() || '',
     location: locationInput.value,
     workMode,
+    days: age?.value || '7',
+    source: sourceInput?.value || 'all',
     timezone: timezoneInput?.value || 'all',
     level: levelInput?.value || 'all',
     contractType: typeInput?.value || 'all',
     minPayPhp: Number(minPayInput?.value || 0),
+    hasPayOnly,
+    phExplicitOnly,
+    gateRank: gateRankFilter,
   };
   if (!savedSearches.some(s => s.label === entry.label)) {
     savedSearches.unshift(entry);
     savedSearches = savedSearches.slice(0, 8);
     writeLocal(savedSearchesKey, savedSearches);
     renderSavedSearches();
+    showToast(`Saved preset "${label}" ✓`);
   }
 });
 
@@ -1167,8 +1267,8 @@ byId('notify-toggle-btn')?.addEventListener('click', async () => {
 });
 
 setInterval(() => {
-  if (notifyEnabled && !document.hidden) refreshJobs();
-}, 15 * 60 * 1000);
+  if (!document.hidden && !loading) refreshJobs();
+}, 10 * 60 * 1000);
 
 byId('unhide-jobs-btn').addEventListener('click', () => {
   hiddenPanel.open = !hiddenPanel.open;
@@ -1414,13 +1514,22 @@ function updateFilterBadges() {
       ? `⚙ More filters (${advCount} active)`
       : '⚙ More filters (exclude, timezone, level, contract, min pay)';
   }
-  const hasAny =
-    Boolean(role.value.trim()) || searchScope.value !== 'all' ||
-    advCount > 0 ||
-    byId('source-filter')?.value !== 'all' ||
-    workMode !== 'all' ||
-    byId('location')?.value !== 'Philippines';
-  if (byId('reset-filters-btn')) byId('reset-filters-btn').hidden = !hasAny;
+  const activePillsCount = [
+    Boolean(role.value.trim()),
+    searchScope.value !== 'all',
+    byId('source-filter')?.value !== 'all',
+    workMode !== 'all',
+    byId('location')?.value !== 'Philippines',
+    byId('age')?.value && byId('age')?.value !== '7',
+    hasPayOnly,
+    phExplicitOnly,
+    typeof gateRankFilter === 'string' && gateRankFilter !== 'all',
+  ].filter(Boolean).length + advCount;
+  const resetBtn = byId('reset-filters-btn');
+  if (resetBtn) {
+    resetBtn.hidden = activePillsCount === 0;
+    resetBtn.textContent = `↺ Clear all filters (${activePillsCount})`;
+  }
 }
 
 let hasPayOnly = false;
@@ -1482,6 +1591,8 @@ byId('reset-filters-btn')?.addEventListener('click', () => {
   if (byId('type-filter')) byId('type-filter').value = 'all';
   if (byId('min-pay-filter')) byId('min-pay-filter').value = '0';
   workMode = 'all';
+  gateRankFilter = 'all';
+  syncGateRankButtons();
   document.querySelectorAll('#work-mode-group [data-work-mode]').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.workMode === 'all'));
   });
@@ -1575,17 +1686,38 @@ document.addEventListener('keydown', event => {
     const nextIdx = key === 'j'
       ? Math.min(currentMatches.length - 1, idx < 0 ? 0 : idx + 1)
       : Math.max(0, idx <= 0 ? 0 : idx - 1);
+    if (nextIdx >= visibleCount) {
+      visibleCount = Math.min(currentMatches.length, nextIdx + pageSize);
+      results.replaceChildren(...currentMatches.slice(0, visibleCount).map(makeRow));
+    }
     const nextJob = currentMatches[nextIdx]?.job;
-    if (nextJob) viewListing(nextJob);
+    if (nextJob) {
+      viewListing(nextJob);
+      const activeRow = [...results.querySelectorAll('.job-row')].find(r => r.dataset.jobId === nextJob.id);
+      activeRow?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   } else if (event.shiftKey && key === 'a') {
     event.preventDefault();
     byId('sl-arise-btn')?.click();
-  } else if (activePageName === 'jobs' && key === 'a' && selectedJob) {
+  } else if (activePageName === 'jobs' && (key === 'a' || (event.key === 'Enter' && !['BUTTON', 'A', 'SUMMARY'].includes(tag))) && selectedJob) {
     event.preventDefault();
-    byId('apply-current-job')?.click();
+    const portal = externalUrl(selectedJob.applyUrl || selectedJob.url);
+    if (event.key === 'Enter' && portal) {
+      if (!tracker.getStatus(selectedJob) || tracker.getStatus(selectedJob) === 'Saved') pendingApplyJob = selectedJob;
+      window.open(portal, '_blank', 'noopener,noreferrer');
+    } else {
+      byId('apply-current-job')?.click();
+    }
   } else if (activePageName === 'jobs' && key === 's' && selectedJob) {
     event.preventDefault();
     byId('save-current-job')?.click();
+  } else if (activePageName === 'jobs' && key === 'x' && selectedJob) {
+    event.preventDefault();
+    const idx = currentMatches.findIndex(m => m.job.id === selectedJob.id);
+    const nextCandidate = currentMatches[idx + 1]?.job || currentMatches[idx - 1]?.job || null;
+    const toHide = selectedJob;
+    hideListing(toHide);
+    if (nextCandidate) viewListing(nextCandidate);
   } else if (activePageName === 'jobs' && key === 'g' && selectedJob) {
     event.preventDefault();
     application.open(selectedJob);
@@ -1900,6 +2032,18 @@ function makeRow({ job, resumeMatch, keywordHits = [] }) {
   hideCardBtn.setAttribute('aria-label', `Hide ${job.title}`);
 
   const headActions = element('div', '', 'row-head-actions');
+  const quickPortal = externalUrl(job.applyUrl || job.url);
+  if (quickPortal) {
+    const quickApply = actionLink('↗', quickPortal);
+    quickApply.className = 'quick-apply-pill';
+    quickApply.title = 'Apply on employer site ↗';
+    quickApply.setAttribute('aria-label', `Open employer application for ${job.title}`);
+    quickApply.addEventListener('click', event => {
+      event.stopPropagation();
+      if (!tracker.getStatus(job) || tracker.getStatus(job) === 'Saved') pendingApplyJob = job;
+    });
+    headActions.append(quickApply);
+  }
   headActions.append(savedBadge, hideCardBtn);
   row.append(createCompanyLogo(job), titles, headActions);
 
@@ -1907,7 +2051,15 @@ function makeRow({ job, resumeMatch, keywordHits = [] }) {
   const eligibility = jobEligibility(job);
   badges.append(element('span', eligibility.label, 'job-tag job-card-eligibility'));
   const pay = extractCompensation(job.description);
-  badges.append(element('span', pay || 'Pay not listed', pay ? 'job-tag pay' : 'job-tag'));
+  const payInfo = parseCompensationPhp(job.description);
+  const payDisplay = pay ? formatNormalizedPayBadge(pay, payInfo) : 'Pay not listed';
+  badges.append(element('span', payDisplay, pay ? 'job-tag pay' : 'job-tag'));
+  const trustMeta = getSourceTrustMeta(job);
+  if (trustMeta.direct) {
+    const trustTag = element('span', trustMeta.label, `job-tag ${trustMeta.cls}`);
+    trustTag.title = `Direct employer ATS (${job.source || 'Verified board'})`;
+    badges.append(trustTag);
+  }
   const rating = getGateRating(resumeMatch, Boolean(profile));
   row.dataset.gateTier = rating.tier;
   row.dataset.rankTier = rating.tier;
@@ -1918,7 +2070,6 @@ function makeRow({ job, resumeMatch, keywordHits = [] }) {
   }
   const flags = analyzeJobFlags(job);
   if (flags.length) row.classList.add('has-caution-flags');
-  const payInfo = parseCompensationPhp(job.description);
   const rawMatchPct = rating.percent ?? 0;
   const gateMod = getGateModifier(job, rawMatchPct, { phpMonthly: payInfo?.phpMonthly || 0 });
   if (gateMod) {
@@ -1988,12 +2139,13 @@ function updateSaveButton() {
 }
 
 const detailHeadings = [
-  [/^(?:what (?:you.ll|you will) do|(?:key )?responsibilities|day to day|your role|duties)(?:\s*[:–-]\s*|$)/i, 'Responsibilities'],
+  [/^(?:about\s+(?:the\s+role|us|the\s+company|this\s+position)|role\s+overview|overview|position\s+summary)(?:\s*[:–-]\s*|$)/i, 'Overview'],
+  [/^(?:what (?:you.ll|you will) do|(?:key )?responsibilities|day to day|your role|duties|in this role)(?:\s*[:–-]\s*|$)/i, 'Responsibilities'],
   [
     /^(?:what you(?:.ll| will) need|what you bring|who you are|(?:minimum |preferred |basic |desired )?(?:requirements|qualifications)|(?:required |preferred )?skills|education)(?:\s*[:–-]\s*|$)/i,
     'Qualifications',
   ],
-  [/^(?:benefits|perks|what we offer|why join us)(?:\s*[:–-]\s*|$)/i, 'Benefits'],
+  [/^(?:benefits|perks|what we offer|why join us|compensation(?:\s*&\s*benefits)?)(?:\s*[:–-]\s*|$)/i, 'Benefits'],
 ];
 
 function descriptionParts(description) {
@@ -2018,29 +2170,71 @@ function descriptionParts(description) {
   return { summary, sections };
 }
 
-function renderHighlightedDescription(container, text, prof) {
-  const terms = (prof?.terms || []).filter(t => t.length >= 4).slice(0, 12);
-  const warnWords = ['telegram', 'whatsapp', 'registration fee', 'training fee', 'unpaid trial', 'unpaid test'];
-  const allTokens = [...new Set([...terms, ...warnWords])].map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (!allTokens.length) {
-    container.textContent = text;
+function renderHighlightedTextNode(parent, text, re, warnSet) {
+  if (!re) {
+    parent.textContent = text;
     return;
   }
-  const re = new RegExp(`\\b(${allTokens.join('|')})\\b`, 'gi');
-  const warnSet = new Set(warnWords);
+  re.lastIndex = 0;
   let last = 0;
   let m;
-  const frag = document.createDocumentFragment();
+  let count = 0;
   while ((m = re.exec(text)) !== null) {
-    if (m.index > last) frag.append(document.createTextNode(text.slice(last, m.index)));
+    if (m.index > last) parent.append(document.createTextNode(text.slice(last, m.index)));
     const mark = document.createElement('mark');
     mark.className = warnSet.has(m[1].toLowerCase()) ? 'hl-warn' : 'hl-match';
     mark.textContent = m[1];
-    frag.append(mark);
+    parent.append(mark);
     last = re.lastIndex;
-    if (frag.childNodes.length > 200) break;
+    if (++count > 80) break;
   }
-  if (last < text.length) frag.append(document.createTextNode(text.slice(last)));
+  if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
+}
+
+function renderHighlightedDescription(container, text, prof) {
+  const terms = (prof?.terms || []).filter(t => t.length >= 4).slice(0, 14);
+  const warnWords = ['telegram', 'whatsapp', 'viber', 'registration fee', 'training fee', 'unpaid trial', 'unpaid test', 'commission only'];
+  const allTokens = [...new Set([...terms, ...warnWords])].map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = allTokens.length ? new RegExp(`\\b(${allTokens.join('|')})\\b`, 'gi') : null;
+  const warnSet = new Set(warnWords);
+
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !isAtsNoiseLine(l));
+  if (!lines.length) {
+    container.textContent = text;
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  let bulletList = null;
+  const flushList = () => {
+    if (bulletList) {
+      frag.append(bulletList);
+      bulletList = null;
+    }
+  };
+  for (const line of lines) {
+    const headingMatch = detailHeadings.find(([pattern]) => pattern.test(line) && line.length <= 70);
+    if (headingMatch) {
+      flushList();
+      frag.append(element('h5', line.replace(/[:\s]+$/, ''), 'jd-structured-heading'));
+      continue;
+    }
+    if (/^(?:[•●▪◦‣*–—-]|\d+[.)])\s+/.test(line)) {
+      if (!bulletList) {
+        bulletList = document.createElement('ul');
+        bulletList.className = 'jd-structured-list';
+      }
+      const li = document.createElement('li');
+      renderHighlightedTextNode(li, line.replace(/^(?:[•●▪◦‣*–—-]|\d+[.)])\s+/, ''), re, warnSet);
+      bulletList.append(li);
+      continue;
+    }
+    flushList();
+    const p = document.createElement('p');
+    p.className = 'jd-structured-para';
+    renderHighlightedTextNode(p, line, re, warnSet);
+    frag.append(p);
+  }
+  flushList();
   container.replaceChildren(frag);
 }
 
@@ -2084,29 +2278,47 @@ function createQuestBriefing(job, fit, pay, rankTier) {
   const panel = element('section', '', 'detail-section quest-briefing');
   panel.dataset.rankTier = rankTier;
   const briefingContent = element('div', '', 'quest-briefing-content');
+  const headRow = element('div', '', 'quest-briefing-head');
   const title = element('h4', 'Quest Briefing');
   title.id = 'quest-briefing-title';
   panel.setAttribute('aria-labelledby', title.id);
+  headRow.append(title);
+  if (fit && (fit.matched.length || fit.missing.length)) {
+    const forgeShortcut = button('✨ Tailor in Forge', () => application.open(job), 'mini-pill quest-forge-shortcut');
+    headRow.append(forgeShortcut);
+  }
   const facts = element('dl', '', 'quest-briefing-facts');
-  const matched = fit?.matched.slice(0, 3) || [];
-  const missing = fit?.missing.slice(0, 3) || [];
-  const evidence = !fit
-    ? 'Add a résumé in the Résumé Vault to see matching keywords.'
-    : matched.length
-      ? 'Your résumé mentions: ' + matched.join(', ') + '.'
-      : 'No résumé keyword matches stood out.';
+  const matched = fit?.matched.slice(0, 5) || [];
+  const missing = fit?.missing.slice(0, 5) || [];
+
+  facts.append(element('dt', 'Eligibility'), element('dd', jobEligibility(job).detail));
+
+  const shiftMeta = detectPhShiftMeta(job);
+  if (shiftMeta) {
+    facts.append(element('dt', 'PH Shift / Hours'), element('dd', `${shiftMeta.label} — ${shiftMeta.detail}`));
+  }
+
+  const skillDd = element('dd', '');
+  if (!fit) {
+    skillDd.textContent = 'Add a résumé in the Résumé Vault to unlock your matched & missing skill checklist.';
+  } else if (!matched.length && !missing.length) {
+    skillDd.textContent = 'No distinct technical keywords detected.';
+  } else {
+    const chipWrap = element('div', '', 'quest-skill-checklist');
+    for (const kw of matched) chipWrap.append(element('span', `✓ ${kw}`, 'job-tag match'));
+    for (const kw of missing) chipWrap.append(element('span', `○ ${kw}`, 'job-tag warn'));
+    skillDd.append(chipWrap);
+  }
+  facts.append(element('dt', 'Skill Gap Checklist'), skillDd);
+
   const checks = [];
   if (!pay) checks.push('Pay is not disclosed in the available description.');
-  if (missing.length) checks.push('Posting keywords to verify: ' + missing.join(', ') + '.');
+  if (missing.length) checks.push(`Consider weaving ${missing.slice(0, 3).join(', ')} into your tailored résumé if applicable.`);
   facts.append(
-    element('dt', 'Eligibility'),
-    element('dd', jobEligibility(job).detail),
-    element('dt', 'Résumé evidence'),
-    element('dd', evidence),
     element('dt', 'Before you apply'),
     element('dd', checks.join(' ') || 'Confirm the requirements and terms on the employer’s posting.')
   );
-  briefingContent.append(title, facts);
+  briefingContent.append(headRow, facts);
   panel.append(briefingContent);
   return panel;
 }
@@ -2157,9 +2369,15 @@ function showJob(job) {
   const wordCount = (job.description || '').trim() ? (job.description || '').trim().split(/\s+/).length : 0;
   const readMin = wordCount ? Math.max(1, Math.round(wordCount / 220)) : 0;
   const pay = extractCompensation(job.description);
+  const detailPayInfo = parseCompensationPhp(job.description);
+  const detailPayBadge = pay ? formatNormalizedPayBadge(pay, detailPayInfo) : '';
+  const detailShift = detectPhShiftMeta(job);
+  const detailTrust = getSourceTrustMeta(job);
   const tags = element('div', '', 'job-tags');
   for (const [label, cls] of [
-    [pay, 'job-tag pay'],
+    [detailPayBadge, 'job-tag pay'],
+    [detailTrust.label, `job-tag ${detailTrust.cls}`],
+    [detailShift?.label || '', 'job-tag fj-shift-tag'],
     [job.kind, 'job-tag'],
     [wordCount >= 80 ? `~${readMin} min read` : '', 'job-tag'],
   ]) {
@@ -2422,7 +2640,7 @@ function showJob(job) {
     if (!items.length) continue;
     const panel = element('section', '', 'detail-section');
     const list = document.createElement('ul');
-    for (const line of items.slice(0, 5)) list.append(element('li', line));
+    for (const line of items.slice(0, 8)) list.append(element('li', line));
     panel.append(element('h4', label), list);
     reading.append(panel);
   }
@@ -2441,8 +2659,31 @@ function showJob(job) {
     reading.append(element('p', 'The source did not include a full description. Open the employer link above for complete details.'));
   }
 
-  detail.replaceChildren(...children, reading, ...supportingDetails);
-  if (openedNewGate) detail.scrollTop = 0;
+  const stickyBar = element('div', '', 'sl-sticky-detail-bar');
+  const stickyTitle = element('div', '', 'sl-sticky-detail-title');
+  stickyTitle.append(element('strong', job.title), element('span', job.company || ''));
+  const stickyActs = element('div', '', 'sl-sticky-detail-actions');
+  if (apply) {
+    const sApply = actionLink('Apply ↗', apply);
+    sApply.addEventListener('click', () => {
+      if (!tracker.getStatus(job) || tracker.getStatus(job) === 'Saved') pendingApplyJob = job;
+    });
+    stickyActs.append(sApply);
+  }
+  stickyActs.append(
+    button('✨ Forge', () => application.open(job), 'primary'),
+    button(tracker.isSaved(job) ? 'Saved ✓' : 'Save', () => byId('save-current-job')?.click())
+  );
+  stickyBar.append(stickyTitle, stickyActs);
+
+  detail.replaceChildren(stickyBar, ...children, reading, ...supportingDetails);
+  if (openedNewGate) {
+    detail.scrollTop = 0;
+    stickyBar.classList.remove('is-visible');
+  }
+  detail.onscroll = () => {
+    stickyBar.classList.toggle('is-visible', detail.scrollTop > 190);
+  };
   updateSaveButton();
   markSelection();
 }
@@ -2495,6 +2736,26 @@ function filterByGateRank(matches) {
   });
 }
 
+function awardAppliedJobRewards(targetJob) {
+  const payInfoNow = parseCompensationPhp(targetJob.description);
+  const fitNow = profile ? analyzeJobFit(targetJob, profile) : null;
+  const modNow = getGateModifier(targetJob, fitNow?.pct || 0, { phpMonthly: payInfoNow?.phpMonthly || 0 });
+  if (modNow?.bonusGold) {
+    const { goldGain } = grantScaledReward({ bonusGold: modNow.bonusGold });
+    saveSoloState({ sync: true });
+    modNow.awardedGold = goldGain;
+  }
+  noteDailyActivity('apply');
+  triggerSystemAlert(
+    modNow ? `${modNow.short} CLEARED` : 'QUEST ACCEPTED',
+    `${targetJob.company || 'Employer'} · +2 XP${modNow ? ` · +${modNow.awardedGold ?? modNow.bonusGold} 🪙 BONUS GOLD` : ' · +4 🪙 G'}`,
+    'NOTIFICATION'
+  );
+  addSessionXp(2);
+  spawnXpPopup(modNow ? `+2 XP · +${modNow.awardedGold ?? modNow.bonusGold} G` : '+2 XP · APPLIED', { gold: Boolean(modNow) });
+  triggerShockwave(modNow?.kind === 'double' ? '#a855f7' : modNow?.kind === 'red' ? '#f43f5e' : '#38bdf8');
+}
+
 function updateGateRadar() {
   const bar = byId('sl-gate-radar');
   if (bar) bar.hidden = true;
@@ -2516,13 +2777,28 @@ function renderRadarView(matches, availableCount) {
       writeLocal(radarModeKey, radarMode);
       renderRadarView(matches, availableCount);
     },
+    onLocationFilter: (placeName, groupId) => {
+      if (!placeName || groupId === 'world') {
+        locationInput.value = 'Anywhere';
+      } else if (/philippines|manila/i.test(placeName)) {
+        locationInput.value = 'Philippines';
+      } else if (/remote|global|worldwide|apac/i.test(placeName)) {
+        locationInput.value = 'Remote';
+      } else {
+        locationInput.value = 'Anywhere';
+        role.value = placeName;
+      }
+      updateFilterBadges();
+      resetResults({ sync: true });
+      showToast(`Filtered quests to ${groupId === 'world' ? 'All locations' : placeName}`);
+    },
     activeRank: gateRankFilter,
     newIds: latestScanAdditions,
     pulseUntil: radarPulseUntil,
     describeJob: describeRadarJob,
     isSaved: job => Boolean(tracker.getStatus(job)),
     onRankFilter: filter => {
-      if (radarRankFilters.has(filter) && filter !== gateRankFilter) setGateRankFilter(filter);
+      if (radarRankFilters.has(filter)) setGateRankFilter(filter);
     },
     getRating: match => getGateRating(match.resumeMatch, Boolean(profile)),
     hasResume: Boolean(profile),
@@ -2633,7 +2909,15 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
   if (statMatches) statMatches.textContent = String(matches.length);
   if (statMatchesSub) statMatchesSub.textContent = `${allJobs.length} total roles across boards`;
 
-  byId('more-jobs').hidden = matches.length <= visibleCount;
+  const moreBtn = byId('more-jobs');
+  if (moreBtn) {
+    moreBtn.hidden = matches.length <= visibleCount;
+    if (!moreBtn.hidden) {
+      const shown = Math.min(visibleCount, matches.length);
+      const nextChunk = Math.min(pageSize, matches.length - shown);
+      moreBtn.textContent = `Showing ${shown} of ${matches.length} · Load ${nextChunk} more`;
+    }
+  }
   if (loading && !allJobs.length) {
     results.setAttribute('aria-busy', 'true');
     renderListingPlaceholders();
@@ -2815,8 +3099,10 @@ function updateQueuedFeedLabel() {
   const { added } = queuedFeedUpdate;
   const eligible = findJobsTools.view === 'all' && lastSearchOptions && added.length
     ? filterByGateRank(filterListingView(selectJobs(added.filter(job => !mutedCompanies.has((job.company || '').trim().toLowerCase())), { ...lastSearchOptions, hiddenIds }))).length
-    : 0;
-  feedUpdateButton.textContent = eligible ? `Show ${eligible.toLocaleString()} new ${eligible === 1 ? 'match' : 'matches'}` : 'Show scan updates';
+    : added.length;
+  feedUpdateButton.textContent = eligible
+    ? `⚡ +${eligible.toLocaleString()} New ${eligible === 1 ? 'Quest' : 'Quests'} Detected — Load`
+    : '⚡ New Gates Synced — Load';
 }
 
 async function applyFeedSnapshot(jobs, checkedFeeds, { redraw = true } = {}) {
@@ -3102,6 +3388,87 @@ byId('more-jobs').addEventListener('click', () => {
   renderResults();
 });
 
+const jumpTopBtn = byId('fj-jump-top');
+if (jumpTopBtn && results) {
+  const syncJumpTop = () => {
+    jumpTopBtn.hidden = (results.scrollTop < 320 && window.scrollY < 700) || activePageName !== 'jobs';
+  };
+  results.addEventListener('scroll', syncJumpTop, { passive: true });
+  window.addEventListener('scroll', syncJumpTop, { passive: true });
+  jumpTopBtn.addEventListener('click', () => {
+    results.scrollTo({ top: 0, behavior: 'smooth' });
+    byId('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+async function retryFailedFeeds() {
+  if (loading) return;
+  const failedList = feeds.filter(f => (feedHealth[f.url]?.fails || 0) > 0);
+  if (!failedList.length) {
+    showToast('All employer feeds are healthy ✓');
+    return;
+  }
+  for (const f of failedList) feedHealth[f.url] = { fails: 0, lastFailAt: 0 };
+  writeLocal(feedHealthKey, feedHealth);
+  showToast(`Retrying ${failedList.length} failed sources…`);
+  await refreshJobs();
+  if (byId('sl-feed-health-dialog')?.open) openFeedHealthDialog();
+}
+
+function openFeedHealthDialog() {
+  const dlg = byId('sl-feed-health-dialog');
+  if (!dlg) return;
+  const healthy = [];
+  const failed = [];
+  for (const feed of feeds) {
+    const h = feedHealth[feed.url] || feedHealth[feed.name];
+    const count = cachedFeeds.get(feed.url)?.length || 0;
+    if (h?.fails > 0) failed.push({ feed, fails: h.fails, lastFailAt: h.lastFailAt });
+    else if (cachedFeeds.has(feed.url)) healthy.push({ feed, count });
+  }
+  const head = element('div', '', 'fj-compare-head');
+  const retryBtn = button(`↻ Retry Failed (${failed.length})`, () => retryFailedFeeds(), 'primary');
+  retryBtn.disabled = failed.length === 0 || loading;
+  const headActs = element('div', '', 'actions');
+  headActs.append(retryBtn, button('Close', () => dlg.close()));
+  head.append(element('h3', `Live Feed Health · ${healthy.length}/${feeds.length} Employer ATS Synced`), headActs);
+
+  const body = element('div', '', 'sl-feed-health-body');
+  const summaryRow = element('div', '', 'job-tags');
+  summaryRow.append(
+    element('span', `✓ ${healthy.length} Healthy ATS`, 'job-tag match'),
+    element('span', `⚠ ${failed.length} Failed / Timed out`, failed.length ? 'job-tag warn' : 'job-tag'),
+    element('span', `🌍 ${remoteBoardNames.length} Remote Aggregators`, 'job-tag')
+  );
+  body.append(summaryRow);
+
+  if (failed.length) {
+    const failSec = element('section', '', 'sl-feed-health-sec');
+    failSec.append(element('h4', `Failed or Timed-Out Feeds (${failed.length})`));
+    const ul = element('div', '', 'sl-feed-health-grid');
+    for (const item of failed.slice(0, 80)) {
+      ul.append(element('span', `✕ ${item.feed.name} (${item.fails}x)`, 'job-tag warn'));
+    }
+    failSec.append(ul);
+    body.append(failSec);
+  }
+
+  const okSec = element('section', '', 'sl-feed-health-sec');
+  okSec.append(element('h4', `Top Active Employer Feeds (${healthy.length})`));
+  const okGrid = element('div', '', 'sl-feed-health-grid');
+  for (const item of healthy.sort((a, b) => b.count - a.count).slice(0, 60)) {
+    okGrid.append(element('span', `✓ ${item.feed.name} (${item.count})`, 'job-tag'));
+  }
+  okSec.append(okGrid);
+  body.append(okSec);
+
+  dlg.replaceChildren(head, body);
+  if (!dlg.open) dlg.showModal();
+}
+
+byId('feed-health-btn')?.addEventListener('click', openFeedHealthDialog);
+byId('feed-status')?.addEventListener('click', openFeedHealthDialog);
+
 let prepDialog = null;
 function openPrepDialog(job) {
   if (!prepDialog) {
@@ -3278,20 +3645,30 @@ function openPrepDialog(job) {
 }
 
 window.addEventListener('focus', () => {
-  if (!pendingApplyJob || !selectedJob || pendingApplyJob.id !== selectedJob.id) return;
-  const banner = byId('apply-return-banner');
-  if (!banner) return;
+  if (!pendingApplyJob) return;
   const targetJob = pendingApplyJob;
+  const banner = (selectedJob?.id === targetJob.id && byId('apply-return-banner')) || byId('global-apply-return-banner');
+  if (!banner) return;
   banner.hidden = false;
   banner.replaceChildren(
-    element('span', `Did you apply to ${targetJob.title} at ${targetJob.company}?`),
-    button('Yes, mark Applied ✓', () => {
-      tracker.markApplied(targetJob);
+    element('span', `Did you submit your application to ${targetJob.title} @ ${targetJob.company}?`),
+    button('✓ Yes, Mark Applied (+XP)', () => {
+      const applied = tracker.markApplied(targetJob);
+      if (applied) {
+        jobHunt.remember(targetJob);
+        awardAppliedJobRewards(targetJob);
+      }
       pendingApplyJob = null;
       banner.hidden = true;
       updateSaveButton();
+      renderResults();
     }, 'primary'),
-    button('Not yet', () => {
+    button('✨ Open Forge', () => {
+      pendingApplyJob = null;
+      banner.hidden = true;
+      application.open(targetJob);
+    }),
+    button('Just Browsing', () => {
       pendingApplyJob = null;
       banner.hidden = true;
     })
@@ -6070,14 +6447,26 @@ const jobHunt = initJobHunt({
     detail.focus({ preventScroll: true });
     detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
+  forge: job => {
+    application.open(job);
+  },
   describe: job => {
     const location = formatJobLocation(job);
     const eligibility = jobEligibility(job).label;
-    const pay = extractCompensation(job.description);
-    const facts = [eligibility !== 'Eligibility unclear' ? eligibility : '', location.workplace, pay ? 'Pay listed: ' + pay : ''].filter(Boolean);
+    const rawPay = extractCompensation(job.description);
+    const payInfo = parseCompensationPhp(job.description);
+    const pay = rawPay ? formatNormalizedPayBadge(rawPay, payInfo) : '';
+    const fit = profile ? analyzeJobFit(job, profile) : null;
+    const rating = getGateRating(fit, Boolean(profile));
+    const shift = detectPhShiftMeta(job)?.label || '';
+    const facts = [eligibility !== 'Eligibility unclear' ? eligibility : '', location.workplace, pay ? 'Pay: ' + pay : ''].filter(Boolean);
     return {
       location: location.short,
-      reason: facts.length ? facts.join(' · ') : 'An unviewed match for your current filters.',
+      rank: rating.percent !== null ? `${rating.tier.toUpperCase()}-RANK · ${rating.percent}%` : '',
+      pay,
+      eligibility: eligibility !== 'Eligibility unclear' ? eligibility : '',
+      shift,
+      reason: facts.length ? facts.join(' · ') : 'A strong match for your current filters.',
     };
   },
 });

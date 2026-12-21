@@ -1203,13 +1203,13 @@ export function formatCompactLocation(location, maxShown = 2) {
   };
 }
 
-const payCurrency = String.raw`(?:[₱$€£]|\b(?:PHP|USD|EUR|GBP)\b)`;
+const payCurrency = String.raw`(?:[₱$€£]|\b(?:PHP|USD|EUR|GBP|AUD|CAD|SGD)\b)`;
 const payAmount = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[ \t]*[kK])?(?![\w]|[,.]\d)`;
-const payPeriod = String.raw`(?:hours?|hrs?|months?|mos?|years?|yrs?|annum)`;
+const payPeriod = String.raw`(?:hours?|hrs?|days?|daily|weeks?|wks?|months?|mos?|years?|yrs?|annum)`;
 const payPattern = new RegExp([
   String.raw`(?<currency>${payCurrency})[ \t]*(?<amount>${payAmount})`,
   String.raw`(?:[ \t]*(?:[-–—]|to)[ \t]*(?:${payCurrency}[ \t]*)?${payAmount})?`,
-  String.raw`(?:[ \t]+(?<unitCurrency>PHP|USD|EUR|GBP)\b)?`,
+  String.raw`(?:[ \t]+(?<unitCurrency>PHP|USD|EUR|GBP|AUD|CAD|SGD)\b)?`,
   String.raw`(?:[ \t]*(?:per[ \t]+|\/[ \t]*)(?<period>${payPeriod})\b)?`,
 ].join(''), 'gi');
 
@@ -1302,24 +1302,40 @@ export function analyzeJobFit(job, profile) {
 
 function keywordScore(job, keyword, searchScope) {
   if (!keyword) return 1;
+  const phrases = [];
+  const stripped = String(keyword).replace(/"([^"]+)"/g, (_, ph) => {
+    const clean = ph.trim().toLowerCase();
+    if (clean) phrases.push(clean);
+    return ' ';
+  }).trim();
+  const scopeText = searchScope === 'title'
+    ? String(job.title || '')
+    : searchScope === 'employer'
+      ? String(job.company || '')
+      : searchScope === 'skill'
+        ? String(job.description || '')
+        : `${job.title || ''} ${job.company || ''} ${job.description || ''}`;
+  const lowerScope = scopeText.toLowerCase();
+  if (phrases.length && !phrases.every(ph => lowerScope.includes(ph))) return 0;
+  if (!stripped) return phrases.length ? 16 : 1;
   if (['title', 'employer', 'skill'].includes(searchScope)) {
     const fields = { title: job.title, employer: job.company, skill: job.description };
     const tokens = text => String(text || '').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#]*/gu) || [];
-    const query = tokens(keyword);
+    const query = tokens(stripped);
     const available = new Set(tokens(fields[searchScope]));
-    return query.length && query.every(term => available.has(term)) ? 16 : 0;
+    return (!query.length || query.every(term => available.has(term))) ? 16 : 0;
   }
   const title = job.title.toLowerCase();
   const content = job.description.toLowerCase();
-  if (title.includes(keyword.toLowerCase())) return 16;
-  if (keyword.length >= 3 && String(job.company || '').toLowerCase().includes(keyword.toLowerCase())) return 8;
-  const known = roleGroups.find(([label]) => label.toLowerCase() === keyword.toLowerCase());
+  if (title.includes(stripped.toLowerCase())) return 16;
+  if (stripped.length >= 3 && String(job.company || '').toLowerCase().includes(stripped.toLowerCase())) return 8;
+  const known = roleGroups.find(([label]) => label.toLowerCase() === stripped.toLowerCase());
   if (known) {
     if (groupCount(title, known[1])) return 12;
     if (groupCount(content, known[1])) return 4;
   }
-  const terms = usefulWords(keyword);
-  if (!terms.length) return 0;
+  const terms = usefulWords(stripped);
+  if (!terms.length) return phrases.length ? 14 : 0;
   const titleWords = new Set(words(title));
   const descriptionWords = new Set(words(content));
   if (terms.every(term => titleWords.has(term))) return 10;
@@ -1400,14 +1416,18 @@ export function parseCompensationPhp(description) {
   const pay = findCompensation(description);
   if (!pay) return null;
   const currency = (pay.unitCurrency || pay.currency).toUpperCase();
-  const multiplier = { '$': 58, USD: 58, '€': 62, EUR: 62, '₱': 1, PHP: 1 }[currency];
+  const multiplier = { '$': 58, USD: 58, '€': 62, EUR: 62, '£': 73, GBP: 73, AUD: 38, CAD: 42, SGD: 43, '₱': 1, PHP: 1 }[currency];
   if (!multiplier) return null;
   let amount = Number(pay.amount.replace(/[,\sk]/gi, ''));
   if (/k$/i.test(pay.amount)) amount *= 1000;
   const period = pay.period?.toLowerCase() || '';
   const isHourly = /^(?:hr|hour)/.test(period);
+  const isDaily = /^(?:day|daily)/.test(period);
+  const isWeekly = /^(?:wk|week)/.test(period);
   const isAnnual = /^(?:yr|year|annum)/.test(period) || (!period && multiplier > 1 && amount >= 15000);
   if (isHourly) amount *= 160;
+  else if (isDaily) amount *= 22;
+  else if (isWeekly) amount *= 4.33;
   else if (isAnnual) amount /= 12;
   const phpMonthly = Math.round(amount * multiplier);
   return Number.isFinite(phpMonthly) && phpMonthly >= 3000 ? { raw: pay.raw, phpMonthly } : null;
@@ -1443,10 +1463,13 @@ export function estimatePhTakeHome(grossPhp) {
 export function analyzeJobFlags(job, now = Date.now()) {
   const flags = [];
   const text = `${job?.title || ''} ${job?.description || ''}`;
-  if (/(?:t\.me\/|telegram\s*(?:only|id|@)|whatsapp\s*(?:only|number)|dm\s+on\s+telegram)/i.test(text)) {
-    flags.push({ level: 'warn', label: 'Messaging-only hiring', detail: 'Mentions Telegram/WhatsApp contact — verify company domain before sharing IDs.' });
+  if (/(?:t\.me\/|telegram\s*(?:only|id|@)|whatsapp\s*(?:only|number)|viber\s*(?:only|number)|signal\s*(?:only|id)|dm\s+on\s+telegram)/i.test(text)) {
+    flags.push({ level: 'warn', label: 'Messaging-only hiring', detail: 'Mentions Telegram/WhatsApp/Viber contact — verify official company domain before sharing IDs.' });
   }
-  if (/(?:registration fee|training fee|pay for training|equipment deposit|security deposit|processing fee|buy your own equipment|wire transfer|crypto wallet)/i.test(text)) {
+  if (/(?:send\s+(?:your\s+)?(?:cv|resume|application)\s+to\s+[a-z0-9._%+-]+@(?:gmail|yahoo|hotmail|outlook)\.com)/i.test(text)) {
+    flags.push({ level: 'warn', label: 'Personal email recruiter', detail: 'Uses a free personal email (@gmail/@yahoo) for applications — confirm recruiter identity on LinkedIn.' });
+  }
+  if (/(?:registration fee|training fee|pay for training|equipment deposit|security deposit|processing fee|buy your own equipment|wire transfer|crypto wallet|paid in usdt only)/i.test(text)) {
     flags.push({ level: 'warn', label: 'Fee / Payment red flag', detail: 'Mentions an upfront fee, deposit, or crypto/wire payment — legitimate employers never charge applicants.' });
   }
   if (/(?:unpaid test|unpaid trial|unpaid assessment|free sample work)/i.test(text)) {
@@ -1454,6 +1477,9 @@ export function analyzeJobFlags(job, now = Date.now()) {
   }
   if (/(?:100%\s*commission|commission[- ]only|no base salary|unpaid internship)/i.test(text)) {
     flags.push({ level: 'warn', label: 'Commission / Unpaid role', detail: 'Listed as commission-only or unpaid — confirm fixed base compensation before applying.' });
+  }
+  if (/\b(?:us\s+citizens?\s+only|w-?2\s+only|must\s+have\s+ssn|authorized\s+to\s+work\s+in\s+the\s+united\s+states\s+without\s+sponsorship)\b/i.test(text)) {
+    flags.push({ level: 'warn', label: 'US work-auth restriction', detail: 'Mentions US W-2 / citizenship / work authorization — likely closed to PH contractors.' });
   }
   if (job?.date > 0 && now - job.date > 45 * 86400000) {
     const daysOld = Math.floor((now - job.date) / 86400000);
@@ -1582,12 +1608,20 @@ export function selectJobs(
     now = Date.now(),
   }
 ) {
-  const alternatives = String(keyword || '').split(/\s+OR\s+/).map(term => term.trim()).filter(Boolean);
-  const excludeTerms = String(exclude || '')
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .map(t => t.replace(/^-+/, '').trim())
-    .filter(Boolean);
+  const inlineExcludes = [];
+  const cleanedKeyword = String(keyword || '').replace(/(?:^|\s)-([a-z0-9+#._-]{2,})/gi, (_, neg) => {
+    inlineExcludes.push(neg.toLowerCase());
+    return ' ';
+  }).trim();
+  const alternatives = cleanedKeyword.split(/\s+OR\s+/).map(term => term.trim()).filter(Boolean);
+  const excludeTerms = [
+    ...inlineExcludes,
+    ...String(exclude || '')
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .map(t => t.replace(/^-+/, '').trim())
+      .filter(Boolean),
+  ];
 
   return jobs
     .filter(job => {

@@ -817,6 +817,9 @@ export function renderManaRadar(container, matches, opts = {}) {
     onSelectJob,
     mode = 'mana',
     onMode,
+    activeRank = 'all',
+    onRankFilter,
+    onLocationFilter,
     selectedId = '',
     newIds = new Set(),
     pulseUntil = 0,
@@ -839,7 +842,7 @@ export function renderManaRadar(container, matches, opts = {}) {
 
   if (mode === 'world') {
     container.classList.add('is-world-mode');
-    const worldApi = renderWorldRadar(matches, job => onSelectJob?.(job), { newIds, pulseUntil, describeJob, isSaved });
+    const worldApi = renderWorldRadar(matches, job => onSelectJob?.(job), { newIds, pulseUntil, describeJob, isSaved, onLocationFilter });
     container.replaceChildren();
     if (modeTabsHtml) {
       const bar = document.createElement('div');
@@ -886,46 +889,71 @@ export function renderManaRadar(container, matches, opts = {}) {
   const aCount = scored.filter(s => s.score >= 60 && s.score < 80).length;
 
   container.innerHTML = `
-    <div class="sl-radar-dish" aria-label="Live Mana Gate Radar">
-      <div class="sl-radar-ring r1"></div>
-      <div class="sl-radar-ring r2"></div>
-      <div class="sl-radar-ring r3"></div>
-      <div class="sl-radar-cross"></div>
-      <div class="sl-radar-sweep"></div>
-      ${blipsHtml}
-    </div>
-    <div class="sl-radar-info">
-      <div class="sl-radar-head">
-        <strong>◈ MANA GATE RADAR</strong>
-        <span class="sl-radar-counts">${sCount} S-RANK · ${aCount} A-RANK DETECTED</span>
-        ${modeTabsHtml}
+      <div class="sl-radar-dish" aria-label="Live Mana Gate Radar">
+        <div class="sl-radar-ring r1"></div>
+        <div class="sl-radar-ring r2"></div>
+        <div class="sl-radar-ring r3"></div>
+        <div class="sl-radar-cross"></div>
+        <div class="sl-radar-sweep"></div>
+        ${blipsHtml}
+        <div class="sl-radar-tooltip" hidden></div>
       </div>
-      <p id="sl-radar-readout">Click any glowing mana blip to lock onto that Dungeon Gate immediately.</p>
-      <div class="sl-radar-legend">
-        <span><i class="dot-s" data-rank-tier="s"></i> S-Rank (80%+)</span>
-        <span><i class="dot-a" data-rank-tier="a"></i> A-Rank (60%+)</span>
-        <span><i class="dot-b" data-rank-tier="b"></i> B-Rank Gate</span>
+      <div class="sl-radar-info">
+        <div class="sl-radar-head">
+          <strong>◈ MANA GATE RADAR</strong>
+          <span class="sl-radar-counts">${sCount} S-RANK · ${aCount} A-RANK DETECTED</span>
+          ${modeTabsHtml}
+        </div>
+        <p id="sl-radar-readout">Hover a blip to preview · Click a rank pill below to filter the quest list.</p>
+        <div class="sl-radar-legend" role="group" aria-label="Filter by Mana Gate Rank">
+          <button type="button" class="sl-radar-rank-btn${activeRank === 'S' ? ' is-active' : ''}" data-radar-rank="S" aria-pressed="${activeRank === 'S'}"><i class="dot-s" data-rank-tier="s"></i> S-Rank (80%+)</button>
+          <button type="button" class="sl-radar-rank-btn${activeRank === 'A' ? ' is-active' : ''}" data-radar-rank="A" aria-pressed="${activeRank === 'A'}"><i class="dot-a" data-rank-tier="a"></i> A-Rank (60%+)</button>
+          <button type="button" class="sl-radar-rank-btn${activeRank === 'B' ? ' is-active' : ''}" data-radar-rank="B" aria-pressed="${activeRank === 'B'}"><i class="dot-b" data-rank-tier="b"></i> B-Rank Gate</button>
+          ${activeRank !== 'all' ? `<button type="button" class="sl-radar-rank-btn is-reset" data-radar-rank="all">✕ Show All</button>` : ''}
+        </div>
       </div>
-    </div>
-  `;
+    `;
 
   container.querySelectorAll('[data-radar-mode]').forEach(btn => {
     btn.addEventListener('click', () => onMode?.(btn.dataset.radarMode));
   });
 
+  container.querySelectorAll('[data-radar-rank]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.radarRank;
+      onRankFilter?.(target === activeRank ? 'all' : target);
+    });
+  });
+
   const readout = container.querySelector('#sl-radar-readout');
+  const tooltip = container.querySelector('.sl-radar-tooltip');
   const blips = [...container.querySelectorAll('[data-radar-idx]')];
   blips.forEach(btn => {
     const idx = Number(btn.dataset.radarIdx);
     const item = top[idx];
     if (!item) return;
-    btn.addEventListener('mouseenter', () => {
+    const showPreview = () => {
+      const entry = scored[idx];
+      const rank = entry?.score >= 80 ? 'S' : entry?.score >= 60 ? 'A' : 'B';
+      const meta = describeJob ? describeJob(item.job) : {};
       if (readout) {
-        const entry = scored[idx];
-        const sc = entry ? `${entry.score}% · ` : '';
+        const sc = entry ? `[${rank}-RANK · ${entry.score}%] ` : '';
         readout.textContent = `LOCKED: ${sc}${item.job.title} @ ${item.job.company || 'Employer'}`;
       }
-    });
+      if (tooltip) {
+        tooltip.hidden = false;
+        tooltip.replaceChildren();
+        const strong = document.createElement('strong');
+        strong.textContent = `[${rank} · ${entry?.score || 0}%] ${item.job.title}`;
+        const sub = document.createElement('span');
+        sub.textContent = [item.job.company, meta.pay !== 'Not disclosed' ? meta.pay : '', meta.eligibility].filter(Boolean).join(' · ');
+        tooltip.append(strong, sub);
+      }
+    };
+    btn.addEventListener('mouseenter', showPreview);
+    btn.addEventListener('focus', showPreview);
+    btn.addEventListener('mouseleave', () => { if (tooltip) tooltip.hidden = true; });
+    btn.addEventListener('blur', () => { if (tooltip) tooltip.hidden = true; });
     btn.addEventListener('click', () => onSelectJob?.(item.job));
   });
 

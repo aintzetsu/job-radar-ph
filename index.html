@@ -193,7 +193,7 @@
             </select>
           </div>
           <div class="input-with-clear">
-            <input id="role" value="" maxlength="120" placeholder="e.g. AI Trainer OR Audio QA">
+            <input id="role" value="" maxlength="120" placeholder='e.g. "Data Annotator" OR Audio QA -senior'>
             <button type="button" id="clear-role" class="clear-input-btn" aria-label="Clear keyword" title="Clear keyword">×</button>
           </div>
         </div>
@@ -305,15 +305,20 @@
       <div id="sl-gate-radar" class="sl-gate-radar" hidden></div>
       <div id="sl-mana-radar" class="sl-mana-radar" hidden></div>
       <div class="sl-live-toolbar-row">
-        <p id="feed-status" role="status">Loading employer feeds…</p>
+        <div class="sl-feed-status-wrap">
+          <p id="feed-status" role="status">Loading employer feeds…</p>
+          <button type="button" id="feed-health-btn" class="mini-pill" title="Inspect synced and failed job sources">⚡ Feed Health</button>
+        </div>
         <div class="actions sl-live-actions sl-live-actions-bar">
           <button type="button" id="sl-instant-dungeon" class="sl-icon-btn" aria-label="Random Quest" title="Random Quest (d)">🎲</button>
           <button type="button" id="sl-focus-toggle" class="sl-icon-btn" aria-pressed="false" aria-label="Raid Focus Mode" title="Focus Mode (f)">⛶</button>
           <button type="button" id="refresh-jobs">↻ Scan</button>
-          <button type="button" id="apply-feed-update" hidden>Show scan updates</button>
+          <button type="button" id="apply-feed-update" class="sl-new-gates-pill" hidden>⚡ New quests detected</button>
           <button type="button" class="primary" id="paste-job">+ Add</button>
         </div>
       </div>
+      <div id="global-apply-return-banner" class="apply-return-banner is-global" hidden></div>
+      <dialog id="sl-feed-health-dialog" class="fj-compare-dialog sl-feed-health-dialog" aria-label="Live Feed Health"></dialog>
       <dialog id="find-jobs-compare-dialog" class="fj-compare-dialog" aria-label="Compare jobs"></dialog>
       <div class="workbench">
         <div class="results-pane">
@@ -344,6 +349,7 @@
           </div>
           <div id="job-results" class="job-results"></div>
           <button type="button" class="more-button" id="more-jobs" hidden>Show more jobs</button>
+          <button type="button" class="fj-jump-top" id="fj-jump-top" hidden aria-label="Jump to top of job list">↑ Top</button>
         </div>
         <div class="job-detail-frame">
           <section id="job-detail" class="job-detail" aria-label="Job details" tabindex="-1">

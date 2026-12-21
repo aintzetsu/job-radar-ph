@@ -7249,3 +7249,359 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 .job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="b"])::after {
   content: none;
 }
+
+/* ==========================================================================
+   FIND JOBS — 20 UX, Speed, Card, Briefing & Radar Upgrades
+   ========================================================================== */
+
+.sl-feed-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#feed-status {
+  cursor: pointer;
+}
+
+#feed-status:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sl-new-gates-pill {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(56, 189, 248, 0.22)) !important;
+  border-color: rgba(16, 185, 129, 0.65) !important;
+  color: #6ee7b7 !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 18px -4px rgba(16, 185, 129, 0.45);
+}
+
+.sl-feed-health-dialog {
+  width: min(820px, calc(100% - 24px));
+  max-height: 82vh;
+}
+
+.sl-feed-health-body {
+  display: grid;
+  gap: 14px;
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  max-height: 66vh;
+}
+
+.sl-feed-health-sec h4 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.sl-feed-health-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-quick-chip {
+  border-color: rgba(56, 189, 248, 0.38) !important;
+  background: rgba(56, 189, 248, 0.08) !important;
+}
+
+#reset-filters-btn {
+  border-color: rgba(251, 191, 36, 0.55) !important;
+  color: #fde68a !important;
+  background: rgba(251, 191, 36, 0.12) !important;
+  font-weight: 700;
+}
+
+/* Card Quick-Apply & Source Trust Badges */
+.quick-apply-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line-subtle, rgba(148, 163, 184, 0.25));
+  background: rgba(15, 23, 42, 0.6);
+  color: #7dd3fc;
+  font-size: 0.82rem;
+  text-decoration: none;
+  opacity: 0.55;
+  transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.job-row:hover .quick-apply-pill,
+.job-row:focus-within .quick-apply-pill {
+  opacity: 1;
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.quick-apply-pill:hover {
+  transform: translateY(-1px);
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.job-tag.trust-direct {
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.job-tag.fj-shift-tag {
+  border-color: rgba(168, 85, 247, 0.42);
+  color: #e9d5ff;
+  background: rgba(168, 85, 247, 0.12);
+}
+
+/* Floating Jump-to-Top Pill in Results Pane */
+.results-pane {
+  position: relative;
+}
+
+.fj-jump-top {
+  position: sticky;
+  bottom: 10px;
+  margin-left: auto;
+  display: block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  z-index: 6;
+}
+
+.fj-jump-top[hidden] {
+  display: none !important;
+}
+
+/* Sticky Detail Header */
+.sl-sticky-detail-bar {
+  position: sticky;
+  top: -1px;
+  z-index: 12;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  margin: -6px -6px 10px;
+  border-radius: 10px;
+  background: rgba(9, 15, 29, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="light"] .sl-sticky-detail-bar {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(37, 99, 235, 0.28);
+}
+
+.sl-sticky-detail-bar.is-visible {
+  display: flex;
+}
+
+.sl-sticky-detail-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sl-sticky-detail-title strong {
+  font-size: 0.86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-sticky-detail-title span {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-sticky-detail-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sl-sticky-detail-actions button,
+.sl-sticky-detail-actions a {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+/* Quest Briefing Skill Gap Checklist & Structured JD */
+.quest-briefing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.quest-briefing-head h4 {
+  margin: 0;
+}
+
+.quest-forge-shortcut {
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  color: #7dd3fc !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+  font-weight: 700;
+}
+
+.quest-skill-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.jd-structured-heading {
+  margin: 14px 0 6px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.jd-structured-para {
+  margin: 0 0 9px;
+  line-height: 1.55;
+}
+
+.jd-structured-list {
+  margin: 0 0 11px;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 5px;
+  line-height: 1.5;
+}
+
+/* Interactive Mana Radar Tooltip & Clickable Rank Filters */
+.sl-radar-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(9, 14, 28, 0.95);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+.sl-radar-tooltip[hidden] {
+  display: none !important;
+}
+
+.sl-radar-tooltip strong {
+  font-size: 0.74rem;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-radar-tooltip span {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-radar-rank-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.55);
+  color: inherit;
+  cursor: pointer;
+}
+
+.sl-radar-rank-btn.is-active {
+  border-color: var(--accent, #38bdf8);
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+.world-radar-filter-btn {
+  margin-left: auto;
+  font-size: 0.74rem !important;
+  padding: 3px 9px !important;
+}
+
+/* Tonight's Hunt Combo & Compare Best-Option Highlight */
+.fj-hunt-toprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fj-hunt-combo {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.fj-hunt-tags {
+  margin: 6px 0 8px;
+}
+
+.fj-hunt-keyhint {
+  display: block;
+  margin-top: 10px;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.fj-compare-facts dd.is-best {
+  color: #34d399;
+  font-weight: 700;
+}
+
+.apply-return-banner.is-global {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.16), rgba(56, 189, 248, 0.1));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.apply-return-banner.is-global[hidden] {
+  display: none !important;
+}
