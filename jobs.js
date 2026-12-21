@@ -1121,10 +1121,10 @@ function normalize(raw, feed) {
 }
 
 export async function loadFeed(feed, fetcher = fetch) {
-  const response = await fetcher(feed.url, { signal: AbortSignal.timeout(5500), credentials: 'omit', cache: 'default' });
+  const response = await fetcher(feed.url, { signal: AbortSignal.timeout(3500), credentials: 'omit', cache: 'default' });
   if (!response.ok) throw new Error('Job feed returned ' + response.status);
   const data = await response.json();
-  const items = feed.provider === 'lever' ? data : data.jobs;
+  const items = feed.provider === 'lever' ? data : feed.provider === 'smartrecruiters' ? data.content : data.jobs;
   if (!Array.isArray(items)) throw new Error('Unexpected job feed format');
   const checkedAt = Date.now();
   return items

@@ -2909,44 +2909,34 @@ async function refreshJobs() {
 
   let completedFeeds = 0;
   let lastRenderAt = Date.now() - 1000;
-  let lastProgressiveAt = 0;
-
-  const [directResponses, remoteResult] = await Promise.all([
-    allSettledBatched(activeFeeds, 72, async feed => {
-      try {
-        const items = await loadFeed(feed);
-        cachedFeeds.set(feed.url, items);
-        feedHealth[feed.url] = { fails: 0, lastFailAt: 0 };
-        completedFeeds++;
-        const nowTick = Date.now();
-        if (!hadCached && items.length && nowTick - lastProgressiveAt > 650) {
-          lastProgressiveAt = nowTick;
-          allJobs = dedupeJobs([...cachedFeeds.values()].flat());
-          renderResults();
-        }
-        if (!hadCached && nowTick >= typingUntil && nowTick - lastRenderAt > 900) {
-          lastRenderAt = nowTick;
-          status.textContent = `Syncing sources… (${completedFeeds}/${activeFeeds.length} employer feeds · ${allJobs.length} roles)`;
-        }
-        return items;
-      } catch (err) {
-        const prevFails = (feedHealth[feed.url] || feedHealth[feed.name])?.fails || 0;
-        feedHealth[feed.url] = { fails: prevFails + 1, lastFailAt: Date.now() };
-        completedFeeds++;
-        throw err;
+  const fetchOne = async feed => {
+    try {
+      const items = await loadFeed(feed);
+      cachedFeeds.set(feed.url, items);
+      feedHealth[feed.url] = { fails: 0, lastFailAt: 0 };
+      completedFeeds++;
+      const nowTick = Date.now();
+      if (nowTick >= typingUntil && nowTick - lastRenderAt > 850) {
+        lastRenderAt = nowTick;
+        status.textContent = `Syncing sources… (${completedFeeds}/${activeFeeds.length} employer feeds)`;
       }
-    }),
+      return items;
+    } catch (err) {
+      const prevFails = (feedHealth[feed.url] || feedHealth[feed.name])?.fails || 0;
+      feedHealth[feed.url] = { fails: prevFails + 1, lastFailAt: Date.now() };
+      completedFeeds++;
+      throw err;
+    }
+  };
+
+  const fastFeeds = activeFeeds.slice(0, 60);
+  const restFeeds = activeFeeds.slice(60);
+
+  const [fastResponses, remoteResult] = await Promise.all([
+    allSettledBatched(fastFeeds, 40, fetchOne),
     loadRemoteBoards().catch(() => ({ sources: [], jobs: [] })),
   ]);
 
-  writeLocal(feedHealthKey, feedHealth);
-
-  let failedDirect = 0;
-  directResponses.forEach(response => {
-    if (response.status !== 'fulfilled') failedDirect++;
-  });
-
-  const checkedFeeds = new Set(activeFeeds.filter((_, index) => directResponses[index].status === 'fulfilled').map(feed => feed.url));
   const remoteJobs = new Map();
   for (const job of remoteResult.jobs) {
     if (!remoteJobs.has(job.feedKey)) remoteJobs.set(job.feedKey, []);
@@ -2955,9 +2945,34 @@ async function refreshJobs() {
   const successfulRemote = remoteResult.sources.filter(source => source.ok);
   for (const source of successfulRemote) {
     const key = 'remote:' + source.name;
-    checkedFeeds.add(key);
     cachedFeeds.set(key, remoteJobs.get(key) || []);
   }
+
+  // Immediate first-wave paint (~1-2s) so jobs appear right away!
+  const fastChecked = new Set([
+    ...fastFeeds.filter((_, index) => fastResponses[index].status === 'fulfilled').map(feed => feed.url),
+    ...successfulRemote.map(s => 'remote:' + s.name),
+  ]);
+  if (!hadCached && fastChecked.size > 0) {
+    const wave1 = dedupeJobs([...cachedFeeds.values()].flat());
+    await applyFeedSnapshot(wave1, fastChecked, { redraw: true });
+    status.textContent = `Showing ${wave1.length} roles · syncing remaining ${restFeeds.length} sources…`;
+  }
+
+  const restResponses = restFeeds.length ? await allSettledBatched(restFeeds, 96, fetchOne) : [];
+  const directResponses = [...fastResponses, ...restResponses];
+
+  writeLocal(feedHealthKey, feedHealth);
+
+  let failedDirect = 0;
+  directResponses.forEach(response => {
+    if (response.status !== 'fulfilled') failedDirect++;
+  });
+
+  const checkedFeeds = new Set([
+    ...activeFeeds.filter((_, index) => directResponses[index].status === 'fulfilled').map(feed => feed.url),
+    ...successfulRemote.map(s => 'remote:' + s.name),
+  ]);
   const activeRemote = successfulRemote.length;
   const directLoaded = activeFeeds.length - failedDirect;
   const loaded = directLoaded + activeRemote;
