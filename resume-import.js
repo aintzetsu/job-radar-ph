@@ -1,6 +1,8 @@
 const pdfBase = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
 const wordScript = 'https://cdn.jsdelivr.net/npm/mammoth@1.12.3/mammoth.browser.min.js';
 let wordLibrary;
+let pdfModulePromise;
+let pdfWorkerBlobUrl;
 
 function loadWordLibrary() {
   if (wordLibrary) return wordLibrary;
@@ -18,19 +20,52 @@ function loadWordLibrary() {
   return wordLibrary;
 }
 
+async function loadPdfLibrary() {
+  if (!pdfModulePromise) {
+    pdfModulePromise = import(pdfBase + 'legacy/build/pdf.min.mjs').then(async pdf => {
+      try {
+        if (!pdfWorkerBlobUrl) {
+          const res = await fetch(pdfBase + 'legacy/build/pdf.worker.min.mjs');
+          if (res.ok) {
+            const code = await res.text();
+            pdfWorkerBlobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+          }
+        }
+        if (pdfWorkerBlobUrl) pdf.GlobalWorkerOptions.workerSrc = pdfWorkerBlobUrl;
+      } catch {
+        // Fallback: pdfjs will run on main thread if workerSrc is unavailable
+      }
+      return pdf;
+    }).catch(err => {
+      pdfModulePromise = undefined;
+      throw err;
+    });
+  }
+  return pdfModulePromise;
+}
+
 async function readPdf(data) {
-  const pdf = await import(pdfBase + 'legacy/build/pdf.min.mjs');
-  pdf.GlobalWorkerOptions.workerSrc = pdfBase + 'legacy/build/pdf.worker.min.mjs';
-  const task = pdf.getDocument({
-    data,
+  const pdf = await loadPdfLibrary();
+  const buildOpts = (extra = {}) => ({
+    data: new Uint8Array(data).slice(),
     isEvalSupported: false,
-    stopAtErrors: true,
+    stopAtErrors: false,
     cMapUrl: pdfBase + 'cmaps/',
     cMapPacked: true,
     standardFontDataUrl: pdfBase + 'standard_fonts/',
+    ...extra,
   });
+  let task = pdf.getDocument(buildOpts());
+  let document;
   try {
-    const document = await task.promise;
+    document = await task.promise;
+  } catch (err) {
+    if (err?.name === 'PasswordException') throw err;
+    await task.destroy().catch(() => {});
+    task = pdf.getDocument(buildOpts({ disableWorker: true }));
+    document = await task.promise;
+  }
+  try {
     if (document.numPages > 50) throw new RangeError('Choose a PDF with 50 pages or fewer.');
     const pages = [];
     for (let index = 1; index <= document.numPages; index++) {
