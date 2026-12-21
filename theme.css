@@ -237,7 +237,7 @@
   box-shadow: 0 4px 24px -10px rgba(15, 23, 42, 0.08);
 }
 
-[data-theme="light"] :is(button, input, select, textarea):not(:where(#theme-toggle, .clear-input-btn, .accent-picker button)) {
+[data-theme="light"] :is(button, input, select, textarea):not(:where(#theme-toggle, .clear-input-btn, .accent-picker button, .world-radar-pin, .sl-radar-blip)) {
   background-color: var(--light-control);
   border-color: var(--light-control-border);
   color: var(--ink);

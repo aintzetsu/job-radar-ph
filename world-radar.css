@@ -230,6 +230,11 @@
   color: #f4fbff;
   line-height: 1;
 }
+[data-theme="light"] .world-radar-pin {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
 .world-radar-pin:is(:hover, :active):not(:disabled) { transform: none; }
 .world-radar-pin[hidden] { display: none; }
 .world-radar-pin::before {

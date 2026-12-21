@@ -2071,21 +2071,9 @@ function jobEligibility(job) {
   return { label: 'Eligibility unclear', detail: 'Philippine hiring eligibility is unclear. Check the employer’s posting.' };
 }
 
-function createQuestBriefing(job, fit, pay, rankTier, animateGate) {
+function createQuestBriefing(job, fit, pay, rankTier) {
   const panel = element('section', '', 'detail-section quest-briefing');
   panel.dataset.rankTier = rankTier;
-  panel.classList.toggle('quest-gate-reveal', animateGate);
-  const gate = element('div', '', 'quest-gate-art');
-  gate.setAttribute('aria-hidden', 'true');
-  gate.append(
-    element('span', '', 'quest-gate-orbit'),
-    element('span', '', 'quest-gate-orbit'),
-    element('span', '', 'quest-gate-core'),
-    element('span', '', 'quest-gate-shockwave'),
-    element('span', '', 'quest-gate-sparks')
-  );
-  const scan = element('span', '', 'quest-gate-scan');
-  scan.setAttribute('aria-hidden', 'true');
   const briefingContent = element('div', '', 'quest-briefing-content');
   const title = element('h4', 'Quest Briefing');
   title.id = 'quest-briefing-title';
@@ -2110,7 +2098,7 @@ function createQuestBriefing(job, fit, pay, rankTier, animateGate) {
     element('dd', checks.join(' ') || 'Confirm the requirements and terms on the employer’s posting.')
   );
   briefingContent.append(title, facts);
-  panel.append(gate, scan, briefingContent);
+  panel.append(briefingContent);
   return panel;
 }
 
@@ -2293,11 +2281,30 @@ function showJob(job) {
   returnBanner.id = 'apply-return-banner';
   returnBanner.hidden = true;
 
-  const children = [backBar, header];
-  const supportingDetails = [];
-
   const fitCheck = profile ? analyzeJobFit(job, profile) : null;
   const { tier: rankTier, percent: pct } = getGateRating(fitCheck, Boolean(profile));
+  const detailHero = element('section', '', 'sl-detail-hero');
+  detailHero.dataset.rankTier = rankTier;
+  detailHero.classList.toggle('quest-gate-reveal', openedNewGate);
+  const heroGate = element('div', '', 'quest-gate-art');
+  heroGate.setAttribute('aria-hidden', 'true');
+  heroGate.append(
+    element('span', '', 'quest-gate-orbit'),
+    element('span', '', 'quest-gate-orbit'),
+    element('span', '', 'quest-gate-core'),
+    element('span', '', 'quest-gate-shockwave'),
+    element('span', '', 'quest-gate-sparks')
+  );
+  const heroScan = element('span', '', 'quest-gate-scan');
+  heroScan.setAttribute('aria-hidden', 'true');
+  const heroContent = element('div', '', 'sl-detail-hero-content');
+  heroContent.append(header);
+  if (tags.childElementCount) heroContent.append(tags);
+  heroContent.append(actions, returnBanner, message);
+  detailHero.append(heroGate, heroScan, heroContent);
+
+  const children = [backBar, detailHero];
+  const supportingDetails = [];
   if (pct !== null) {
     const gRank = rankTier.toUpperCase() + '-RANK';
     const gaugeBox = element('div', '', 'sl-gate-gauge sl-gate-gauge-slim');
@@ -2315,9 +2322,7 @@ function showJob(job) {
     supportingDetails.push(gaugeBox);
   }
 
-  if (tags.childElementCount) children.push(tags);
-  children.push(actions, returnBanner, message);
-  supportingDetails.push(createQuestBriefing(job, fitCheck, pay, rankTier, openedNewGate), createPostingFacts(job, pay), findJobsTools.details(job));
+  supportingDetails.push(createQuestBriefing(job, fitCheck, pay, rankTier), createPostingFacts(job, pay), findJobsTools.details(job));
 
   const flags = analyzeJobFlags(job);
   const coName = (job.company || '').trim().toLowerCase();

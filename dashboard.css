@@ -6825,17 +6825,37 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   overflow-wrap: anywhere;
 }
 
-.quest-briefing {
+.sl-detail-hero {
   --quest-gate-accent: var(--gate-accent);
   --quest-gate-glow: var(--gate-glow);
   --quest-gate-light: color-mix(in srgb, var(--quest-gate-accent) 52%, white);
   position: relative;
   isolation: isolate;
-  border-inline-start-color: var(--quest-gate-accent);
   overflow: hidden;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--quest-gate-accent) 32%, transparent);
   background:
     radial-gradient(ellipse at 90% 48%, color-mix(in srgb, var(--quest-gate-glow) 28%, transparent), transparent 63%),
     linear-gradient(112deg, var(--panel, #0c1628) 30%, color-mix(in srgb, var(--panel, #0c1628) 83%, var(--quest-gate-accent)));
+}
+.sl-detail-hero-content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+}
+[data-theme="light"] .sl-detail-hero {
+  background:
+    radial-gradient(ellipse at 90% 48%, color-mix(in srgb, var(--quest-gate-glow) 18%, transparent), transparent 63%),
+    linear-gradient(112deg, #ffffff 35%, color-mix(in srgb, #f0f9ff 86%, var(--quest-gate-accent)));
+}
+.quest-briefing {
+  --quest-gate-accent: var(--gate-accent);
+  --quest-gate-glow: var(--gate-glow);
+  --quest-gate-light: color-mix(in srgb, var(--quest-gate-accent) 52%, white);
+  position: relative;
+  border-inline-start-color: var(--quest-gate-accent);
 }
 .quest-briefing-content {
   padding: 10px 12px;
