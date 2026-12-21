@@ -1341,8 +1341,9 @@ function useResume() {
   } else {
     resetResults({ sync: true });
   }
+  if (!loading) refreshJobs();
   if (resumeBox) resumeBox.open = false;
-  showToast('🎯 Ranked Live Dungeon Gates by your résumé!');
+  showToast('🎯 Matched résumé & scanning Live Dungeon Gates…');
   byId('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (selectedJob && selectedJob.id === previousId) showJob(selectedJob);
 }
@@ -1351,7 +1352,10 @@ const resumeImport = initResumeImport({
   input: resumeFile,
   status: byId('resume-file-status'),
   getDraft: () => resumeDraft,
-  onImport: text => { resumeDraft = text; },
+  onImport: text => {
+    resumeDraft = text;
+    if (text && text.trim().length >= 25) useResume();
+  },
   matchButton: byId('use-resume'),
   dropzone: byId('resume-dropzone'),
 });

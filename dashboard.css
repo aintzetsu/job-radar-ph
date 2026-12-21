@@ -7020,6 +7020,15 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   font-weight: 700 !important;
   box-shadow: 0 0 18px -6px rgba(56, 189, 248, 0.65);
 }
+
+.sl-live-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
 .sl-gen-app-btn:hover {
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.32), rgba(99, 102, 241, 0.32)) !important;
   box-shadow: 0 0 22px -4px rgba(56, 189, 248, 0.85);
