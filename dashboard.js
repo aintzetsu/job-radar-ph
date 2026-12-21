@@ -2794,6 +2794,7 @@ async function allSettledBatched(items, limit, fn) {
 const JOBS_CACHE_KEY = 'job-radar-ph-jobs-cache';
 const feedUpdateButton = byId('apply-feed-update');
 let queuedFeedUpdate;
+let initialScanDone = false;
 
 function scanDifference(previous, next) {
   const identity = new Map(previous.flatMap(job => postingKeys(job).map(id => [id, job])));
@@ -2908,7 +2909,7 @@ async function refreshJobs() {
 
   let completedFeeds = 0;
   let lastRenderAt = Date.now() - 1000;
-  let lastProgressiveAt = Date.now() - 300;
+  let lastProgressiveAt = 0;
 
   const [directResponses, remoteResult] = await Promise.all([
     allSettledBatched(activeFeeds, 56, async feed => {
@@ -3013,16 +3014,18 @@ async function refreshJobs() {
   loading = false;
   refreshTimer = setTimeout(refreshJobs, refreshInterval);
   refresh.disabled = false;
+  const isFirstScan = !initialScanDone;
+  initialScanDone = true;
   const hasDisplayedJobs = allJobs.length > 0;
   if (!difference) {
     if (!allJobs.length) renderResults();
-  } else if (hasDisplayedJobs && difference.changed) {
+  } else if (!isFirstScan && hasDisplayedJobs && difference.changed) {
     queueFeedUpdate(deduped, checkedFeeds, difference.added);
     if (!currentMatches.length) renderResults();
   } else {
     queuedFeedUpdate = undefined;
     feedUpdateButton.hidden = true;
-    await applyFeedSnapshot(deduped, checkedFeeds, { redraw: !hasDisplayedJobs });
+    await applyFeedSnapshot(deduped, checkedFeeds, { redraw: true });
   }
 }
 
