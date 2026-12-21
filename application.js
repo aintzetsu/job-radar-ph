@@ -195,17 +195,22 @@ function formatBulletLine(line) {
 const trailingBullet = /\s*[•●▪◦‣]\s*$/;
 const standaloneBullet = /^[•●▪◦‣*–—-]\s*$/;
 
-const inlineHeadingSplit = /^(.*?[,\s])?\b(PROFESSIONAL SUMMARY|WORK EXPERIENCE|RELEVANT EXPERIENCE HIGHLIGHTS|TECHNICAL SKILLS|CORE COMPETENCIES|ADDITIONAL SKILLS|SUMMARY|EXPERIENCE|EDUCATION|SKILLS|CERTIFICATIONS|PROJECTS)\b[:\s]*(.+)$/i;
+const inlineAllCapsHeading = /^(.*?[,;•|]\s*|https?:\/\/\S+[,;\s]+)?(PROFESSIONAL SUMMARY|WORK EXPERIENCE|RELEVANT EXPERIENCE HIGHLIGHTS|TECHNICAL SKILLS|CORE COMPETENCIES|ADDITIONAL SKILLS|SUMMARY|EXPERIENCE|EDUCATION|SKILLS|CERTIFICATIONS|PROJECTS)(?::|\s+)(.+)$/;
+const inlineColonHeading = /^(Summary|Professional Summary|Work Experience|Relevant Experience Highlights|Technical Skills|Core Competencies|Additional Skills|Experience|Education|Skills|Certifications|Projects)\s*:\s*(.+)$/i;
 
 function normalizeResumeLines(rawLines) {
   const expanded = [];
   for (const raw of rawLines) {
     const trimmed = String(raw || '').trim();
-    const m = trimmed.match(inlineHeadingSplit);
-    if (m && (m[1]?.trim() || m[3]?.trim())) {
-      if (m[1]?.trim()) expanded.push(m[1].replace(/[,\s]+$/, '').trim());
-      expanded.push(m[2].toUpperCase());
-      if (m[3]?.trim()) expanded.push(m[3].trim());
+    const capsMatch = trimmed.match(inlineAllCapsHeading);
+    const colonMatch = !capsMatch && trimmed.match(inlineColonHeading);
+    if (capsMatch && (capsMatch[1]?.trim() || capsMatch[3]?.trim())) {
+      if (capsMatch[1]?.trim()) expanded.push(capsMatch[1].replace(/[,\s]+$/, '').trim());
+      expanded.push(capsMatch[2].toUpperCase());
+      if (capsMatch[3]?.trim()) expanded.push(capsMatch[3].trim());
+    } else if (colonMatch && colonMatch[2]?.trim()) {
+      expanded.push(colonMatch[1].toUpperCase());
+      expanded.push(colonMatch[2].trim());
     } else {
       expanded.push(trimmed);
     }
