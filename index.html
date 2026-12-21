@@ -13,6 +13,8 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./dashboard.css">
+  <link rel="stylesheet" href="./world-radar.css">
+  <link rel="stylesheet" href="./find-jobs.css">
   <link rel="stylesheet" href="./tracker.css">
   <link rel="stylesheet" href="./application.css">
   <link rel="stylesheet" href="./account.css">
@@ -100,7 +102,7 @@
       <div class="hero-copy">
         <div class="sl-notify-bar">
           <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
-          <p class="hero-eyebrow">SYSTEM NOTIFICATION · 501 LIVE DUNGEON GATES</p>
+          <p class="hero-eyebrow" id="hero-gate-status">SYSTEM NOTIFICATION · 501 LIVE DUNGEON GATES</p>
           <span class="sl-gate-ring" aria-hidden="true"><span></span></span>
         </div>
         <div class="hero-headline-row">
@@ -185,13 +187,21 @@
 
     <form id="filters" class="filter-dock sl-corners" aria-label="Job search filters">
       <div class="filter-grid">
-        <label class="filter-field filter-role">
-          <span>Role or keyword <kbd>/</kbd></span>
+        <div class="filter-field filter-role">
+          <div class="fj-search-heading">
+            <label for="role">Role or keyword <kbd>/</kbd></label>
+            <select id="search-scope" aria-label="Search in">
+              <option value="all">All fields</option>
+              <option value="title">Job title</option>
+              <option value="employer">Employer</option>
+              <option value="skill">Skills</option>
+            </select>
+          </div>
           <div class="input-with-clear">
-            <input id="role" value="" maxlength="120" placeholder="e.g. Data Annotation, Audio, QA, Support">
+            <input id="role" value="" maxlength="120" placeholder="e.g. AI Trainer OR Audio QA">
             <button type="button" id="clear-role" class="clear-input-btn" aria-label="Clear keyword" title="Clear keyword">×</button>
           </div>
-        </label>
+        </div>
         <label class="filter-field">
           <span>Location</span>
           <select id="location">
@@ -282,6 +292,11 @@
           <button type="button" data-work-mode="onsite" aria-pressed="false">Onsite / Hybrid</button>
         </div>
       </div>
+      <details id="find-jobs-deal-breakers" class="fj-preferences"></details>
+      <details id="fj-hidden-panel" class="fj-hidden-panel" hidden>
+        <summary>Restore hidden listings</summary>
+        <div id="fj-hidden-list"></div>
+      </details>
       <div class="saved-searches-chips" id="saved-searches-chips" hidden></div>
       <div class="saved-searches-chips" id="skill-cloud-bar" hidden></div>
     </form>
@@ -296,13 +311,16 @@
           <button type="button" id="sl-instant-dungeon" class="sl-icon-btn" aria-label="Random Quest" title="Random Quest (d)">🎲</button>
           <button type="button" id="sl-focus-toggle" class="sl-icon-btn" aria-pressed="false" aria-label="Raid Focus Mode" title="Focus Mode (f)">⛶</button>
           <button type="button" id="refresh-jobs">↻ Scan</button>
+          <button type="button" id="apply-feed-update" hidden>Show scan updates</button>
           <button type="button" class="primary" id="paste-job">+ Add</button>
         </div>
       </div>
       <div id="sl-gate-radar" class="sl-gate-radar" hidden></div>
       <div id="sl-mana-radar" class="sl-mana-radar" hidden></div>
+      <dialog id="find-jobs-compare-dialog" class="fj-compare-dialog" aria-label="Compare jobs"></dialog>
       <div class="workbench">
         <div class="results-pane">
+          <div class="fj-list-toolbar">
           <div class="result-tools">
             <p id="result-count" aria-live="polite"></p>
             <div class="result-tools-right">
@@ -319,23 +337,26 @@
               </label>
             </div>
           </div>
+          <div id="find-jobs-view-controls" class="fj-view-controls"></div>
           <div id="gate-rank-pills" class="gate-rank-pills" role="group" aria-label="Filter by Dungeon Gate rank">
             <button type="button" data-gate-rank="all" aria-pressed="true">All</button>
             <button type="button" data-gate-rank="SA" aria-pressed="false" class="is-sa">S/A-Rank</button>
             <button type="button" data-gate-rank="fresh" aria-pressed="false" class="is-fresh">24h Fresh</button>
             <button type="button" data-gate-rank="pay" aria-pressed="false" class="is-s">Disclosed Pay</button>
           </div>
-          <div id="recent-jobs-bar" class="recent-jobs-bar" hidden></div>
+          </div>
           <div id="job-results" class="job-results"></div>
           <button type="button" class="more-button" id="more-jobs" hidden>Show more jobs</button>
         </div>
-        <section id="job-detail" class="job-detail sl-corners" aria-label="Job details" tabindex="-1">
-          <div class="sl-empty-detail">
-            <span class="sl-gate-ring" aria-hidden="true"><span></span></span>
-            <strong>SELECT A DUNGEON GATE</strong>
-            <p>Choose a listing on the left to inspect Boss Threat Analysis, match breakdown, and tailored application drafts — or press <kbd>d</kbd> for an Instant Dungeon.</p>
-          </div>
-        </section>
+        <div class="job-detail-frame">
+          <section id="job-detail" class="job-detail" aria-label="Job details" tabindex="-1">
+            <div class="sl-empty-detail">
+              <span class="sl-gate-ring" aria-hidden="true"><span></span></span>
+              <strong>SELECT A DUNGEON GATE</strong>
+              <p>Choose a listing on the left to inspect Boss Threat Analysis, match breakdown, and tailored application drafts — or press <kbd>d</kbd> for an Instant Dungeon.</p>
+            </div>
+          </section>
+        </div>
       </div>
     </section>
     </div>

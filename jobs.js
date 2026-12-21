@@ -1,3 +1,5 @@
+import { mergeListings, postingKeys } from './job-listings.js';
+
 export const feeds = [
   { name: 'RWS TrainAI', provider: 'lever', url: 'https://api.lever.co/v0/postings/rws?mode=json' },
   { name: 'Welo Data', provider: 'lever', url: 'https://api.lever.co/v0/postings/weloglobal?mode=json&location=Philippines' },
@@ -510,6 +512,23 @@ function plain(value) {
   return typeof value === 'string' ? value.trim().slice(0, 30000) : '';
 }
 
+let entityDecoder;
+export function decodePostingText(value) {
+  if (typeof value !== 'string') return '';
+  let result = value;
+  if (typeof document !== 'undefined' && /&(?:#[0-9]+|#x[\da-f]+|[a-z][a-z\d]+);/i.test(result)) {
+    entityDecoder ||= document.createElement('textarea');
+    // Decode entities as text, including double-encoded feed excerpts. Escaping literal tags keeps them as text.
+    for (let pass = 0; pass < 2; pass++) {
+      entityDecoder.innerHTML = result.replace(/</g, '&lt;');
+      const decoded = entityDecoder.value;
+      if (decoded === result) break;
+      result = decoded;
+    }
+  }
+  return result.replace(/\u00a0/g, ' ');
+}
+
 function htmlText(value) {
   let input = plain(value);
   if (!input) return '';
@@ -538,7 +557,7 @@ function htmlText(value) {
 }
 
 function normalize(raw, feed) {
-  const base = { company: feed.name, source: feed.name };
+  const base = { company: feed.name, source: feed.name, feedKey: feed.url };
   if (feed.provider === 'lever') {
     const categories = raw.categories ?? {};
     const allLocations = Array.isArray(categories.allLocations) ? categories.allLocations : [];
@@ -600,6 +619,7 @@ export async function loadFeed(feed, fetcher = fetch) {
   const data = await response.json();
   const items = feed.provider === 'lever' ? data : data.jobs;
   if (!Array.isArray(items)) throw new Error('Unexpected job feed format');
+  const checkedAt = Date.now();
   return items
     .filter(raw => raw?.id && raw.isListed !== false)
     .map(raw => normalize(raw, feed))
@@ -607,11 +627,11 @@ export async function loadFeed(feed, fetcher = fetch) {
       job =>
         typeof job.title === 'string' &&
         job.title.trim() &&
-        !/talent pool|trainers network|expression of interest|future opportunit|general application/i.test(job.title) &&
         externalUrl(job.url)
     )
     .map(job => ({
       ...job,
+      checkedAt,
       title: job.title.trim(),
       location: plain(job.location) || 'Location not listed',
       workplace: plain(job.workplace),
@@ -632,12 +652,18 @@ export async function loadRemoteBoards(fetcher = fetch) {
   if (!data?.ok || !Array.isArray(data.jobs)) {
     return { sources: [], jobs: [] };
   }
+  const sources = Array.isArray(data.sources) ? data.sources : [];
+  const verified = new Set(sources.filter(source => source.ok).map(source => source.name));
+  const checkedAt = Date.now();
   const jobs = data.jobs
     .filter(raw => raw?.id && typeof raw.title === 'string' && raw.title.trim() && externalUrl(raw.url))
     .map(raw => ({
       ...raw,
+      feedKey: 'remote:' + raw.source,
+      checkedAt: verified.has(raw.source) ? checkedAt : 0,
       title: raw.title.trim(),
-      location: plain(raw.location) || 'Remote · Worldwide',
+      description: decodePostingText(raw.description),
+      location: plain(raw.location) || 'Location not listed',
       workplace: plain(raw.workplace),
       kind: plain(raw.kind),
       date: typeof raw.date === 'number' && Number.isFinite(raw.date) ? raw.date : null,
@@ -645,7 +671,7 @@ export async function loadRemoteBoards(fetcher = fetch) {
       applyUrl: externalUrl(raw.applyUrl || raw.url),
     }));
   return {
-    sources: Array.isArray(data.sources) ? data.sources : [],
+    sources,
     jobs,
   };
 }
@@ -670,14 +696,36 @@ export function formatCompactLocation(location, maxShown = 2) {
   };
 }
 
-export function extractCompensation(description) {
+const payCurrency = String.raw`(?:[₱$€£]|\b(?:PHP|USD|EUR|GBP)\b)`;
+const payAmount = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[ \t]*[kK])?(?![\w]|[,.]\d)`;
+const payPeriod = String.raw`(?:hours?|hrs?|months?|mos?|years?|yrs?|annum)`;
+const payPattern = new RegExp([
+  String.raw`(?<currency>${payCurrency})[ \t]*(?<amount>${payAmount})`,
+  String.raw`(?:[ \t]*(?:[-–—]|to)[ \t]*(?:${payCurrency}[ \t]*)?${payAmount})?`,
+  String.raw`(?:[ \t]+(?<unitCurrency>PHP|USD|EUR|GBP)\b)?`,
+  String.raw`(?:[ \t]*(?:per[ \t]+|\/[ \t]*)(?<period>${payPeriod})\b)?`,
+].join(''), 'gi');
+
+function findCompensation(description) {
   const text = String(description || '');
-  const match = text.match(
-    /(?:₱|PHP|USD|\$)\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s?[kK])?(?:\s*(?:-|to|–)\s*(?:₱|PHP|USD|\$)?\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s?[kK])?)?(?:\s*(?:per|\/)\s*(?:hour|hr|month|mo|year|yr|annum))?/i
-  );
-  if (!match) return '';
-  const candidate = match[0].trim();
-  return /\d/.test(candidate) && candidate.length <= 42 ? candidate : '';
+  let best = null;
+  for (const match of text.matchAll(payPattern)) {
+    const before = text.slice(Math.max(0, match.index - 100), match.index);
+    const context = before.split(/(?<=[.!?])\s+/).at(-1);
+    const salaryContext = /\b(?:base salary|salary|wage|pay|compensation|hourly rate)\b/i.test(context);
+    const differentAmount = /\b(?:raised|funding|revenue|commission on deals|valuation)\b[^.!?]{0,54}$/i.test(context);
+    if (differentAmount && !match.groups.period) continue;
+    const score = (salaryContext ? 2 : 0) + (match.groups.period ? 4 : 0);
+    if (best && best.score >= score) continue;
+    const after = text.slice(match.index + match[0].length);
+    const commission = after.match(/^[ \t]*(?:\+|plus)[ \t]*(?:\d+(?:\.\d+)?%[ \t]+)?commission\b(?:[ \t]+on[ \t]+deals[ \t]*>[ \t]*[$₱€£][ \t]*[\d,]+(?:\.\d+)?)?/i)?.[0] || '';
+    best = { ...match.groups, raw: (match[0] + commission).trim(), score };
+  }
+  return best;
+}
+
+export function extractCompensation(description) {
+  return findCompensation(description)?.raw || '';
 }
 
 export function isAtsNoiseLine(line) {
@@ -745,11 +793,19 @@ export function analyzeJobFit(job, profile) {
   return { score: rawScore, pct, matched, missing };
 }
 
-function keywordScore(job, keyword) {
+function keywordScore(job, keyword, searchScope) {
   if (!keyword) return 1;
+  if (['title', 'employer', 'skill'].includes(searchScope)) {
+    const fields = { title: job.title, employer: job.company, skill: job.description };
+    const tokens = text => String(text || '').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#]*/gu) || [];
+    const query = tokens(keyword);
+    const available = new Set(tokens(fields[searchScope]));
+    return query.length && query.every(term => available.has(term)) ? 16 : 0;
+  }
   const title = job.title.toLowerCase();
   const content = job.description.toLowerCase();
   if (title.includes(keyword.toLowerCase())) return 16;
+  if (keyword.length >= 3 && String(job.company || '').toLowerCase().includes(keyword.toLowerCase())) return 8;
   const known = roleGroups.find(([label]) => label.toLowerCase() === keyword.toLowerCase());
   if (known) {
     if (groupCount(title, known[1])) return 12;
@@ -789,8 +845,34 @@ const countryPattern =
   /\b(philippines|filipino|manila|quezon city|makati|pasig|taguig|mandaluyong|cebu|davao|pampanga|iloilo|muntinlupa|parañaque|ncr|caloocan|marikina|batangas|laguna|bacolod|alabang|pasay|baguio|cavite|angeles city)\b/i;
 const regionPattern = /\b(worldwide|globally|global|anywhere|apac|asia.pacific|southeast asia)\b/i;
 
+const remoteWorkPattern = /\b(?:remote|work from home|wfh)\b/i;
+const officeWorkPattern = /\b(?:on[\s-]?site|hybrid|in[\s-]?office|in[\s-]?person)\b/i;
+
+function hasOfficeWorkplace(workplace) {
+  return officeWorkPattern.test(workplace) && !remoteWorkPattern.test(workplace);
+}
+
 export function isRemoteJob(job) {
-  return /\bremote\b|work from home|wfh/i.test(`${job.workplace || ''} ${job.location || ''} ${job.title || ''}`);
+  const workplace = plain(job.workplace);
+  if (hasOfficeWorkplace(workplace)) return false;
+  return remoteWorkPattern.test(`${workplace} ${job.location || ''} ${job.title || ''}`);
+}
+
+export function formatJobLocation(job, maxShown = 2) {
+  const workLabel = plain(job.workplace);
+  const workplace = /^(?:remote|hybrid|onsite)$/i.test(workLabel)
+    ? workLabel[0].toUpperCase() + workLabel.slice(1).toLowerCase()
+    : workLabel || (isRemoteJob(job) ? 'Remote' : '');
+  let location = plain(job.location);
+  if (hasOfficeWorkplace(workplace)) {
+    location = /^remote\s*·\s*worldwide$/i.test(location)
+      ? ''
+      : location.split(/\s*[·|]\s*/).filter(part => !/^(?:remote|work from home|wfh)$/i.test(part)).join(' · ');
+  }
+  const formatted = formatCompactLocation(location, maxShown);
+  const hasWorkplace = formatted.short.toLowerCase().includes(workplace.toLowerCase())
+    || (remoteWorkPattern.test(workplace) && remoteWorkPattern.test(formatted.short));
+  return { ...formatted, workplace: hasWorkplace ? '' : workplace };
 }
 
 function locationMatches(job, location) {
@@ -808,23 +890,20 @@ function locationMatches(job, location) {
 }
 
 export function parseCompensationPhp(description) {
-  const raw = extractCompensation(description);
-  if (!raw) return null;
-  const nums = (raw.match(/[\d,]+(?:\.\d+)?/g) || [])
-    .map(n => Number(n.replace(/,/g, '')))
-    .filter(n => Number.isFinite(n) && n > 0);
-  if (!nums.length) return null;
-  let amount = nums[0];
-  const isHourly = /\/?\s*(?:hr|hour)\b/i.test(raw);
-  const isAnnual = /\/?\s*(?:yr|year|annum)\b|\bannual\b/i.test(raw) || (!isHourly && amount >= 15000 && /\$|USD|EUR|€/i.test(raw));
+  const pay = findCompensation(description);
+  if (!pay) return null;
+  const currency = (pay.unitCurrency || pay.currency).toUpperCase();
+  const multiplier = { '$': 58, USD: 58, '€': 62, EUR: 62, '₱': 1, PHP: 1 }[currency];
+  if (!multiplier) return null;
+  let amount = Number(pay.amount.replace(/[,\sk]/gi, ''));
+  if (/k$/i.test(pay.amount)) amount *= 1000;
+  const period = pay.period?.toLowerCase() || '';
+  const isHourly = /^(?:hr|hour)/.test(period);
+  const isAnnual = /^(?:yr|year|annum)/.test(period) || (!period && multiplier > 1 && amount >= 15000);
   if (isHourly) amount *= 160;
   else if (isAnnual) amount /= 12;
-
-  let multiplier = 1;
-  if (/\$|USD/i.test(raw)) multiplier = 58;
-  else if (/€|EUR/i.test(raw)) multiplier = 62;
   const phpMonthly = Math.round(amount * multiplier);
-  return Number.isFinite(phpMonthly) && phpMonthly >= 3000 ? { raw, phpMonthly } : null;
+  return Number.isFinite(phpMonthly) && phpMonthly >= 3000 ? { raw: pay.raw, phpMonthly } : null;
 }
 
 export function estimatePhTakeHome(grossPhp) {
@@ -878,26 +957,7 @@ export function analyzeJobFlags(job, now = Date.now()) {
 }
 
 export function dedupeJobs(jobs) {
-  const map = new Map();
-  for (const job of jobs) {
-    if (!job || !job.title) continue;
-    const normTitle = job.title.toLowerCase().replace(/\b(remote|philippines|ph|wfh)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-    const normCo = (job.company || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    const key = normTitle && normCo ? `${normCo}::${normTitle}` : job.id;
-    const prev = map.get(key);
-    if (!prev) {
-      map.set(key, job);
-    } else {
-      const prevDesc = (prev.description || '').length;
-      const nextDesc = (job.description || '').length;
-      const winner = nextDesc > prevDesc ? { ...job } : { ...prev };
-      const otherSource = nextDesc > prevDesc ? prev.source : job.source;
-      const mergedSources = new Set([...(prev.alsoOn || []), ...(job.alsoOn || []), otherSource].filter(s => s && s !== winner.source));
-      if (mergedSources.size) winner.alsoOn = [...mergedSources];
-      map.set(key, winner);
-    }
-  }
-  return [...map.values()];
+  return mergeListings(jobs);
 }
 
 export function matchesTimezone(job, timezone) {
@@ -997,6 +1057,7 @@ export function selectJobs(
   jobs,
   {
     keyword = '',
+    searchScope = 'all',
     exclude = '',
     location = 'Philippines',
     days = 0,
@@ -1014,6 +1075,7 @@ export function selectJobs(
     now = Date.now(),
   }
 ) {
+  const alternatives = String(keyword || '').split(/\s+OR\s+/).map(term => term.trim()).filter(Boolean);
   const excludeTerms = String(exclude || '')
     .toLowerCase()
     .split(/[\s,]+/)
@@ -1022,9 +1084,9 @@ export function selectJobs(
 
   return jobs
     .filter(job => {
-      if (hiddenIds?.has(job.id)) return false;
+      if (hiddenIds?.size && postingKeys(job).some(id => hiddenIds.has(id))) return false;
       if (!locationMatches(job, location)) return false;
-      if (source && source !== 'all' && job.source !== source) return false;
+      if (source && source !== 'all' && job.source !== source && !job.alsoOn?.includes(source)) return false;
       if (workMode === 'remote' && !isRemoteJob(job)) return false;
       if (workMode === 'onsite' && isRemoteJob(job)) return false;
       if (!matchesTimezone(job, timezone)) return false;
@@ -1045,12 +1107,16 @@ export function selectJobs(
       if (days && (!job.date || job.date < now - days * 86400000 || job.date > now + 600000)) return false;
       return true;
     })
-    .map(job => ({
-      job,
-      keywordMatch: keywordScore(job, keyword),
-      resumeMatch: resumeScore(job, profile),
-      payMonthly: sort === 'pay' ? parseCompensationPhp(job.description)?.phpMonthly || 0 : 0,
-    }))
+    .map(job => {
+      const scores = alternatives.map(term => ({ term, score: keywordScore(job, term, searchScope) }));
+      return {
+        job,
+        keywordMatch: scores.length ? Math.max(...scores.map(item => item.score)) : 1,
+        keywordHits: alternatives.length > 1 ? scores.filter(item => item.score > 0).map(item => item.term) : [],
+        resumeMatch: resumeScore(job, profile),
+        payMonthly: sort === 'pay' ? parseCompensationPhp(job.description)?.phpMonthly || 0 : 0,
+      };
+    })
     .filter(item => item.keywordMatch && (!profile || item.resumeMatch >= 5))
     .sort((a, b) => {
       const byDate = (b.job.date || 0) - (a.job.date || 0);

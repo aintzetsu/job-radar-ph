@@ -338,8 +338,8 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   const phpPay = parseCompensationPhp('Pay: $15/hr USD remote.');
   assert.ok(phpPay && phpPay.phpMonthly > 100000);
   const deduped = dedupeJobs([
-    { id: 'a', title: 'QA Annotator - Remote', company: 'Acme', description: 'Short' },
-    { id: 'b', title: 'QA Annotator', company: 'Acme', description: 'Much longer detailed description here.' },
+    { id: 'a', title: 'QA Annotator', company: 'Acme', url: 'https://acme.example/jobs/qa', description: 'Short' },
+    { id: 'b', title: 'QA Annotator', company: 'Acme', url: 'https://acme.example/jobs/qa', description: 'Much longer detailed description here.' },
   ]);
   assert.equal(deduped.length, 1);
   assert.equal(deduped[0].id, 'b');

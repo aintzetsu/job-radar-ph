@@ -1,4 +1,5 @@
-import { computeMarketMedianPhp, extractTopSkills, selectJobs } from './jobs.js';
+import { computeMarketMedianPhp, extractTopSkills } from './jobs.js';
+import { selectJobs } from './job-search.js';
 
 let cachedJobs = [];
 

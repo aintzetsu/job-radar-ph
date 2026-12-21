@@ -1,0 +1,525 @@
+.sl-radar-modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 6px;
+}
+.sl-radar-mode {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: .72rem;
+}
+.sl-radar-mode[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--mint) 17%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--mint) 46%, var(--line));
+  color: var(--ink);
+}
+.sl-mana-radar[data-radar-mode="world"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
+}
+.sl-mana-radar[hidden] { display: none; }
+.world-radar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(225px, .42fr);
+  gap: 12px;
+  align-items: start;
+}
+.world-radar-chart-frame { min-width: 0; }
+.world-radar-compact-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  border-bottom: 1px solid var(--line-subtle);
+  padding: .3rem .1rem .65rem;
+}
+.world-radar-compact-location { color: var(--ink); font-size: .85rem; font-weight: 650; overflow-wrap: anywhere; }
+.world-radar-compact-toggle { flex: none; padding: .25rem .6rem; font-size: .76rem; }
+.world-radar[data-compact="true"] { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.world-radar[data-compact="true"] .world-radar-compact-bar { border-bottom: 0; padding-bottom: .25rem; }
+.world-radar > :is(.world-radar-chart-frame, .world-radar-summary)[hidden] { display: none; }
+.sl-radar-world-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+}
+.sl-radar-world-filters label { color: var(--muted); font-size: .72rem; }
+.sl-radar-world-filters label[hidden] { display: none; }
+.sl-radar-world-filters input[type="checkbox"] {
+  inline-size: 14px;
+  min-inline-size: 14px;
+  block-size: 14px;
+  margin: 0 4px 0 0;
+  padding: 0;
+  vertical-align: middle;
+}
+.sl-radar-world-filters p { color: var(--muted); font-size: .71rem; }
+.world-radar-toolbar, .world-radar-navigation, .world-radar-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.world-radar-toolbar { justify-content: space-between; gap: 5px 10px; margin-bottom: 7px; }
+.world-radar-navigation { min-width: 0; font-size: .73rem; }
+.world-radar-crumb {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  text-align: start;
+  font-size: inherit;
+}
+.world-radar-crumb[aria-current="location"], .world-radar-crumb-current { color: var(--ink); }
+.world-radar-crumb[hidden], .world-radar-divider[hidden], .world-radar-crumb-current[hidden] { display: none; }
+.world-radar-divider { color: var(--muted); }
+.world-radar-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 31px;
+  padding-block-start: 3px;
+  color: var(--muted);
+  font-size: .7rem;
+}
+.world-radar-credits { margin-inline-start: auto; color: var(--muted); }
+.world-radar-cluster-key { display: inline-flex; align-items: center; gap: 4px; }
+.world-radar-cluster-key::before {
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0 2px, transparent 2.5px);
+  content: '';
+}
+.world-radar-reset {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: .72rem;
+}
+.world-radar-reset[hidden] { display: none; }
+.world-radar-chart {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  touch-action: pan-y;
+  user-select: none;
+  min-width: 0;
+  aspect-ratio: 12 / 5;
+  border: 1px solid color-mix(in srgb, var(--mint) 36%, var(--line));
+  border-radius: 8px;
+  background:
+    repeating-radial-gradient(ellipse at 65% -40%, #79d5f909 0 1px, transparent 1px 16px),
+    radial-gradient(ellipse at 67% 39%, #102e4d, #071627 68%, #050e1c);
+}
+.world-radar-chart[data-zoomed="true"] { touch-action: none; cursor: grab; }
+.world-radar-chart.is-moving { cursor: grabbing; }
+.world-radar-map-layer,
+.world-radar-map-layer > svg,
+.world-radar-grid,
+.world-radar-scan {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.world-radar-map-layer {
+  transform-origin: top left;
+  transform: translate(var(--world-map-x, 0%), var(--world-map-y, 0%)) scale(var(--world-map-scale, 1));
+  transition: transform 580ms cubic-bezier(.2, .75, .25, 1);
+}
+.world-radar-chart.is-moving :is(.world-radar-map-layer, .world-radar-pin) { transition: none; }
+.world-radar-map-layer > svg,
+.world-radar-scan {
+  pointer-events: none;
+}
+.world-radar-grid {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), #72baf633 calc(12.5% - 1px) 12.5%),
+    repeating-linear-gradient(0deg, transparent 0 calc(20% - 1px), #72baf633 calc(20% - 1px) 20%);
+  mask-image: radial-gradient(ellipse at 50% 48%, black 26%, #0008 66%, transparent 96%);
+  pointer-events: none;
+}
+.world-radar-land {
+  stroke: #5297bb;
+  stroke-opacity: .64;
+  stroke-width: calc(.76px * var(--world-pin-scale, 1));
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  transition: opacity 240ms ease;
+}
+.world-radar-relief { opacity: .56; }
+.world-radar-relief-ridges { fill: #789c96; opacity: .23; filter: blur(7px); }
+.world-radar-map-layer > svg[data-focused="true"] .world-radar-land { opacity: .55; }
+.world-radar-focused-land {
+  fill: #57bdbf14;
+  stroke: #88d7e2;
+  stroke-width: calc(1.04px * var(--world-pin-scale, 1));
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.world-radar-map-layer > svg[data-focused="true"] .world-radar-focused-land { opacity: .9; }
+.world-radar-region-label {
+  position: absolute;
+  inset: 9px auto auto 9px;
+  padding: 3px 7px;
+  border: 1px solid #8eeef566;
+  border-radius: 4px;
+  background: #082035e8;
+  color: #d5fffb;
+  font-size: .7rem;
+  pointer-events: none;
+}
+.world-radar-region-label[hidden] { display: none; }
+.world-radar-connectors line {
+  stroke: #88cdf1;
+  stroke-width: calc(1px * var(--world-pin-scale, 1));
+  stroke-opacity: .8;
+  vector-effect: non-scaling-stroke;
+}
+.world-radar-scan {
+  width: 28%;
+  inset-inline-end: auto;
+  background: linear-gradient(90deg, transparent, #64d9ea0d 44%, #5fddf02b 90%, #a3f3ff72 100%);
+}
+.world-radar-scan[hidden] { display: none; }
+.world-radar-minimap {
+  position: absolute;
+  inset: auto 8px 8px auto;
+  width: clamp(74px, 14%, 114px);
+  border: 1px solid #88d7e260;
+  border-radius: 4px;
+  background: #07182beb;
+  pointer-events: none;
+  color: #527b95;
+}
+.world-radar-minimap use { fill: currentColor; }
+.world-radar-minimap rect { fill: #8de5f142; stroke: #b6eff4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.world-radar-chart.is-splitting .world-radar-pin.is-place { animation: worldRadarSplit 590ms cubic-bezier(.22, .72, .27, 1) both; }
+.world-radar-chart.is-splitting .world-radar-connectors line { stroke-dasharray: 1; animation: worldRadarTrace 330ms 230ms ease-out both; }
+@keyframes worldRadarSplit {
+  from { left: var(--world-parent-left); top: var(--world-parent-top); opacity: 0; }
+  to { opacity: 1; }
+}
+.world-radar-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  translate: -50% -50%;
+  scale: var(--world-pin-scale, 1);
+  transition: scale 580ms cubic-bezier(.2, .75, .25, 1);
+  color: #f4fbff;
+  line-height: 1;
+}
+.world-radar-pin:is(:hover, :active):not(:disabled) { transform: none; }
+.world-radar-pin[hidden] { display: none; }
+.world-radar-pin::before {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--gate-accent);
+  background: var(--gate-accent);
+  box-shadow: 0 0 7px var(--gate-glow);
+  content: '';
+}
+.world-radar-pin[data-remote="true"]::before { background: #092038; border-width: 2px; }
+.world-radar-pin[data-precision="country"]::before { border-radius: 2px; transform: rotate(45deg); }
+.world-radar-cluster-ring {
+  position: absolute;
+  inset: 3.5px;
+  border: 1px solid var(--gate-accent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gate-accent) 9%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--gate-glow) 50%, transparent);
+  pointer-events: none;
+}
+.world-radar-pin:has(.world-radar-cluster-ring)::before { inset: 9px; }
+.world-radar-pin.is-place { z-index: 2; }
+.world-radar-pin:is(:hover, :focus-visible, [aria-pressed="true"], .is-job-highlighted) {
+  z-index: 3;
+}
+.world-radar-pin[data-rank-tier="s"]::before {
+  box-shadow: 0 0 0 2px #0b1c2c, 0 0 0 3px var(--gate-accent), 0 0 9px var(--gate-glow);
+}
+.world-radar-pin[data-rank-tier="a"]::before {
+  box-shadow: 0 0 0 2px #ae7ffc5c, 0 0 7px var(--gate-glow);
+}
+.world-radar-pin[data-rank-tier="b"]::before { box-shadow: 0 0 9px color-mix(in srgb, var(--gate-accent) 66%, transparent); }
+.world-radar-pin-light, .world-radar-pin-reticle, .world-radar-pin-bookmark, .world-radar-map-label {
+  position: absolute;
+  pointer-events: none;
+}
+.world-radar-pin-light {
+  inset: 5px;
+  border-radius: 50%;
+  opacity: 0;
+  background: color-mix(in srgb, var(--gate-accent) 65%, #fff);
+  box-shadow: 0 0 12px 2px var(--gate-accent);
+  mix-blend-mode: screen;
+}
+.world-radar-pin[data-rank-tier="a"] .world-radar-pin-light { background: linear-gradient(115deg, #924ce5, #f8ddff, #924ce5); }
+.world-radar-pin-reticle {
+  inset: 0;
+  border: 1px solid #f0fdff;
+  border-radius: 3px;
+  opacity: 0;
+  mask-image: linear-gradient(to right, black 25%, transparent 25% 75%, black 75%), linear-gradient(to bottom, black 25%, transparent 25% 75%, black 75%);
+  transition: opacity 140ms ease;
+}
+.world-radar-pin:is([aria-pressed="true"], .is-job-highlighted, :hover) .world-radar-pin-reticle { opacity: 1; }
+.world-radar-pin.is-job-highlighted .world-radar-pin-light { opacity: .44; }
+.world-radar-pin-bookmark {
+  inset: 2px 2px auto auto;
+  width: 6px;
+  height: 8px;
+  background: #fae69b;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  filter: drop-shadow(0 0 2px #281e0d);
+}
+.world-radar-map-label {
+  max-width: 126px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: #08182bdc;
+  color: #d9f3fa;
+  font: 600 .67rem/1.2 var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 220ms 100ms ease;
+}
+.world-radar-map-label[data-placement] { opacity: 1; }
+.world-radar-map-label[data-placement="right"] { left: 100%; top: 50%; translate: 1px -50%; }
+.world-radar-map-label[data-placement="left"] { right: 100%; top: 50%; translate: -1px -50%; }
+.world-radar-map-label[data-placement="above"] { bottom: 100%; left: 50%; translate: -50% -1px; }
+.world-radar-map-label[data-placement="below"] { top: 100%; left: 50%; translate: -50% 1px; }
+.world-radar-pin.world-radar-fresh { box-shadow: 0 0 0 1px #86f2fa82; }
+.world-radar-group.world-radar-fresh {
+  position: relative;
+  border-color: color-mix(in srgb, var(--mint) 64%, var(--line));
+}
+.world-radar-fresh-pulse::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid #86f2fa;
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+  animation: worldRadarFresh 1.9s ease-out var(--world-fresh-delay, 0ms) both;
+}
+@keyframes worldRadarFresh {
+  from { transform: scale(.85); opacity: 1; }
+  to { transform: scale(2); opacity: 0; }
+}
+.world-radar-drill-locations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-block: 3px;
+  max-height: 98px;
+  overflow-y: auto;
+}
+.world-radar-drill-locations[hidden] { display: none; }
+.world-radar-summary {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+}
+.world-radar-global {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--mint) 31%, var(--line));
+  border-radius: 6px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--mint) 11%, var(--surface-1)), var(--surface-1));
+}
+.world-radar-global-note { color: var(--muted); font-size: .69rem; }
+.world-radar-group.is-job-highlighted { border-color: var(--mint); }
+.world-radar-groups, .world-radar-location-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.world-radar-group {
+  padding: 4px 7px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 5px;
+  font-size: .72rem;
+}
+.world-radar-group[aria-pressed="true"], .world-radar-job[aria-pressed="true"] {
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 12%, var(--surface-1));
+}
+.world-radar-locations { width: 100%; min-width: 0; }
+.world-radar-locations summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: .75rem;
+}
+.world-radar-location-list {
+  max-height: 115px;
+  overflow: auto;
+  padding-block: 6px 3px;
+}
+.world-radar-results {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  min-width: 0;
+  border: 1px solid var(--line-subtle);
+  border-radius: 6px;
+  background: var(--surface-1);
+}
+.world-radar-heading {
+  margin: 0;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+.world-radar-result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px 8px;
+  flex-wrap: wrap;
+}
+.world-radar-result-count { color: var(--muted); font-size: .72rem; }
+.world-radar-briefing {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--mint) 25%, var(--line-subtle));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--mint) 7%, var(--surface-1));
+}
+.world-radar-briefing[hidden] { display: none; }
+.world-radar-briefing-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+.world-radar-briefing-label { color: var(--muted); font: 600 .67rem var(--font-mono); }
+.world-radar-briefing-title {
+  justify-content: start;
+  padding: 1px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+.world-radar-briefing-title:hover { text-decoration: underline; }
+.world-radar-briefing-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+.world-radar-briefing-facts div { display: grid; gap: 2px; }
+.world-radar-briefing-facts dt { color: var(--muted); font-size: .66rem; }
+.world-radar-briefing-facts dd { margin: 0; color: var(--ink); font-size: .7rem; overflow-wrap: anywhere; }
+.world-radar-jobs {
+  display: grid;
+  gap: 5px;
+  padding: 1px 3px 2px 1px;
+  margin: 0;
+  max-height: 200px;
+  overflow-y: auto;
+  list-style: none;
+}
+.world-radar-jobs:empty { display: none; }
+.world-radar-job {
+  display: grid;
+  gap: 3px;
+  justify-content: stretch;
+  justify-items: start;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 5px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.world-radar-job strong { font-size: .78rem; }
+.world-radar-job-meta { color: var(--muted); font-size: .7rem; }
+.world-radar-job-rank {
+  color: color-mix(in srgb, var(--gate-accent) 45%, var(--ink));
+  font: 700 .65rem var(--font-mono);
+}
+.world-radar-job-saved { color: var(--muted); font-size: .67rem; }
+html:has(.world-radar-fullscreen[open]) { overflow: hidden; }
+.world-radar-fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  color: var(--ink);
+  background: var(--panel);
+  overflow: auto;
+}
+.world-radar-fullscreen[open] { display: flex; flex-direction: column; gap: 10px; }
+.world-radar-fullscreen::backdrop { background: #030710e8; }
+.world-radar-theater-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.world-radar-theater-bar strong { font-family: var(--font-display); }
+.world-radar-theater-bar button, .world-radar-theater-drawer-toggle { padding: 5px 9px; font-size: .76rem; }
+.world-radar-theater-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(245px, 28%);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.world-radar-theater-layout > .world-radar-chart-frame { width: min(100%, calc((100dvh - 138px) * 2.4)); margin-inline: auto; }
+.world-radar-theater-drawer { min-width: 0; overflow: auto; }
+.world-radar-theater-drawer-toggle { display: none; }
+.world-radar-fullscreen .world-radar-jobs { max-height: min(55dvh, 520px); }
+@media (max-width: 780px) {
+  .world-radar { grid-template-columns: minmax(0, 1fr); }
+  .world-radar-jobs { max-height: 156px; }
+  .world-radar-theater-layout { display: flex; flex-direction: column; min-height: auto; }
+  .world-radar-theater-drawer {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    max-height: 48dvh;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px 8px 3px 3px;
+    background: var(--panel);
+  }
+  .world-radar-theater-drawer-toggle { display: flex; width: 100%; }
+  .world-radar-theater-drawer[data-expanded="false"] .world-radar-summary { display: none; }
+  .world-radar-theater-drawer[data-expanded="true"] .world-radar-summary { margin-top: 6px; }
+  .world-radar-fullscreen .world-radar-jobs { max-height: 170px; }
+}
+[data-fx="calm"] .world-radar-scan { display: none; }
+[data-fx="calm"] :is(.world-radar-map-layer, .world-radar-pin, .world-radar-map-label) { transition-duration: 160ms; transition-delay: 0s; }
+[data-fx="calm"] :is(.world-radar-chart.is-splitting .world-radar-pin, .world-radar-chart.is-splitting .world-radar-connectors line, .world-radar-fresh-pulse::after) { animation: none; }
+[data-fx="calm"] .world-radar-fresh-pulse::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .world-radar-scan { display: none; }
+  .world-radar-map-layer, .world-radar-pin, .world-radar-map-label, .world-radar-focused-land, .world-radar-land { transition: none; }
+  .world-radar-chart.is-splitting .world-radar-pin, .world-radar-chart.is-splitting .world-radar-connectors line { animation: none; }
+  .world-radar-fresh-pulse::after { animation: none; opacity: 0; }
+}

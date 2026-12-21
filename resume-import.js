@@ -61,13 +61,14 @@ async function readPdf(data) {
   }
 }
 
-export function initResumeImport({ input, status, field, matchButton, dropzone }) {
+export function initResumeImport({ input, status, getDraft, onImport, matchButton, dropzone }) {
+  const maxLength = 25000;
   let attempt = 0;
 
   async function handleFile(file) {
     if (!file) return;
     const current = ++attempt;
-    const original = field.value;
+    const original = getDraft();
     const extension = file.name.split('.').at(-1).toLowerCase();
     matchButton.disabled = true;
     status.textContent = 'Reading ' + file.name + '…';
@@ -84,20 +85,20 @@ export function initResumeImport({ input, status, field, matchButton, dropzone }
       if (!text) {
         throw new RangeError(
           extension === 'pdf'
-            ? 'This PDF has no selectable text. Use a text-based PDF or Word file, or paste the résumé text.'
+            ? 'This PDF has no selectable text. Use a text-based PDF or Word file.'
             : 'This Word file has no readable résumé text.'
         );
       }
-      if (field.value !== original) {
-        status.textContent = 'Your edits were kept. Select the file again to replace the text.';
+      if (getDraft() !== original) {
+        status.textContent = 'Your selected résumé was kept. Select the file again to replace it.';
         return;
       }
-      field.value = text.slice(0, field.maxLength);
+      onImport(text.slice(0, maxLength));
       const wordCount = text.split(/\s+/).filter(Boolean).length;
       const sizeKb = Math.max(1, Math.round(file.size / 1024));
       status.textContent =
-        text.length > field.maxLength
-          ? `Imported first ${field.maxLength.toLocaleString()} chars from ${file.name} (${sizeKb} KB). Review and click Match jobs.`
+        text.length > maxLength
+          ? `Imported first ${maxLength.toLocaleString()} chars from ${file.name} (${sizeKb} KB). Click Match jobs to rank roles.`
           : `Imported ${file.name} (${sizeKb} KB · ${wordCount} words). Click Match jobs to rank roles.`;
     } catch (error) {
       if (current !== attempt) return;
@@ -106,7 +107,7 @@ export function initResumeImport({ input, status, field, matchButton, dropzone }
           ? error.message
           : error.name === 'PasswordException'
             ? 'This PDF is password-protected. Choose an unlocked copy.'
-            : 'Could not read this file. Try another PDF or Word (.docx) file, or paste the résumé text.';
+            : 'Could not read this file. Try another PDF or Word (.docx) file.';
     } finally {
       if (current === attempt) matchButton.disabled = false;
     }

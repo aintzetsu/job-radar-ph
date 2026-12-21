@@ -465,8 +465,7 @@ kbd {
   gap: 12px;
 }
 
-.hero::before,
-.job-detail::before {
+.hero::before {
   content: '';
   position: absolute;
   top: 0;
@@ -739,7 +738,7 @@ kbd {
 .resume-panel,
 .filter-dock,
 .results-pane,
-.job-detail,
+.job-detail-frame,
 .card {
   background: var(--panel);
   border: 1px solid var(--line-subtle);
@@ -817,6 +816,11 @@ kbd {
 .dropzone.is-dragover {
   border-color: var(--mint);
   background: var(--mint-soft);
+}
+
+.dropzone:focus-within {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
 }
 
 .dropzone input[type="file"] {
@@ -1346,13 +1350,13 @@ textarea {
   box-shadow: 0 0 20px -8px color-mix(in srgb, var(--mint) 48%, transparent);
 }
 
-.job-row[aria-pressed="true"] {
+.job-row[data-selected="true"] {
   background: linear-gradient(135deg, color-mix(in srgb, var(--mint) 18%, transparent), var(--panel-elevated));
   border-color: var(--mint);
   box-shadow: inset 3px 0 0 var(--mint), 0 0 26px -8px color-mix(in srgb, var(--mint) 60%, transparent);
 }
 
-[data-theme="light"] .job-row[aria-pressed="true"] {
+[data-theme="light"] .job-row[data-selected="true"] {
   background: color-mix(in srgb, var(--mint) 9%, #ffffff);
   border-color: var(--mint);
   box-shadow: inset 3px 0 0 var(--mint), 0 8px 22px -12px color-mix(in srgb, var(--mint) 28%, transparent);
@@ -1478,7 +1482,6 @@ main,
 /* Signature 4-Corner Glowing L-Brackets + Double Holographic Frame */
 .sl-window,
 .filter-dock,
-.job-detail,
 .tracker-rank-card,
 .tracker-pulse-card,
 .application-dialog {
@@ -1497,8 +1500,7 @@ main,
   background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
 }
 
-.sl-window::after,
-.job-detail::after {
+.sl-window::after {
   content: '';
   position: absolute;
   inset: 5px;
@@ -1507,8 +1509,7 @@ main,
   pointer-events: none;
 }
 
-[data-theme="light"] .sl-window::after,
-[data-theme="light"] .job-detail::after {
+[data-theme="light"] .sl-window::after {
   border-color: color-mix(in srgb, var(--mint) 12%, transparent);
 }
 
@@ -1524,48 +1525,6 @@ main,
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border: 1px solid currentColor;
-}
-
-.gate-rank.rank-s {
-  color: #f472b6;
-  background: rgba(168, 85, 247, 0.22);
-  border-color: #c084fc;
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.55);
-  text-shadow: 0 0 6px rgba(244, 114, 182, 0.8);
-}
-
-.gate-rank.rank-a {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.18);
-  border-color: #38bdf8;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
-}
-
-.gate-rank.rank-b {
-  color: #2dd4bf;
-  background: rgba(45, 212, 191, 0.14);
-  border-color: rgba(45, 212, 191, 0.55);
-}
-
-.gate-rank.rank-c {
-  color: var(--muted);
-  background: rgba(148, 163, 184, 0.1);
-  border-color: var(--line-subtle);
-}
-
-[data-theme="light"] .gate-rank.rank-s {
-  color: #7c3aed;
-  background: #f3e8ff;
-  border-color: #a855f7;
-  box-shadow: none;
-  text-shadow: none;
-}
-
-[data-theme="light"] .gate-rank.rank-a {
-  color: #0369a1;
-  background: #e0f2fe;
-  border-color: #38bdf8;
-  box-shadow: none;
 }
 
 /* Holographic System Materialize Animation on Dialogs & Toast */
@@ -1944,18 +1903,54 @@ dialog[open] {
   display: none;
 }
 
-/* Sticky Detail Pane — System Quest Window */
-.job-detail {
+/* The frame stays in place while the listing scrolls inside it. */
+.job-detail-frame {
+  --gate-accent: #66bcff;
+  --gate-glow: #697dff;
   position: sticky;
   top: 70px;
-  max-height: calc(100dvh - 88px);
-  overflow-y: auto;
-  padding: 22px 24px;
-  min-height: 360px;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--gate-accent) 52%, var(--line));
   border-radius: 12px;
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), 0 0 20px -12px var(--gate-glow);
+  container-type: inline-size;
+}
+
+.job-detail-frame::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in srgb, var(--gate-accent) 34%, transparent);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.job-detail-frame::after {
+  content: '';
+  position: absolute;
+  inset: 3px 20% auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gate-accent), transparent);
+  pointer-events: none;
+}
+
+.job-detail {
+  min-width: 0;
+  min-height: min(344px, calc(100dvh - 105px));
+  max-height: calc(100dvh - 105px);
+  padding: 16px 17px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: color-mix(in srgb, var(--gate-accent) 55%, transparent) transparent;
+  scroll-margin-block-start: 70px;
+}
+
+.job-detail:focus-visible {
+  outline: 2px solid var(--gate-accent);
+  outline-offset: -2px;
 }
 
 .empty-detail {
@@ -2293,9 +2288,15 @@ dialog[open] {
   .job-results {
     max-height: 380px;
   }
+  .job-detail-frame {
+    position: relative;
+    top: auto;
+  }
   .job-detail {
-    position: static;
+    min-height: 0;
     max-height: none;
+    overflow: visible;
+    scrollbar-gutter: auto;
   }
   .mobile-back-bar {
     display: block;
@@ -2330,7 +2331,7 @@ dialog[open] {
     min-height: 0;
   }
   .job-detail {
-    padding: 18px;
+    padding: 12px;
   }
 }
 
@@ -2438,16 +2439,6 @@ dialog[open] {
   background: color-mix(in srgb, var(--mint) 7%, var(--surface-1));
 }
 
-.sl-gate-gauge.is-s {
-  border-color: rgba(251, 191, 36, 0.58);
-  background: rgba(251, 191, 36, 0.08);
-}
-
-.sl-gate-gauge.is-a {
-  border-color: rgba(168, 85, 247, 0.55);
-  background: rgba(168, 85, 247, 0.08);
-}
-
 .sl-gate-gauge-head {
   display: flex;
   align-items: center;
@@ -2464,9 +2455,6 @@ dialog[open] {
   color: var(--mint);
   font-weight: 700;
 }
-
-.sl-gate-gauge.is-s .sl-gate-gauge-rank { color: #fbbf24; }
-.sl-gate-gauge.is-a .sl-gate-gauge-rank { color: #c084fc; }
 
 .sl-gate-gauge-pct {
   font-family: var(--font-mono);
@@ -2487,16 +2475,6 @@ dialog[open] {
   background: linear-gradient(90deg, var(--mint), var(--mint-2));
   box-shadow: 0 0 12px color-mix(in srgb, var(--mint) 70%, transparent);
   transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.sl-gate-gauge.is-s .sl-gate-gauge-fill {
-  background: linear-gradient(90deg, #fbbf24, #f97316);
-  box-shadow: 0 0 14px rgba(251, 191, 36, 0.75);
-}
-
-.sl-gate-gauge.is-a .sl-gate-gauge-fill {
-  background: linear-gradient(90deg, #a855f7, #6366f1);
-  box-shadow: 0 0 14px rgba(168, 85, 247, 0.75);
 }
 
 /* Floating +XP Combat Text Layer */
@@ -2751,11 +2729,6 @@ dialog[open] {
 }
 
 /* Color-Coded Vertical Gate Tier Stripes & Loot Shimmer on Job Rows */
-.job-row[data-gate-tier="s"] { box-shadow: inset 3px 0 0 #fbbf24; }
-.job-row[data-gate-tier="a"] { box-shadow: inset 3px 0 0 #a855f7; }
-.job-row[data-gate-tier="b"] { box-shadow: inset 3px 0 0 #38bdf8; }
-.job-row[data-gate-tier="fresh"] { box-shadow: inset 3px 0 0 #10b981; }
-
 .job-row.has-loot::after {
   content: '💰';
   position: absolute;
@@ -2766,7 +2739,7 @@ dialog[open] {
   pointer-events: none;
 }
 
-.job-row[aria-pressed="true"] {
+.job-row[data-selected="true"] {
   box-shadow: inset 3px 0 0 var(--mint), 0 0 22px -8px color-mix(in srgb, var(--mint) 65%, transparent);
 }
 
@@ -3321,7 +3294,7 @@ body.sl-focus-mode .workbench {
 
 .job-row:hover .quick-hide-pill,
 .job-row:focus-within .quick-hide-pill,
-.job-row[aria-pressed="true"] .quick-hide-pill {
+.job-row[data-selected="true"] .quick-hide-pill {
   opacity: 0.85;
 }
 
@@ -3469,10 +3442,6 @@ body.sl-focus-mode .workbench {
   padding: 5px 10px;
   font-size: 0.71rem;
   opacity: 0.85;
-}
-
-.job-detail {
-  padding: 22px 24px;
 }
 
 .detail-section {
@@ -3624,10 +3593,30 @@ body.sl-focus-mode .workbench {
   #nav-rank-pill .rank-pill-name { display: none; }
 }
 
+.mobile-board-filter { display: none; }
+
 @media (max-width: 920px) {
   .topbar-inner { flex-wrap: wrap; padding-block: 8px; }
   .topbar nav { order: 3; width: 100%; justify-content: flex-start; }
   .topbar-search-wrap { display: none; }
+  .mobile-board-filter { display: grid; gap: 6px; margin: 0 0 12px; }
+  .mobile-board-filter input { width: 100%; min-width: 0; }
+}
+
+@media (max-width: 390px) {
+  .topbar nav {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .topbar nav a { padding-inline: 8px; }
+
+  .topbar-tools {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 5px;
+  }
 }
 
 /* Permanent 1-Time Job Change Class Dialog */
@@ -5738,11 +5727,11 @@ dialog::backdrop {
 }
 
 /* #5 Red Gate & Double Dungeon Cards in Live Feed */
-.job-row.is-red-gate {
+.job-row.is-red-gate:is(:not([data-rank-tier]), [data-rank-tier="unranked"]) {
   border-color: rgba(244, 63, 94, 0.72) !important;
   box-shadow: inset 3px 0 0 #f43f5e, 0 0 24px -10px rgba(244, 63, 94, 0.58) !important;
 }
-.job-row.is-double-dungeon {
+.job-row.is-double-dungeon:is(:not([data-rank-tier]), [data-rank-tier="unranked"]) {
   border-color: rgba(168, 85, 247, 0.8) !important;
   box-shadow: inset 3px 0 0 #a855f7, 0 0 28px -8px rgba(168, 85, 247, 0.68) !important;
 }
@@ -5877,8 +5866,8 @@ dialog::backdrop {
 }
 .sl-radar-dish {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: min(176px, 100%);
+  aspect-ratio: 1;
   flex: none;
   border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--mint) 78%, transparent);
@@ -5915,30 +5904,30 @@ dialog::backdrop {
 }
 .sl-radar-blip {
   position: absolute;
-  width: 9px;
-  height: 9px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
+  background: transparent;
   transform: translate(-50%, -50%);
-  cursor: pointer;
   z-index: 2;
+}
+.sl-radar-blip:is(:hover, :active):not(:disabled) {
+  transform: translate(-50%, -50%);
+}
+.sl-radar-marker {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  pointer-events: none;
   transition: transform 140ms ease;
 }
-.sl-radar-blip:hover {
-  transform: translate(-50%, -50%) scale(1.65);
-}
-.sl-radar-blip.is-s {
-  background: #fbbf24;
-  box-shadow: 0 0 10px #fbbf24, 0 0 16px #f59e0b;
-}
-.sl-radar-blip.is-a {
-  background: #f43f5e;
-  box-shadow: 0 0 10px #f43f5e;
-}
-.sl-radar-blip.is-b {
-  background: #38bdf8;
-  box-shadow: 0 0 8px #38bdf8;
+.sl-radar-blip:is(:hover, :focus-visible) .sl-radar-marker {
+  transform: scale(1.3);
 }
 .sl-radar-info {
   flex: 1 1 260px;
@@ -5982,10 +5971,6 @@ dialog::backdrop {
   border-radius: 50%;
   margin-right: 4px;
 }
-.sl-radar-legend .dot-s { background: #fbbf24; }
-.sl-radar-legend .dot-a { background: #f43f5e; }
-.sl-radar-legend .dot-b { background: #38bdf8; }
-
 /* #8 Global Leaderboard */
 .sl-lb-toolbar {
   display: flex;
@@ -6708,19 +6693,389 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   font-size: 0.66rem !important;
   font-weight: 800;
 }
-
-/* Real Vitals Debuff States (Critical HP <=40%, Exhausted Fatigue >=100%, Restored) */
 .sl-vital-item.is-critical .sl-vital-fill {
-  background: #f43f5e !important;
+  background: linear-gradient(90deg, #dc2626, #f43f5e);
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.85);
 }
 .sl-vital-warn {
   margin-left: 5px;
   font-size: 0.62rem;
+  font-weight: 800;
   color: #fb7185;
 }
-.sl-vital-fatigue.is-exhausted {
-  color: #fb7185 !important;
+.sl-vital-fatigue.is-exhausted b,
+.sl-vital-fatigue.is-exhausted small {
+  color: #fb7185;
+  font-weight: 800;
 }
-.sl-vital-fatigue.is-restored {
-  color: #4ade80 !important;
+.sl-vital-fatigue.is-restored b,
+.sl-vital-fatigue.is-restored small {
+  color: #34d399;
+  font-weight: 800;
+}
+
+.quest-briefing {
+  min-width: 0;
+  border-inline-start: 3px solid var(--mint);
+}
+.quest-briefing > h4 {
+  margin-block-end: 10px;
+}
+.quest-briefing-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+}
+.quest-briefing-facts dt {
+  font-weight: 700;
+  color: var(--ink);
+}
+.quest-briefing-facts dd {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+@container (max-width: 390px) {
+  .quest-briefing-facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .quest-briefing-facts dd + dt { margin-block-start: 6px; }
+}
+
+.hero.hero-banner.find-jobs-hero {
+  padding: 14px 18px;
+}
+.find-jobs-hero .hero-headline-row {
+  align-items: center;
+  gap: 8px 16px;
+}
+.find-jobs-hero h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 3vw, 2.35rem);
+  line-height: 1.1;
+}
+.find-jobs-radar {
+  margin-block: 0 8px;
+}
+.find-jobs-radar > summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: .8rem;
+}
+.find-jobs-radar[open] > summary {
+  margin-block-end: 8px;
+}
+.job-card-eligibility {
+  border-color: var(--mint);
+}
+.job-card-match-evidence {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.row-badges .job-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.quest-briefing {
+  --quest-gate-accent: var(--gate-accent);
+  --quest-gate-glow: var(--gate-glow);
+  --quest-gate-light: color-mix(in srgb, var(--quest-gate-accent) 52%, white);
+  position: relative;
+  isolation: isolate;
+  border-inline-start-color: var(--quest-gate-accent);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 90% 48%, color-mix(in srgb, var(--quest-gate-glow) 28%, transparent), transparent 63%),
+    linear-gradient(112deg, var(--panel, #0c1628) 30%, color-mix(in srgb, var(--panel, #0c1628) 83%, var(--quest-gate-accent)));
+}
+.quest-briefing-content {
+  padding: 10px 12px;
+  position: relative;
+  z-index: 1;
+}
+.quest-briefing-content > h4 {
+  margin-block-end: 10px;
+}
+.quest-gate-art {
+  position: absolute;
+  inset: 50% 3% auto auto;
+  width: clamp(120px, 42%, 250px);
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  opacity: var(--quest-gate-idle, .5);
+  pointer-events: none;
+}
+.quest-gate-orbit,
+.quest-gate-core,
+.quest-gate-shockwave,
+.quest-gate-sparks {
+  position: absolute;
+  border-radius: 50%;
+}
+.quest-gate-orbit {
+  inset: 10%;
+  border: 1px solid var(--quest-gate-accent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--quest-gate-glow) 66%, transparent), inset 0 0 18px color-mix(in srgb, var(--quest-gate-accent) 50%, transparent);
+  background: repeating-conic-gradient(from 14deg, color-mix(in srgb, var(--quest-gate-light) 70%, transparent) 0deg 2deg, transparent 2deg 18deg);
+  mask-image: radial-gradient(transparent 64%, #000 65%, #000 72%, transparent 73%);
+}
+.quest-gate-orbit:nth-child(2) {
+  inset: 16%;
+  border: 1px dashed var(--quest-gate-light);
+  background: none;
+  mask-image: none;
+  transform: rotate(25deg) scaleX(.83);
+}
+.quest-gate-core {
+  inset: 24%;
+  border: 1px solid var(--quest-gate-light);
+  background:
+    radial-gradient(ellipse at 40% 42%, #141434 23%, color-mix(in srgb, var(--quest-gate-glow) 88%, transparent) 69%, color-mix(in srgb, var(--quest-gate-light) 88%, transparent) 90%),
+    conic-gradient(from 10deg, var(--quest-gate-glow), var(--quest-gate-light), var(--quest-gate-accent), var(--quest-gate-glow));
+  box-shadow: 0 0 15px var(--quest-gate-accent), 0 0 33px color-mix(in srgb, var(--quest-gate-glow) 74%, transparent), inset 0 0 12px var(--quest-gate-light);
+}
+.quest-gate-shockwave {
+  inset: 17%;
+  opacity: 0;
+  border: 1px solid var(--quest-gate-light);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--quest-gate-accent) 86%, transparent), inset 0 0 14px color-mix(in srgb, var(--quest-gate-glow) 53%, transparent);
+}
+.quest-gate-sparks {
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 14% 49%, var(--quest-gate-light) 0 1px, transparent 3px),
+    radial-gradient(circle at 24% 23%, var(--quest-gate-accent) 0 1.5px, transparent 3px),
+    radial-gradient(circle at 42% 9%, var(--quest-gate-light) 0 1px, transparent 2px),
+    radial-gradient(circle at 76% 12%, var(--quest-gate-accent) 0 2px, transparent 3px),
+    radial-gradient(circle at 95% 49%, var(--quest-gate-light) 0 1px, transparent 3px),
+    radial-gradient(circle at 74% 81%, var(--quest-gate-accent) 0 1.5px, transparent 3px),
+    radial-gradient(circle at 51% 93%, var(--quest-gate-light) 0 1px, transparent 3px),
+    radial-gradient(circle at 20% 77%, var(--quest-gate-light) 0 2px, transparent 3px);
+}
+.quest-gate-scan {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 28%;
+  opacity: 0;
+  border-inline-end: 1px solid var(--quest-gate-light);
+  background: linear-gradient(90deg, transparent 9%, color-mix(in srgb, var(--quest-gate-glow) 14%, transparent) 60%, color-mix(in srgb, var(--quest-gate-light) 39%, transparent));
+  pointer-events: none;
+}
+.quest-gate-reveal .quest-gate-art { animation: quest-gate-open 900ms cubic-bezier(.16,.65,.29,1) both; }
+.quest-gate-reveal .quest-gate-orbit:first-child { animation: quest-gate-turn 900ms ease-out; }
+.quest-gate-reveal .quest-gate-shockwave { animation: quest-gate-burst 740ms 100ms ease-out both; }
+.quest-gate-reveal .quest-gate-sparks { animation: quest-gate-drift 720ms 140ms ease-out both; }
+.quest-gate-reveal .quest-gate-scan { animation: quest-gate-sweep 570ms 250ms ease-out both; }
+
+@keyframes quest-gate-open {
+  0% { opacity: 0; transform: translateY(-50%) scale(.26,.08); }
+  38% { opacity: var(--quest-gate-peak, .95); transform: translateY(-50%) scale(1.03,1); }
+  100% { opacity: var(--quest-gate-idle, .5); transform: translateY(-50%) scale(1); }
+}
+@keyframes quest-gate-turn {
+  from { transform: rotate(-75deg); }
+  to { transform: rotate(0); }
+}
+@keyframes quest-gate-burst {
+  0% { opacity: 0; transform: scale(.58); }
+  26% { opacity: .8; }
+  100% { opacity: 0; transform: scale(2.65); }
+}
+@keyframes quest-gate-drift {
+  0% { opacity: 0; transform: scale(.45) rotate(-8deg); }
+  39% { opacity: .95; }
+  100% { opacity: 0; transform: scale(1.6) rotate(10deg); }
+}
+@keyframes quest-gate-sweep {
+  0% { opacity: 0; transform: translateX(-100%) skewX(-13deg); }
+  35% { opacity: .76; }
+  100% { opacity: 0; transform: translateX(430%) skewX(-13deg); }
+}
+@media (max-width: 640px) {
+  .quest-gate-art {
+    --quest-gate-peak: .71;
+    --quest-gate-idle: .36;
+    inset-inline-end: -10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-gate-reveal :is(.quest-gate-art, .quest-gate-orbit:first-child, .quest-gate-shockwave, .quest-gate-sparks, .quest-gate-scan) {
+    animation: none;
+  }
+}
+[data-fx="calm"] .quest-gate-reveal :is(.quest-gate-art, .quest-gate-orbit:first-child, .quest-gate-shockwave, .quest-gate-sparks, .quest-gate-scan) {
+  animation: none;
+}
+
+/* Résumé-fit palettes shared by the radar, job cards, and Quest Briefing. */
+[data-rank-tier] { --gate-accent: #66bcff; --gate-glow: #697dff; }
+[data-rank-tier="s"],
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="s"]) { --gate-accent: #fbbf24; --gate-glow: #f97316; }
+[data-rank-tier="a"],
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="a"]) { --gate-accent: #c084fc; --gate-glow: #805bff; }
+[data-rank-tier="b"],
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="b"]) { --gate-accent: #4adeca; --gate-glow: #06b6d4; }
+[data-rank-tier="c"] { --gate-accent: #a8b5cf; --gate-glow: #7786aa; }
+
+.gate-rank[data-rank-tier],
+.sl-gate-gauge[data-rank-tier] .sl-gate-gauge-rank {
+  color: var(--gate-accent);
+}
+[data-theme="light"] .gate-rank[data-rank-tier],
+[data-theme="light"] .sl-gate-gauge[data-rank-tier] .sl-gate-gauge-rank {
+  color: color-mix(in srgb, var(--gate-accent) 43%, #142036);
+}
+.gate-rank[data-rank-tier] {
+  border-color: color-mix(in srgb, var(--gate-accent) 66%, var(--line-subtle));
+  background: color-mix(in srgb, var(--gate-accent) 16%, transparent);
+}
+.job-row[data-rank-tier] {
+  box-shadow: inset 3px 0 var(--gate-accent);
+}
+.job-row[data-rank-tier][data-selected="true"] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gate-accent) 15%, transparent), var(--panel-elevated));
+  border-color: color-mix(in srgb, var(--gate-accent) 65%, var(--line));
+  box-shadow: inset 3px 0 var(--gate-accent), 0 0 22px -8px var(--gate-glow);
+}
+.sl-gate-gauge[data-rank-tier] {
+  border-color: color-mix(in srgb, var(--gate-accent) 47%, transparent);
+  background: color-mix(in srgb, var(--gate-accent) 9%, var(--surface-1));
+}
+.sl-gate-gauge[data-rank-tier] .sl-gate-gauge-fill {
+  background: linear-gradient(90deg, var(--gate-accent), var(--gate-glow));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--gate-accent) 70%, transparent);
+}
+.sl-mana-radar[hidden] { display: none; }
+.sl-radar-info { min-width: 0; }
+.sl-radar-marker,
+.sl-radar-legend [data-rank-tier] { background: var(--gate-accent); }
+.sl-radar-marker { box-shadow: 0 0 6px var(--gate-glow); }
+.sl-radar-blip[aria-pressed="true"] .sl-radar-marker {
+  outline: 1px solid #f0f7ff;
+  outline-offset: 2px;
+}
+.sl-radar-blip:focus-visible {
+  outline: 1px solid var(--gate-accent);
+  outline-offset: -1px;
+  z-index: 3;
+}
+.sl-radar-info p { overflow-wrap: anywhere; }
+[data-fx="calm"] .sl-radar-sweep { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sl-radar-sweep { animation: none; }
+  .sl-radar-marker { transition: none; }
+}
+
+.sl-radar-legend { gap: .35rem; }
+.sl-radar-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 30px;
+  padding: .2rem .55rem;
+  border-radius: 5px;
+  font: inherit;
+  color: var(--ink);
+}
+.sl-radar-filter[aria-pressed="true"] {
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 20%, var(--surface-1));
+}
+.sl-radar-filter i { margin-right: 0; flex: none; }
+.sl-radar-readout {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+}
+.sl-radar-job { overflow-wrap: anywhere; }
+.sl-radar-fit {
+  width: fit-content;
+  font-size: .75rem;
+  color: color-mix(in srgb, var(--gate-accent) 74%, var(--ink));
+}
+[data-theme="light"] .sl-radar-fit {
+  color: color-mix(in srgb, var(--gate-accent) 45%, var(--ink));
+}
+.sl-radar-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+  margin: 0;
+  font-size: .75rem;
+}
+.sl-radar-facts div { min-width: 0; }
+.sl-radar-facts dt { color: var(--muted); }
+.sl-radar-facts dd { margin: 0; overflow-wrap: anywhere; }
+.sl-radar-new-key { font-size: .72rem; color: var(--muted); }
+.sl-radar-blip-new .sl-radar-marker::after {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px dashed var(--gate-accent);
+  content: '';
+  pointer-events: none;
+}
+.sl-radar-blip-pulse .sl-radar-marker::before {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid var(--gate-accent);
+  content: '';
+  pointer-events: none;
+  animation: radar-new-gate 1.75s ease-out var(--radar-pulse-elapsed, 0ms) 4 both;
+}
+@keyframes radar-new-gate {
+  from { transform: scale(.85); opacity: .9; }
+  to { transform: scale(2.3); opacity: 0; }
+}
+
+.quest-briefing .quest-gate-orbit:first-child { animation: quest-gate-idle-turn 19s linear infinite; }
+.quest-briefing .quest-gate-orbit:nth-child(2) { animation: quest-gate-idle-counterturn 14s linear infinite; }
+.quest-briefing .quest-gate-core { animation: quest-gate-idle-glow 3.5s ease-in-out infinite alternate; }
+.quest-gate-reveal .quest-gate-orbit:first-child {
+  animation: quest-gate-turn 900ms ease-out both, quest-gate-idle-turn 19s linear 900ms infinite;
+}
+@keyframes quest-gate-idle-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes quest-gate-idle-counterturn {
+  from { transform: rotate(25deg) scaleX(.83); }
+  to { transform: rotate(-335deg) scaleX(.83); }
+}
+@keyframes quest-gate-idle-glow {
+  from { transform: scale(.95); opacity: .72; }
+  to { transform: scale(1.06); opacity: 1; }
+}
+[data-fx="calm"] .sl-radar-blip-pulse .sl-radar-marker::before,
+[data-fx="calm"] .quest-briefing :is(.quest-gate-orbit:first-child, .quest-gate-orbit:nth-child(2), .quest-gate-core) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sl-radar-blip-pulse .sl-radar-marker::before,
+  .quest-briefing :is(.quest-gate-orbit:first-child, .quest-gate-orbit:nth-child(2), .quest-gate-core) { animation: none; }
+}
+
+/* The accents share the frame's inset so the edges join cleanly. */
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="s"])::before {
+  border-color: color-mix(in srgb, var(--gate-accent) 58%, transparent);
+  box-shadow: inset 0 0 12px -7px var(--gate-glow);
+}
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="s"])::after {
+  background: linear-gradient(90deg, transparent, var(--gate-accent) 36%, #fff2bc 50%, var(--gate-accent) 64%, transparent);
+}
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="a"]) {
+  border-radius: 6px 16px 6px 16px;
+}
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="a"])::before {
+  border-radius: 3px 13px 3px 13px;
+}
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="a"])::after {
+  background: linear-gradient(90deg, transparent, var(--gate-accent) 39%, transparent 47% 53%, var(--gate-accent) 61%, transparent);
+}
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="b"])::before {
+  border-style: dashed;
+}
+.job-detail-frame:has(> .job-detail > .quest-briefing[data-rank-tier="b"])::after {
+  content: none;
 }
