@@ -349,6 +349,7 @@ export function renderWorldRadar(entries, onOpen, { newIds = new Set(), pulseUnt
   const resultHead = element('div', 'world-radar-result-head');
   const heading = element('h4', 'world-radar-heading');
   const jobCount = element('span', 'world-radar-result-count');
+  const shiftZonePill = element('span', 'job-tag world-radar-shift-pill');
   const filterListBtn = button('mini-pill world-radar-filter-btn', 'Filter list');
   filterListBtn.hidden = !onLocationFilter;
   filterListBtn.addEventListener('click', () => {
@@ -357,7 +358,7 @@ export function renderWorldRadar(entries, onOpen, { newIds = new Set(), pulseUnt
   const briefing = element('div', 'world-radar-briefing');
   briefing.hidden = true;
   const list = element('ul', 'world-radar-jobs');
-  resultHead.append(heading, jobCount, filterListBtn);
+  resultHead.append(heading, jobCount, shiftZonePill, filterListBtn);
   panel.append(resultHead, briefing, list);
   summary.append(controls, panel);
   const compactBar = element('div', 'world-radar-compact-bar');
@@ -599,6 +600,18 @@ export function renderWorldRadar(entries, onOpen, { newIds = new Set(), pulseUnt
     compactLocation.textContent = groupName(group);
     const size = group.members.size;
     jobCount.textContent = `${size} ${size === 1 ? 'gate' : 'gates'}`;
+    if (shiftZonePill) {
+      const gName = groupName(group);
+      if (/philippines|manila|apac|asia|australia|singapore|japan|india/i.test(gName)) {
+        shiftZonePill.textContent = '☀ PH/APAC Day';
+      } else if (/europe|united kingdom|germany|france|netherlands|spain|africa|emea/i.test(gName)) {
+        shiftZonePill.textContent = '🌆 EU Mid-Shift PHT';
+      } else if (/united states|americas|canada|brazil|mexico|latam/i.test(gName)) {
+        shiftZonePill.textContent = '🌙 US Night PHT';
+      } else {
+        shiftZonePill.textContent = '🌐 Multi-Zone';
+      }
+    }
     if (filterListBtn && onLocationFilter) {
       filterListBtn.textContent = group.id === 'world' ? 'All locations' : `Filter: ${groupName(group)}`;
     }

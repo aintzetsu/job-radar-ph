@@ -1876,6 +1876,18 @@ export function explainJobFitBreakdown(job, profile) {
   };
 }
 
+export function annotateInlinePhpAmounts(line) {
+  const str = String(line || '');
+  if (!str || !/[$€£]|\b(?:USD|EUR|GBP|AUD|CAD|SGD)\b/i.test(str)) return str;
+  return str.replace(payPattern, fullMatch => {
+    if (/₱|PHP/i.test(fullMatch)) return fullMatch;
+    const parsed = parseCompensationPhp(fullMatch);
+    if (!parsed?.phpMonthly) return fullMatch;
+    const k = parsed.phpMonthly >= 1000 ? `₱${Math.round(parsed.phpMonthly / 1000)}k/mo` : `₱${parsed.phpMonthly}/mo`;
+    return `${fullMatch} [~${k}]`;
+  });
+}
+
 export function selectJobs(
   jobs,
   {
@@ -1940,12 +1952,17 @@ export function selectJobs(
     })
     .map(job => {
       const scores = alternatives.map(term => ({ term, score: keywordScore(job, term, searchScope) }));
+      const parsedPay = (sort === 'pay' || sort === 'ph-fit') ? parseCompensationPhp(job.description) : null;
+      const isPhExplicit = sort === 'ph-fit'
+        ? countryPattern.test(`${job.location || ''} ${job.title || ''} ${job.description || ''}`)
+        : false;
       return {
         job,
         keywordMatch: scores.length ? Math.max(...scores.map(item => item.score)) : 1,
         keywordHits: alternatives.length > 1 ? scores.filter(item => item.score > 0).map(item => item.term) : [],
         resumeMatch: resumeScore(job, profile),
-        payMonthly: sort === 'pay' ? parseCompensationPhp(job.description)?.phpMonthly || 0 : 0,
+        payMonthly: parsedPay?.phpMonthly || 0,
+        isPhExplicit,
       };
     })
     .filter(item => item.keywordMatch && (!profile || item.resumeMatch >= 5))
@@ -1954,17 +1971,26 @@ export function selectJobs(
       const byMatch = b.resumeMatch + b.keywordMatch - (a.resumeMatch + a.keywordMatch);
       if (sort === 'pay') return b.payMonthly - a.payMonthly || byMatch || byDate;
       if (sort === 'company') return a.job.company.localeCompare(b.job.company) || byMatch || byDate;
+      const recencyPts = d => {
+        if (!d) return 0;
+        const ageDays = Math.max(0, (now - d) / 86400000);
+        if (ageDays <= 1) return 40;
+        if (ageDays <= 3) return 32;
+        if (ageDays <= 7) return 24;
+        if (ageDays <= 14) return 16;
+        if (ageDays <= 30) return 8;
+        return 0;
+      };
+      if (sort === 'ph-fit') {
+        const phScore = x =>
+          x.resumeMatch * 1.8 +
+          x.keywordMatch +
+          (x.isPhExplicit ? 36 : 0) +
+          (x.payMonthly > 0 ? 18 : 0) +
+          recencyPts(x.job.date) * 0.75;
+        return phScore(b) - phScore(a) || byMatch || byDate;
+      }
       if (sort === 'smart') {
-        const recencyPts = d => {
-          if (!d) return 0;
-          const ageDays = Math.max(0, (now - d) / 86400000);
-          if (ageDays <= 1) return 40;
-          if (ageDays <= 3) return 32;
-          if (ageDays <= 7) return 24;
-          if (ageDays <= 14) return 16;
-          if (ageDays <= 30) return 8;
-          return 0;
-        };
         const aSmart = a.resumeMatch + a.keywordMatch + recencyPts(a.job.date);
         const bSmart = b.resumeMatch + b.keywordMatch + recencyPts(b.job.date);
         return bSmart - aSmart || byDate || byMatch;

@@ -104,6 +104,7 @@
           <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
           <p class="hero-eyebrow" id="hero-gate-status">SYSTEM NOTIFICATION · 501 LIVE DUNGEON GATES</p>
           <span class="sl-gate-ring" aria-hidden="true"><span></span></span>
+          <button type="button" id="hero-slim-toggle" class="mini-pill hero-slim-toggle" aria-pressed="false" title="Collapse or expand Hero headline">▲ Slim HUD</button>
         </div>
         <div class="hero-headline-row">
           <h1>AWAKEN. CLAIM YOUR NEXT <span class="hero-accent">QUEST.</span></h1>
@@ -115,16 +116,16 @@
         </div>
       </div>
       <div class="telemetry-grid" aria-label="Live radar summary">
-        <div class="telemetry-card">
+        <button type="button" class="telemetry-card telemetry-btn" id="stat-feeds-card" title="Open Live Feed Health">
           <span class="telemetry-label">Active Gates</span>
           <strong id="stat-feeds">Checking…</strong>
           <small id="stat-feeds-sub">501 synced employer gates</small>
-        </div>
-        <div class="telemetry-card">
+        </button>
+        <button type="button" class="telemetry-card telemetry-btn" id="stat-matches-card" title="Jump to matching quests">
           <span class="telemetry-label">Available Quests</span>
           <strong id="stat-matches">0</strong>
           <small id="stat-matches-sub">Ranked across active boards</small>
-        </div>
+        </button>
         <button type="button" class="telemetry-card telemetry-btn" id="stat-resume-card">
           <span class="telemetry-label">Player Profile · Résumé</span>
           <strong id="stat-resume">Off</strong>
@@ -168,11 +169,16 @@
           <span class="dropzone-sub" id="resume-file-help">Up to 10 MB · Parsed 100% locally in your browser</span>
         </label>
         <p id="resume-file-status" role="status"></p>
+        <details class="resume-paste-details" id="resume-paste-details">
+          <summary>📋 Or paste résumé text directly (no file needed)</summary>
+          <textarea id="resume-paste-input" rows="5" maxlength="25000" placeholder="Paste your plain-text résumé, skills, and work experience here, then click Match jobs…"></textarea>
+        </details>
         <div class="resume-detected" id="resume-detected" hidden></div>
         <div class="resume-audit" id="resume-audit" hidden></div>
         <div class="resume-footer-bar">
           <div class="actions">
             <button type="button" class="primary" id="use-resume">Match jobs</button>
+            <button type="button" id="resume-auto-query" title="Build an optimized search query from your active résumé">🎯 Build search from résumé</button>
             <button type="button" id="clear-resume">Clear résumé</button>
           </div>
           <p id="resume-status" role="status"></p>
@@ -198,7 +204,8 @@
             </select>
           </div>
           <div class="input-with-clear">
-            <input id="role" value="" maxlength="120" placeholder='e.g. "Data Annotator" OR Audio QA -senior'>
+            <input id="role" list="fj-role-suggestions" value="" maxlength="120" placeholder='e.g. "Data Annotator" OR Audio QA -senior'>
+            <datalist id="fj-role-suggestions"></datalist>
             <button type="button" id="clear-role" class="clear-input-btn" aria-label="Clear keyword" title="Clear keyword">×</button>
           </div>
         </div>
@@ -342,6 +349,7 @@
                 <span>Sort</span>
                 <select id="sort-jobs">
                   <option value="recent" selected>Newest</option>
+                  <option value="ph-fit">🇵🇭 PH Best Fit</option>
                   <option value="smart">Best + Newest</option>
                   <option value="match">Best match</option>
                   <option value="pay">Highest pay</option>

@@ -33,6 +33,7 @@ import {
   collapseMultiCityDuplicates,
   extractApplicationDeadline,
   explainJobFitBreakdown,
+  annotateInlinePhpAmounts,
 } from '../jobs.js';
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
@@ -1567,4 +1568,34 @@ test('Find Jobs Batch 3: PH role aliases, multi-city duplicate collapse, deadlin
   }, prof);
   assert.ok(bd && bd.pct >= 40);
   assert.ok(bd.titleHits.includes('sql'));
+});
+
+test('Find Jobs Batch 4: PH Best Fit composite sort and inline foreign-currency PHP annotation', () => {
+  const now = Date.UTC(2026, 11, 22);
+  const annotated = annotateInlinePhpAmounts('Base rate is $20/hour with weekly payouts.');
+  assert.match(annotated, /\$20\/hour \[~₱186k\/mo\]/);
+
+  const ranked = selectJobs([
+    {
+      id: 'generic-remote',
+      title: 'Customer Support Specialist',
+      company: 'Global Co',
+      source: 'Global Co',
+      location: 'Remote, Worldwide',
+      workplace: 'remote',
+      description: 'Email support role.',
+      date: now - 2 * 86400000,
+    },
+    {
+      id: 'ph-explicit-paid',
+      title: 'Customer Support Specialist',
+      company: 'Manila Cloud',
+      source: 'Manila Cloud',
+      location: 'Remote, Philippines',
+      workplace: 'remote',
+      description: 'Philippines remote support role paying $1,200/month.',
+      date: now - 3 * 86400000,
+    },
+  ], { location: 'Anywhere', sort: 'ph-fit', now });
+  assert.equal(ranked[0].job.id, 'ph-explicit-paid');
 });

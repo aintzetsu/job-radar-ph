@@ -823,6 +823,9 @@ export function renderManaRadar(container, matches, opts = {}) {
     getRating,
     hasResume = false,
     allMatches = null,
+    unviewedOnly = false,
+    onToggleUnviewed,
+    wasViewed = () => false,
     selectedId = '',
     newIds = new Set(),
     pulseUntil = 0,
@@ -830,7 +833,9 @@ export function renderManaRadar(container, matches, opts = {}) {
     isSaved = () => false,
   } = opts;
   const pool = Array.isArray(allMatches) && allMatches.length ? allMatches : (matches || []);
-  const displayList = (matches && matches.length) ? matches : pool;
+  const rawDisplayList = (matches && matches.length) ? matches : pool;
+  const filteredDisplay = unviewedOnly ? rawDisplayList.filter(m => !wasViewed(m.job)) : rawDisplayList;
+  const displayList = filteredDisplay.length ? filteredDisplay : rawDisplayList;
   const top = displayList.slice(0, 12);
   if (!top.length && !pool.length) {
     container.hidden = true;
@@ -857,6 +862,7 @@ export function renderManaRadar(container, matches, opts = {}) {
 
   const modeTabsHtml = onMode
     ? `<div class="sl-radar-mode-tabs" role="group" aria-label="Radar mode">
+        ${onToggleUnviewed ? `<button type="button" class="mini-pill${unviewedOnly ? ' is-active' : ''}" data-radar-unviewed="1" aria-pressed="${unviewedOnly}" title="Plot only unviewed gates on radar">👁 Fresh</button>` : ''}
         <button type="button" class="mini-pill${mode !== 'world' ? ' is-active' : ''}" data-radar-mode="mana" aria-pressed="${mode !== 'world'}">◈ Mana Radar</button>
         <button type="button" class="mini-pill${mode === 'world' ? ' is-active' : ''}" data-radar-mode="world" aria-pressed="${mode === 'world'}">🌍 World Radar</button>
       </div>`
@@ -964,7 +970,7 @@ export function renderManaRadar(container, matches, opts = {}) {
       const tagText = ranked ? `[${rank}-RANK · ${score}%]` : '[LIVE GATE]';
       const safeTitle = String(m.job.title || '').replaceAll('"', '&quot;');
       const safeCo = String(m.job.company || '').replaceAll('"', '&quot;');
-      return `<button type="button" class="sl-radar-blip ${blipClass}${isNew}" data-rank-tier="${tier}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${tagText} ${safeTitle} @ ${safeCo}" aria-label="${tagText} ${safeTitle}"><span class="sl-radar-marker"></span></button>`;
+      return `<button type="button" class="sl-radar-blip ${blipClass}${isNew}" data-rank-tier="${tier}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${tagText} ${safeTitle} @ ${safeCo}" aria-label="${tagText} ${safeTitle}"><span class="sl-radar-marker"></span><span class="sl-radar-reticle" aria-hidden="true"></span></button>`;
     })
     .join('');
 
@@ -1010,6 +1016,9 @@ export function renderManaRadar(container, matches, opts = {}) {
   container.querySelectorAll('[data-radar-mode]').forEach(btn => {
     btn.addEventListener('click', () => onMode?.(btn.dataset.radarMode));
   });
+  container.querySelector('[data-radar-unviewed]')?.addEventListener('click', () => {
+    onToggleUnviewed?.(!unviewedOnly);
+  });
 
   container.querySelectorAll('[data-radar-rank]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1029,8 +1038,10 @@ export function renderManaRadar(container, matches, opts = {}) {
     const showPreview = () => {
       const meta = describeJob ? describeJob(item.job) : {};
       const prefix = entry.ranked ? `[${entry.rank}-RANK · ${entry.score}%]` : '[LIVE GATE]';
+      const p = pts[idx];
+      const deg = Math.round(((Math.atan2(p.y - 50, p.x - 50) * 180) / Math.PI + 360) % 360);
       if (readout) {
-        readout.textContent = `LOCKED: ${prefix} ${item.job.title} @ ${item.job.company || 'Employer'}`;
+        readout.textContent = `LOCKED [${deg}°]: ${prefix} ${item.job.title} @ ${item.job.company || 'Employer'}`;
       }
       if (tooltip) {
         tooltip.hidden = false;

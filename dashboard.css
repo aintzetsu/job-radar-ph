@@ -8066,3 +8066,139 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
     padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
 }
+
+/* ==========================================================================
+   FIND JOBS BATCH 4 — Slim HUD, Target Reticle, Viewed Dim, Progress & Pitch
+   ========================================================================== */
+
+.hero-slim-toggle {
+  margin-left: auto;
+  font-size: 0.72rem !important;
+  padding: 2px 9px !important;
+}
+
+.hero-banner.is-slim-hud .hero-headline-row {
+  display: none !important;
+}
+
+.hero-banner.is-slim-hud {
+  padding-block: 10px 12px;
+}
+
+.resume-paste-details {
+  border: 1px dashed var(--line-subtle, rgba(148, 163, 184, 0.28));
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+}
+
+.resume-paste-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.resume-paste-details[open] > summary {
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+
+.resume-paste-details textarea {
+  width: 100%;
+  font-size: 0.82rem;
+}
+
+.quest-missing-chip {
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.quest-missing-chip:hover {
+  transform: translateY(-1px);
+  border-color: #fbbf24 !important;
+}
+
+/* Solo Leveling Cyber Target-Lock Reticle on Selected Mana Radar Blip */
+.sl-radar-reticle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(1.4);
+  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sl-radar-blip[aria-pressed="true"] .sl-radar-reticle,
+.sl-radar-blip.is-highlighted .sl-radar-reticle {
+  opacity: 1;
+  transform: scale(1);
+  border-color: color-mix(in srgb, var(--gate-accent) 75%, #ffffff);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gate-accent) 55%, transparent);
+}
+
+.world-radar-shift-pill {
+  font-size: 0.7rem !important;
+  padding: 2px 8px !important;
+}
+
+/* Subtle Dimming on Already-Viewed Cards (Full Brightness on Hover/Select) */
+.job-row.is-viewed-row:not(:hover):not(:focus-within):not([data-selected="true"]) {
+  opacity: 0.78;
+}
+
+.fj-hiring-scale-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-left: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 146, 60, 0.42);
+  background: rgba(251, 146, 60, 0.12);
+  color: #fdba74;
+  font-size: 0.69rem;
+  font-weight: 700;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+[data-theme="light"] .fj-hiring-scale-btn {
+  color: #c2410c;
+  background: #ffedd5;
+  border-color: rgba(234, 88, 12, 0.35);
+}
+
+/* 2px Glowing Reading Progress Bar on Job Detail */
+.fj-reading-progress {
+  position: sticky;
+  top: -16px;
+  z-index: 15;
+  height: 2px;
+  margin: -12px -12px 10px;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fj-reading-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #a855f7);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+  transition: width 80ms linear;
+}
+
+.job-tag.fj-domain-pill {
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.1);
+}
+
+[data-theme="light"] .job-tag.fj-domain-pill {
+  color: #047857;
+  background: #d1fae5;
+  border-color: rgba(5, 150, 105, 0.35);
+}

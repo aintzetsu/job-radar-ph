@@ -49,6 +49,7 @@ import {
 import {
   analyzeJobFit,
   analyzeJobFlags,
+  annotateInlinePhpAmounts,
   auditResume,
   autoParsePastedPosting,
   computeMarketMedianPhp,
@@ -336,9 +337,82 @@ const batchSelectedIds = new Set();
 const pinnedJobsKey = 'gatework-pinned-jobs';
 const deadJobsKey = 'gatework-dead-jobs';
 const showTrackedKey = 'gatework-show-tracked';
+const recentQueriesKey = 'gatework-recent-queries';
 const pinnedJobIds = new Set(Array.isArray(readLocal(pinnedJobsKey, [])) ? readLocal(pinnedJobsKey, []) : []);
 const deadJobIds = new Set(Array.isArray(readLocal(deadJobsKey, [])) ? readLocal(deadJobsKey, []) : []);
 let showTrackedInAll = Boolean(readLocal(showTrackedKey, false));
+let radarUnviewedOnly = Boolean(readLocal('gatework-radar-unviewed', false));
+let recentSearchQueries = Array.isArray(readLocal(recentQueriesKey, [])) ? readLocal(recentQueriesKey, []) : [];
+let companyOpenCounts = new Map();
+
+function refreshCompanyOpenCounts() {
+  const m = new Map();
+  for (const j of allJobs) {
+    if (deadJobIds.has(j.id)) continue;
+    const k = String(j.company || '').trim().toLowerCase();
+    if (k) m.set(k, (m.get(k) || 0) + 1);
+  }
+  companyOpenCounts = m;
+}
+
+function updateRoleSuggestionsDatalist() {
+  const dl = byId('fj-role-suggestions');
+  if (!dl) return;
+  const defaults = [
+    'Data Annotator',
+    'AI Trainer OR Evaluator',
+    'Virtual Assistant',
+    'Customer Support -voice',
+    'Quality Assurance',
+    'Audio Transcription',
+    'Technical Support',
+    'Content Moderator',
+  ];
+  const skillHints = topSkills.slice(0, 5).map(s => s.label);
+  const merged = [...new Set([...recentSearchQueries.slice(0, 5), ...skillHints, ...defaults])].slice(0, 12);
+  dl.replaceChildren(...merged.map(val => {
+    const opt = document.createElement('option');
+    opt.value = val;
+    return opt;
+  }));
+}
+
+function rememberSearchQuery(q) {
+  const clean = String(q || '').trim();
+  if (clean.length < 2) return;
+  recentSearchQueries = [clean, ...recentSearchQueries.filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+  writeLocal(recentQueriesKey, recentSearchQueries);
+  updateRoleSuggestionsDatalist();
+}
+
+function buildThreeSentencePitch(job) {
+  const fit = profile ? analyzeJobFit(job, profile) : null;
+  const hits = (fit?.matched || []).slice(0, 3);
+  const co = job.company || 'your organization';
+  const roleTitle = job.title || 'this position';
+  const s1 = `I am applying for ${roleTitle} at ${co} because my remote delivery background aligns directly with your execution and quality standards.`;
+  const s2 = hits.length
+    ? `Across my recent work, I have built hands-on proficiency in ${hits.join(', ')}, consistently meeting strict SLAs and accuracy benchmarks.`
+    : `Across my recent work, I have consistently delivered high-accuracy output, clear async communication, and reliable turnaround times.`;
+  const s3 = `I am ready to contribute immediately from the Philippines and would welcome the chance to demonstrate my impact for ${co}.`;
+  return `${s1} ${s2} ${s3}`;
+}
+
+function stepSelectedQuest(delta) {
+  if (!currentMatches.length) return;
+  const curIdx = currentMatches.findIndex(m => m.job.id === selectedJob?.id);
+  const nextIdx = Math.max(0, Math.min(currentMatches.length - 1, (curIdx < 0 ? 0 : curIdx) + delta));
+  if (nextIdx >= visibleCount) {
+    visibleCount = Math.min(currentMatches.length, nextIdx + pageSize);
+    results.replaceChildren(...currentMatches.slice(0, visibleCount).map(makeRow));
+  }
+  const nextJob = currentMatches[nextIdx]?.job;
+  if (nextJob) {
+    viewListing(nextJob);
+    const activeRow = [...results.querySelectorAll('.job-row')].find(r => r.dataset.jobId === nextJob.id);
+    activeRow?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
 
 function togglePinJob(job) {
   if (!job?.id) return;
@@ -1257,7 +1331,18 @@ function renderResumeVault() {
       const isActive = resumeText.trim() && item.text.trim() === resumeText.trim();
       const card = element('div', '', `vault-card${isActive ? ' is-active' : ''}`);
       const audit = auditResume(item.text);
-      const useBtn = button(`${item.name} (${audit ? audit.score : 0}/100)`, () => {
+      let saSuffix = '';
+      if (allJobs.length) {
+        const vProf = resumeProfile(item.text);
+        let saCount = 0;
+        const samplePool = allJobs.slice(0, 260);
+        for (const j of samplePool) {
+          const r = getGateRating(analyzeJobFit(j, vProf), true);
+          if (r.tier === 's' || r.tier === 'a') saCount++;
+        }
+        saSuffix = ` · ${saCount} S/A`;
+      }
+      const useBtn = button(`${item.name} (${audit ? audit.score : 0}/100${saSuffix})`, () => {
         resumeText = item.text;
         resumeDraft = item.text;
         profile = resumeProfile(item.text);
@@ -1578,6 +1663,7 @@ function viewListing(job, fromCard = false) {
   markSelection();
   if (!alreadyViewed) {
     const row = [...results.querySelectorAll('.job-row')].find(item => item.dataset.jobId === job.id);
+    row?.classList.add('is-viewed-row');
     const extra = row?.querySelector('.fj-job-extra');
     if (extra && !extra.querySelector('.job-viewed-tag')) {
       extra.append(element('span', 'Viewed', 'job-viewed-tag'));
@@ -1956,6 +2042,13 @@ document.addEventListener('keydown', event => {
       const activeRow = [...results.querySelectorAll('.job-row')].find(r => r.dataset.jobId === nextJob.id);
       activeRow?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+  } else if (activePageName === 'jobs' && event.key === ' ' && !['BUTTON', 'A', 'SUMMARY'].includes(tag) && selectedJob) {
+    const fullToggle = detail?.querySelector('.description-toggle');
+    if (fullToggle) {
+      event.preventDefault();
+      fullToggle.open = !fullToggle.open;
+      if (fullToggle.open) fullToggle.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   } else if (event.shiftKey && key === 'a') {
     event.preventDefault();
     byId('sl-arise-btn')?.click();
@@ -2266,7 +2359,17 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
   appendHighlightedText(titleButton, job.title, role.value);
   titleStrong.append(titleButton);
   const metaLine = [job.company, loc.short, loc.workplace].filter(Boolean).join(' · ');
-  titles.append(titleStrong, element('small', metaLine));
+  const metaSmall = element('small', metaLine);
+  const coOpenTotal = companyOpenCounts.get(String(job.company || '').trim().toLowerCase()) || 0;
+  if (coOpenTotal >= 3 && job.company) {
+    const scaleBtn = button(`🔥 ${coOpenTotal} open`, e => {
+      e.stopPropagation();
+      openCompanyDossier(job);
+    }, 'fj-hiring-scale-btn');
+    scaleBtn.title = `View all ${coOpenTotal} live roles at ${job.company}`;
+    metaSmall.append(document.createTextNode(' '), scaleBtn);
+  }
+  titles.append(titleStrong, metaSmall);
   const listed = dateText(job);
   if (listed) titles.append(element('small', listed, 'fj-listing-date'));
 
@@ -2415,6 +2518,7 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
     compareRow.append(moreCoBtn);
   }
   if (postingKeys(job).some(id => viewedIds.has(id))) {
+    row.classList.add('is-viewed-row');
     compareRow.append(element('span', 'Viewed', 'job-viewed-tag'));
   }
   row.append(compareRow);
@@ -2535,14 +2639,14 @@ function renderHighlightedDescription(container, text, prof) {
         bulletList.className = 'jd-structured-list';
       }
       const li = document.createElement('li');
-      renderHighlightedTextNode(li, line.replace(/^(?:[•●▪◦‣*–—-]|\d+[.)])\s+/, ''), re, warnSet);
+      renderHighlightedTextNode(li, annotateInlinePhpAmounts(line.replace(/^(?:[•●▪◦‣*–—-]|\d+[.)])\s+/, '')), re, warnSet);
       bulletList.append(li);
       continue;
     }
     flushList();
     const p = document.createElement('p');
     p.className = 'jd-structured-para';
-    renderHighlightedTextNode(p, line, re, warnSet);
+    renderHighlightedTextNode(p, annotateInlinePhpAmounts(line), re, warnSet);
     frag.append(p);
   }
   flushList();
@@ -2649,7 +2753,23 @@ function createQuestBriefing(job, fit, pay, rankTier) {
   } else {
     const chipWrap = element('div', '', 'quest-skill-checklist');
     for (const kw of matched) chipWrap.append(element('span', `✓ ${kw}`, 'job-tag match'));
-    for (const kw of missing) chipWrap.append(element('span', `○ ${kw}`, 'job-tag warn'));
+    for (const kw of missing) {
+      const mBtn = button(`○ ${kw}`, e => {
+        if (e.altKey) {
+          const neg = `-${kw.toLowerCase()}`;
+          if (!role.value.toLowerCase().includes(neg)) {
+            role.value = `${role.value.trim()} ${neg}`.trim();
+            updateFilterBadges();
+            resetResults({ sync: true });
+            showToast(`Excluded "${kw}" from search`);
+          }
+        } else {
+          application.open(job);
+        }
+      }, 'job-tag warn quest-missing-chip');
+      mBtn.title = `Click to tailor "${kw}" in Application Forge · Alt+click to exclude from search`;
+      chipWrap.append(mBtn);
+    }
     skillDd.append(chipWrap);
   }
   facts.append(element('dt', 'Skill Gap Checklist'), skillDd);
@@ -2727,10 +2847,16 @@ function showJob(job) {
   const detailShift = detectPhShiftMeta(job);
   const detailTrust = getSourceTrustMeta(job);
   const detailDeadline = extractApplicationDeadline(job);
+  const apply = externalUrl(job.applyUrl || job.url);
+  let verifiedHost = '';
+  if (apply) {
+    try { verifiedHost = new URL(apply).hostname.replace(/^www\./i, ''); } catch {}
+  }
   const tags = element('div', '', 'job-tags');
   for (const [label, cls] of [
     [detailPayBadge, 'job-tag pay'],
     [detailTrust.label, `job-tag ${detailTrust.cls}`],
+    [verifiedHost ? `🔒 ${verifiedHost}` : '', 'job-tag fj-domain-pill'],
     [detailShift?.label || '', 'job-tag fj-shift-tag'],
     [detailDeadline, 'job-tag warn'],
     [job.mergedSlotCount > 1 ? `Merged ${job.mergedSlotCount} city slots` : '', 'job-tag'],
@@ -2744,7 +2870,6 @@ function showJob(job) {
   }
 
   const actions = element('div', '', 'actions detail-actions-clean');
-  const apply = externalUrl(job.applyUrl || job.url);
   if (apply) {
     const applyLink = actionLink('Apply on employer site ↗', apply);
     applyLink.addEventListener('click', () => {
@@ -2827,6 +2952,17 @@ function showJob(job) {
     });
     moreList.append(copyBtn);
   }
+  const pitchBtn = button('📝 Copy 3-sentence pitch', async () => {
+    const pitch = buildThreeSentencePitch(job);
+    try {
+      await navigator.clipboard.writeText(pitch);
+      showToast('Copied 3-sentence application pitch ✓');
+    } catch {
+      message.textContent = pitch;
+    }
+    moreMenu.open = false;
+  });
+  moreList.append(pitchBtn);
   const copyDmBtn = button('💬 Copy LinkedIn note (<300c)', async () => {
     const dmNote = buildQuickLinkedInNote(job);
     try {
@@ -3237,10 +3373,21 @@ function showJob(job) {
     reading.append(element('p', 'The source did not include a full description. Open the employer link above for complete details.'));
   }
 
+  const progressWrap = element('div', '', 'fj-reading-progress');
+  const progressFill = element('span', '', 'fj-reading-progress-fill');
+  progressWrap.append(progressFill);
+
   const stickyBar = element('div', '', 'sl-sticky-detail-bar');
   const stickyTitle = element('div', '', 'sl-sticky-detail-title');
   stickyTitle.append(element('strong', job.title), element('span', job.company || ''));
   const stickyActs = element('div', '', 'sl-sticky-detail-actions');
+  const prevQuestBtn = button('←', () => stepSelectedQuest(-1), 'mini-pill');
+  prevQuestBtn.title = 'Previous quest (k)';
+  prevQuestBtn.setAttribute('aria-label', 'Previous quest');
+  const nextQuestBtn = button('→', () => stepSelectedQuest(1), 'mini-pill');
+  nextQuestBtn.title = 'Next quest (j)';
+  nextQuestBtn.setAttribute('aria-label', 'Next quest');
+  stickyActs.append(prevQuestBtn, nextQuestBtn);
   if (apply) {
     const sApply = actionLink('Apply ↗', apply);
     sApply.addEventListener('click', () => {
@@ -3254,13 +3401,17 @@ function showJob(job) {
   );
   stickyBar.append(stickyTitle, stickyActs);
 
-  detail.replaceChildren(stickyBar, ...children, reading, ...supportingDetails);
+  detail.replaceChildren(progressWrap, stickyBar, ...children, reading, ...supportingDetails);
   if (openedNewGate) {
     detail.scrollTop = 0;
     stickyBar.classList.remove('is-visible');
+    progressFill.style.width = '0%';
   }
   detail.onscroll = () => {
     stickyBar.classList.toggle('is-visible', detail.scrollTop > 190);
+    const maxScroll = Math.max(1, detail.scrollHeight - detail.clientHeight);
+    const pctRead = Math.min(100, Math.max(0, (detail.scrollTop / maxScroll) * 100));
+    progressFill.style.width = `${pctRead.toFixed(1)}%`;
   };
   updateSaveButton();
   markSelection();
@@ -3381,11 +3532,25 @@ function renderRadarView(matches, availableCount, allEligibleMatches = null) {
     },
     getRating: match => getGateRating(match.resumeMatch, Boolean(profile)),
     hasResume: Boolean(profile),
+    unviewedOnly: radarUnviewedOnly,
+    wasViewed: job => postingKeys(job).some(id => viewedIds.has(id)),
+    onToggleUnviewed: nextVal => {
+      radarUnviewedOnly = Boolean(nextVal);
+      writeLocal('gatework-radar-unviewed', radarUnviewedOnly);
+      renderRadarView(matches, availableCount, allEligibleMatches);
+    },
     selectedId: selectedJob?.id,
     onSelectJob: picked => {
+      const idxInList = currentMatches.findIndex(m => m.job.id === picked?.id);
+      if (idxInList >= visibleCount) {
+        visibleCount = Math.min(currentMatches.length, idxInList + pageSize);
+        results.replaceChildren(...currentMatches.slice(0, visibleCount).map(makeRow));
+      }
       viewListing(picked);
       markSelection();
       playSystemChime('ping');
+      const targetRow = [...results.querySelectorAll('.job-row')].find(r => r.dataset.jobId === picked?.id);
+      targetRow?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       detail?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     },
   });
@@ -3476,6 +3641,8 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
     syncGateRankButtons();
   }
   const unpinnedMatches = filterByGateRank(eligible);
+  refreshCompanyOpenCounts();
+  if (keyword) rememberSearchQuery(keyword);
   const matches = pinnedJobIds.size
     ? [
         ...unpinnedMatches.filter(m => pinnedJobIds.has(m.job.id)),
@@ -7348,6 +7515,114 @@ byId('fj-daily-quest-pill')?.addEventListener('click', () => {
 });
 updateDailyQuestToolbarPill();
 renderRecentDropdown();
+updateRoleSuggestionsDatalist();
+
+// #1 Interactive Telemetry Cards (Active Gates -> Feed Health, Available Quests -> Job List)
+byId('stat-feeds-card')?.addEventListener('click', openFeedHealthDialog);
+byId('stat-matches-card')?.addEventListener('click', () => {
+  if (gateRankFilter !== 'all') setGateRankFilter('all');
+  byId('job-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+// #2 Live Rotating [ ! ] SYSTEM FEED Ticker
+let tickerStep = 0;
+function rotateSystemTicker() {
+  const tickerEl = byId('sl-ticker-text');
+  if (!tickerEl || document.hidden) return;
+  const lines = [];
+  const medStr = marketMedianPhp > 10000 ? ` · Live PH Remote Median: ~₱${Math.round(marketMedianPhp / 1000)}k/mo` : '';
+  lines.push(`${allJobs.length || 500}+ Philippine & Remote Dungeon Gates active${medStr} · Press / to search or Ctrl+K for Console.`);
+  if (profile && currentMatches.length) {
+    const topM = currentMatches[0];
+    const r = getGateRating(topM.resumeMatch, true);
+    if (r.percent !== null) {
+      lines.push(`TOP LOCKED GATE: [${r.tier.toUpperCase()}-RANK · ${r.percent}%] ${topM.job.title} @ ${topM.job.company || 'Employer'}`);
+    }
+  } else if (currentMatches[0]?.job) {
+    lines.push(`FRESH GATE DETECTED: ${currentMatches[0].job.title} @ ${currentMatches[0].job.company || 'Employer'}`);
+  }
+  if (topSkills.length) {
+    lines.push(`HIGH-DEMAND SKILLS TODAY: ${topSkills.slice(0, 5).map(s => `${s.label} (${s.count})`).join(' · ')}`);
+  }
+  const todayPht = getPhtDateString();
+  const appToday = tracker.list().filter(e => e.appliedAt === todayPht).length;
+  lines.push(`DAILY QUEST STATUS: ${Math.min(3, appToday)}/3 Applications submitted today · Press D for Instant Random Quest.`);
+  tickerStep = (tickerStep + 1) % lines.length;
+  tickerEl.textContent = lines[tickerStep];
+}
+setInterval(rotateSystemTicker, 7000);
+
+// #3 Slim Hero HUD Toggle
+const heroSlimBtn = byId('hero-slim-toggle');
+const heroSection = document.querySelector('.hero-banner');
+let heroSlimMode = Boolean(readLocal('gatework-hero-slim', false));
+function syncHeroSlimMode() {
+  heroSection?.classList.toggle('is-slim-hud', heroSlimMode);
+  if (heroSlimBtn) {
+    heroSlimBtn.setAttribute('aria-pressed', String(heroSlimMode));
+    heroSlimBtn.textContent = heroSlimMode ? '▼ Expand HUD' : '▲ Slim HUD';
+  }
+}
+syncHeroSlimMode();
+heroSlimBtn?.addEventListener('click', () => {
+  heroSlimMode = !heroSlimMode;
+  writeLocal('gatework-hero-slim', heroSlimMode);
+  syncHeroSlimMode();
+});
+
+// #5 Paste Plain-Text Résumé Option in Vault
+const resumePasteInput = byId('resume-paste-input');
+if (resumePasteInput) {
+  if (resumeText) resumePasteInput.value = resumeText;
+  resumePasteInput.addEventListener('input', () => {
+    resumeDraft = resumePasteInput.value;
+  });
+}
+
+// #7 1-Click Build Smart Search from Active Résumé
+byId('resume-auto-query')?.addEventListener('click', () => {
+  const activeProf = profile || (resumeDraft.trim().length >= 25 ? resumeProfile(resumeDraft) : null);
+  if (!activeProf) {
+    showToast('Upload or paste your résumé first to generate a tailored search');
+    resumePasteInput?.focus();
+    return;
+  }
+  const groups = activeProf.groups.slice(0, 3).map(g => g.label);
+  const terms = activeProf.terms.slice(0, 3);
+  const built = (groups.length ? groups : terms).join(' OR ');
+  if (!built) {
+    showToast('Add more skill keywords to your résumé first');
+    return;
+  }
+  role.value = built;
+  sort.value = 'ph-fit';
+  updateFilterBadges();
+  resetResults({ sync: true });
+  if (resumePanel) resumePanel.open = false;
+  byId('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showToast(`🎯 Smart search built: ${built}`);
+});
+
+// #15 Seamless Auto-Pagination on Scroll inside #job-results
+results?.addEventListener('scroll', () => {
+  if (loading || visibleCount >= currentMatches.length) return;
+  if (results.scrollTop + results.clientHeight >= results.scrollHeight - 130) {
+    const prevCount = visibleCount;
+    visibleCount = Math.min(currentMatches.length, visibleCount + pageSize);
+    if (visibleCount > prevCount) {
+      const nextRows = currentMatches.slice(prevCount, visibleCount).map(makeRow);
+      results.append(...nextRows);
+      const moreBtn = byId('more-jobs');
+      if (moreBtn) {
+        moreBtn.hidden = currentMatches.length <= visibleCount;
+        if (!moreBtn.hidden) {
+          const nextChunk = Math.min(pageSize, currentMatches.length - visibleCount);
+          moreBtn.textContent = `Showing ${visibleCount} of ${currentMatches.length} · Load ${nextChunk} more`;
+        }
+      }
+    }
+  }
+}, { passive: true });
 
 const jobHunt = initJobHunt({
   huntMount: document.querySelector('#live-jobs .sl-live-actions'),
