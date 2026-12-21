@@ -2912,7 +2912,7 @@ async function refreshJobs() {
   let lastProgressiveAt = 0;
 
   const [directResponses, remoteResult] = await Promise.all([
-    allSettledBatched(activeFeeds, 56, async feed => {
+    allSettledBatched(activeFeeds, 72, async feed => {
       try {
         const items = await loadFeed(feed);
         cachedFeeds.set(feed.url, items);
