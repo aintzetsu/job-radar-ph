@@ -831,7 +831,7 @@ export function renderManaRadar(container, matches, opts = {}) {
   } = opts;
   const pool = Array.isArray(allMatches) && allMatches.length ? allMatches : (matches || []);
   const displayList = (matches && matches.length) ? matches : pool;
-  const top = displayList.slice(0, 14);
+  const top = displayList.slice(0, 12);
   if (!top.length && !pool.length) {
     container.hidden = true;
     return noopSelect;
@@ -900,21 +900,71 @@ export function renderManaRadar(container, matches, opts = {}) {
   const anyRanked = poolRated.some(r => r.ranked);
 
   const scored = top.map((m, idx) => ({ item: m, ...rateEntry(m), idx }));
+
+  // Wide-space 2D Vogel spiral + iterative repulsion so blips scatter naturally and never clump or line up on one ring
+  const goldenAngle = 137.507764 * (Math.PI / 180);
+  const count = scored.length;
+  const pts = scored.map(({ item: m, score, ranked, idx }) => {
+    const idStr = String(m.job.id || m.job.title || idx);
+    let hash = 0;
+    for (let c = 0; c < idStr.length; c++) hash = ((hash << 5) - hash + idStr.charCodeAt(c)) | 0;
+    const jitterAngle = ((Math.abs(hash) % 100) / 100 - 0.5) * 0.42;
+    // Fermat/Vogel spiral base radius across 14%..40% of dish radius
+    const spiralR = 14 + Math.sqrt((idx + 0.55) / Math.max(1, count)) * 26;
+    const rankTargetR = ranked ? (42 - ((score - 12) / 86) * 24) : spiralR;
+    // Blend 68% spiral area-uniformity + 32% score gravity so equal-rank dots still scatter across the whole dish
+    const r = spiralR * 0.68 + rankTargetR * 0.32;
+    const theta = idx * goldenAngle + jitterAngle;
+    return {
+      x: 50 + Math.cos(theta) * r,
+      y: 50 + Math.sin(theta) * r,
+    };
+  });
+
+  // 28-pass repulsion solver enforcing wide spacing (minDist = 17.5% of dish width) while staying well inside the rim
+  const minDist = count <= 8 ? 20 : count <= 10 ? 18.2 : 16.8;
+  const maxRimR = 40.5;
+  const minCenterR = 12.5;
+  for (let pass = 0; pass < 28; pass++) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        let dx = pts[j].x - pts[i].x;
+        let dy = pts[j].y - pts[i].y;
+        let d = Math.hypot(dx, dy);
+        if (d < 0.01) { dx = 0.5; dy = 0.5; d = Math.hypot(dx, dy); }
+        if (d < minDist) {
+          const push = ((minDist - d) * 0.52) / d;
+          pts[i].x -= dx * push;
+          pts[i].y -= dy * push;
+          pts[j].x += dx * push;
+          pts[j].y += dy * push;
+        }
+      }
+    }
+    for (const p of pts) {
+      const cx = p.x - 50;
+      const cy = p.y - 50;
+      const cr = Math.hypot(cx, cy);
+      if (cr > maxRimR) {
+        p.x = 50 + (cx / cr) * maxRimR;
+        p.y = 50 + (cy / cr) * maxRimR;
+      } else if (cr < minCenterR && cr > 0.01) {
+        p.x = 50 + (cx / cr) * minCenterR;
+        p.y = 50 + (cy / cr) * minCenterR;
+      }
+    }
+  }
+
   const blipsHtml = scored
     .map(({ item: m, tier, rank, score, ranked, idx }) => {
-      const radiusPct = ranked
-        ? Math.max(12, Math.min(44, 46 - ((score - 12) / 86) * 32))
-        : Math.max(16, Math.min(42, 18 + (idx % 5) * 6));
-      const angleRad = ((idx * 137.5) % 360) * (Math.PI / 180);
-      const x = 50 + Math.cos(angleRad) * radiusPct;
-      const y = 50 + Math.sin(angleRad) * radiusPct;
+      const { x, y } = pts[idx];
       const pressed = selectedId && m.job.id === selectedId ? 'true' : 'false';
       const isNew = newIds?.has?.(m.job.id) ? ' sl-radar-blip-new' : '';
       const blipClass = ranked ? `is-${tier}` : 'is-b';
       const tagText = ranked ? `[${rank}-RANK · ${score}%]` : '[LIVE GATE]';
       const safeTitle = String(m.job.title || '').replaceAll('"', '&quot;');
       const safeCo = String(m.job.company || '').replaceAll('"', '&quot;');
-      return `<button type="button" class="sl-radar-blip ${blipClass}${isNew}" data-rank-tier="${tier}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="${tagText} ${safeTitle} @ ${safeCo}" aria-label="${tagText} ${safeTitle}"><span class="sl-radar-marker"></span></button>`;
+      return `<button type="button" class="sl-radar-blip ${blipClass}${isNew}" data-rank-tier="${tier}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${tagText} ${safeTitle} @ ${safeCo}" aria-label="${tagText} ${safeTitle}"><span class="sl-radar-marker"></span></button>`;
     })
     .join('');
 
