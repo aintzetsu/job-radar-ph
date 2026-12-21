@@ -22,6 +22,13 @@ import {
   analyzeJobFit,
   isRemoteJob,
   selectJobs,
+  extractExperienceYears,
+  extractJobPerks,
+  extractLanguageBadge,
+  extractHiringFriction,
+  detectAtsPlatformTip,
+  extractSearchSnippet,
+  autoParsePastedPosting,
 } from '../jobs.js';
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
@@ -1473,4 +1480,37 @@ test('Find Jobs 20 upgrades: inline boolean -exclude, exact quoted phrase search
   assert.ok(flags.some(f => f.label === 'Personal email recruiter'));
   assert.ok(flags.some(f => f.label === 'US work-auth restriction'));
   assert.ok(flags.some(f => f.label === 'Messaging-only hiring'));
+});
+
+test('Find Jobs Batch 2: experience years, remote perks, language badge, hiring friction, ATS tip, snippet, and smart paste', () => {
+  const sampleJob = {
+    title: 'Audio Transcription Specialist (Tagalog)',
+    company: 'Welo Data',
+    applyUrl: 'https://boards.greenhouse.io/welodata/jobs/12345',
+    description:
+      'Minimum of 2 years of relevant experience in audio QA. Company-provided MacBook, internet allowance, HMO coverage, and 13th-month bonus. Record a short video introduction via Loom video.',
+  };
+
+  assert.equal(extractExperienceYears(sampleJob), '2+ yrs exp');
+  assert.equal(extractLanguageBadge(sampleJob), '🇵🇭 Filipino / Tagalog');
+  const perks = extractJobPerks(sampleJob);
+  assert.ok(perks.includes('💻 Equipment Provided'));
+  assert.ok(perks.includes('🌐 Internet / WFH Stipend'));
+  assert.ok(perks.includes('🏥 HMO / Health'));
+  assert.ok(perks.includes('🎁 13th Month / Bonus'));
+
+  const friction = extractHiringFriction(sampleJob);
+  assert.equal(friction?.label, '🎥 Video Intro');
+
+  const ats = detectAtsPlatformTip(sampleJob);
+  assert.equal(ats?.platform, 'Greenhouse');
+
+  const snip = extractSearchSnippet(sampleJob.description, '"audio QA" -senior');
+  assert.ok(snip && snip.match.toLowerCase() === 'audio');
+
+  const parsed = autoParsePastedPosting('AI Data Annotator at Scale Labs\nLocation: Remote, Philippines\nhttps://jobs.lever.co/scalelabs/999\nGreat remote role.');
+  assert.equal(parsed.title, 'AI Data Annotator');
+  assert.equal(parsed.company, 'Scale Labs');
+  assert.match(parsed.location, /Remote, Philippines/i);
+  assert.equal(parsed.url, 'https://jobs.lever.co/scalelabs/999');
 });

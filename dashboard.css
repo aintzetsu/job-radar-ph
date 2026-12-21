@@ -7605,3 +7605,245 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 .apply-return-banner.is-global[hidden] {
   display: none !important;
 }
+
+/* ==========================================================================
+   FIND JOBS BATCH 2 — 22 Smart Discovery, Perks, Batch & Radar Sync Styles
+   ========================================================================== */
+
+.fj-filter-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.filter-dock.is-collapsed .fj-filter-dock-head {
+  margin-bottom: 0;
+}
+
+.fj-filter-dock-summary {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#filter-dock-body[hidden] {
+  display: none !important;
+}
+
+.result-tools-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fj-daily-quest-pill {
+  font-size: 0.73rem !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+  color: #7dd3fc !important;
+}
+
+.fj-daily-quest-pill.is-complete {
+  border-color: rgba(16, 185, 129, 0.55) !important;
+  color: #6ee7b7 !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+}
+
+.fj-recent-dropdown {
+  position: relative;
+}
+
+.fj-recent-dropdown > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.fj-recent-dropdown > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fj-recent-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: min(320px, 85vw);
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(9, 15, 29, 0.97);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  display: grid;
+  gap: 4px;
+}
+
+[data-theme="light"] .fj-recent-list {
+  background: #ffffff;
+}
+
+.fj-recent-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 0.76rem;
+  border-radius: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fj-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.1);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.fj-batch-bar[hidden] {
+  display: none !important;
+}
+
+.fj-batch-check {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  margin: 0;
+  accent-color: var(--accent, #38bdf8);
+  cursor: pointer;
+}
+
+.job-tag.is-ultra-fresh {
+  border-color: rgba(16, 185, 129, 0.6) !important;
+  color: #6ee7b7 !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+  font-weight: 700;
+}
+
+.job-tag.fj-lang-tag {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.1);
+}
+
+.fj-search-snippet {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.fj-search-snippet mark {
+  background: rgba(56, 189, 248, 0.24);
+  color: inherit;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.fj-company-expand {
+  font-size: 0.72rem !important;
+  padding: 2px 8px !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  color: #7dd3fc !important;
+}
+
+.fj-vault-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  margin: 8px 0;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.14), rgba(168, 85, 247, 0.1));
+  font-size: 0.8rem;
+}
+
+.fj-detail-memo {
+  margin: 6px 0 8px;
+}
+
+.fj-detail-memo input {
+  width: 100%;
+  padding: 7px 11px;
+  font-size: 0.79rem;
+  border-radius: 8px;
+}
+
+.fj-tax-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.fj-tax-fx {
+  width: auto !important;
+  padding: 3px 22px 3px 8px !important;
+  font-size: 0.76rem !important;
+}
+
+.fj-similar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.fj-similar-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line-subtle, rgba(148, 163, 184, 0.22));
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.fj-similar-card strong {
+  font-size: 0.82rem;
+}
+
+.fj-similar-card small {
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+
+.fj-custom-ats-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.fj-custom-ats-form select {
+  width: auto;
+  min-width: 130px;
+}
+
+.fj-custom-ats-form input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.fj-auto-parse-bar {
+  margin-bottom: 4px;
+}

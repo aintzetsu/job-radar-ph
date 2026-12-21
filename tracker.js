@@ -2721,6 +2721,21 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   });
 
   return {
+    getNotes(input) {
+      const id = input?.id;
+      if (!id) return '';
+      return entries.find(entry => entry.job.id === id)?.notes || '';
+    },
+    setNotes(input, notesText) {
+      const job = normalizeJob(input);
+      if (!job) return false;
+      const existing = entries.find(entry => entry.job.id === job.id);
+      if (!existing) return false;
+      existing.notes = String(notesText || '').trim().slice(0, 400);
+      render();
+      recordChange(`Notes updated for ${job.title}.`);
+      return true;
+    },
     save(input) {
       const job = normalizeJob(input);
       if (!job || entries.some(entry => entry.job.id === job.id)) return false;

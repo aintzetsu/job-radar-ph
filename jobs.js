@@ -1586,6 +1586,171 @@ export function extractTopSkills(jobs, limit = 10) {
   return counts.filter(c => c.count > 0).sort((a, b) => b.count - a.count).slice(0, limit);
 }
 
+export function extractExperienceYears(job) {
+  const text = `${job?.title || ''} ${job?.description || ''}`;
+  if (/\b(?:no\s+(?:prior\s+)?experience\s+(?:required|needed)|fresh\s+graduates?\s+welcome|0[-–]1\s+years?)\b/i.test(text)) {
+    return 'Entry · 0–1 yr';
+  }
+  const rangeMatch = text.match(/\b(\d{1,2})\s*(?:[-–to]{1,3})\s*(\d{1,2})\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant\s+|professional\s+|related\s+|work\s+)?experience\b/i);
+  if (rangeMatch) {
+    const low = Number(rangeMatch[1]);
+    if (low <= 15) return `${low}–${rangeMatch[2]} yrs exp`;
+  }
+  const plusMatch = text.match(/\b(?:at\s+least\s+|minimum\s+(?:of\s+)?)?(\d{1,2})\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant\s+|professional\s+|related\s+|work\s+|hands-on\s+)?experience\b/i);
+  if (plusMatch) {
+    const yrs = Number(plusMatch[1]);
+    if (yrs === 0) return 'Entry · 0 yrs';
+    if (yrs > 0 && yrs <= 15) return `${yrs}+ yrs exp`;
+  }
+  return '';
+}
+
+export function extractJobPerks(job) {
+  const text = String(job?.description || '');
+  if (!text) return [];
+  const perks = [];
+  const rules = [
+    ['💻 Equipment Provided', /\b(?:company[- ]provided\s+(?:laptop|macbook|equipment)|macbook\s+provided|hardware\s+stipend|equipment\s+allowance|laptop\s+provided)\b/i],
+    ['🌐 Internet / WFH Stipend', /\b(?:internet\s+(?:allowance|stipend|reimbursement)|wfh\s+(?:allowance|stipend|setup)|home\s+office\s+(?:stipend|budget|allowance)|wifi\s+allowance)\b/i],
+    ['🏥 HMO / Health', /\b(?:hmo|health\s+insurance|medical\s+(?:coverage|insurance|benefits)|dental\s+and\s+vision)\b/i],
+    ['🎁 13th Month / Bonus', /\b(?:13th[- ]month|performance\s+bonus|annual\s+bonus)\b/i],
+    ['🌴 Paid Time Off', /\b(?:paid\s+time\s+off|unlimited\s+pto|paid\s+(?:vacation|leave|holidays))\b/i],
+    ['📚 Learning Budget', /\b(?:learning\s+(?:stipend|budget|allowance)|professional\s+development\s+budget|tuition\s+reimbursement)\b/i],
+  ];
+  for (const [label, re] of rules) {
+    if (re.test(text)) perks.push(label);
+  }
+  return perks;
+}
+
+export function extractLanguageBadge(job) {
+  const title = String(job?.title || '');
+  const desc = String(job?.description || '');
+  const combined = `${title}\n${desc}`;
+  const langs = [
+    ['🇵🇭 Filipino / Tagalog', /\b(?:tagalog|filipino|cebuano|bisaya|ilocano)\b/i],
+    ['🇯🇵 Japanese', /\b(?:japanese|jlpt\s*n[1-3])\b/i],
+    ['🇰🇷 Korean', /\b(?:korean|topik)\b/i],
+    ['🇨🇳 Mandarin', /\b(?:mandarin|cantonese)\b/i],
+    ['🇪🇸 Spanish', /\b(?:spanish|bilingual\s+spanish)\b/i],
+    ['🇫🇷 French', /\b(?:french|bilingual\s+french)\b/i],
+    ['🇩🇪 German', /\b(?:german|bilingual\s+german)\b/i],
+    ['🇬🇧 C1/C2 English', /\b(?:c[12]\s+english|native[- ]level\s+english|ef\s+set\s+c[12])\b/i],
+  ];
+  for (const [label, re] of langs) {
+    if (re.test(title)) return label;
+  }
+  for (const [label, re] of langs) {
+    if (label.includes('Filipino') || label.includes('English')) {
+      if (re.test(combined)) return label;
+    } else if (new RegExp(`\\b(?:fluent|proficient|native|bilingual|speaker)\\s+(?:in\\s+)?${re.source}`, 'i').test(desc)) {
+      return label;
+    }
+  }
+  return '';
+}
+
+export function extractHiringFriction(job) {
+  const text = String(job?.description || '');
+  if (/\b(?:loom\s+video|video\s+introduction|record\s+a\s+(?:short\s+)?video|one[- ]way\s+video\s+interview)\b/i.test(text)) {
+    return { label: '🎥 Video Intro', detail: 'Requests a recorded Loom or video introduction.' };
+  }
+  if (/\b(?:paid\s+trial|paid\s+test\s+project|paid\s+work\s+trial)\b/i.test(text)) {
+    return { label: '🧪 Paid Trial', detail: 'Includes a paid trial task during hiring.' };
+  }
+  if (/\b(?:take[- ]home\s+(?:assignment|challenge|test|project)|coding\s+(?:challenge|assessment)|hackerrank|codility|testgorilla)\b/i.test(text)) {
+    return { label: '💻 Assessment', detail: 'Includes a skills test or take-home challenge.' };
+  }
+  const url = String(job?.applyUrl || job?.url || '').toLowerCase();
+  if (/(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|recruitee\.com|breezy\.hr|teamtailor\.com)/.test(url)) {
+    return { label: '⚡ Direct Apply', detail: 'Direct employer ATS form without third-party aggregator redirects.' };
+  }
+  return null;
+}
+
+export function detectAtsPlatformTip(job) {
+  const url = String(job?.applyUrl || job?.url || '').toLowerCase();
+  if (url.includes('myworkdayjobs.com') || url.includes('workday.com')) {
+    return { platform: 'Workday', tip: 'Workday parses strict single-column ATS PDFs/DOCX best — avoid tables or multi-column layouts.' };
+  }
+  if (url.includes('greenhouse.io')) {
+    return { platform: 'Greenhouse', tip: 'Greenhouse auto-fills basic contact fields and shows your clean PDF directly to recruiters.' };
+  }
+  if (url.includes('lever.co')) {
+    return { platform: 'Lever', tip: 'Lever extracts work history from standard section headers (WORK EXPERIENCE, EDUCATION, SKILLS).' };
+  }
+  if (url.includes('ashbyhq.com')) {
+    return { platform: 'Ashby', tip: 'Ashby highlights portfolio/LinkedIn URLs and concise quantified bullets.' };
+  }
+  if (url.includes('workable.com')) {
+    return { platform: 'Workable', tip: 'Workable scores exact keyword matches in your Summary and Skills sections.' };
+  }
+  if (url.includes('smartrecruiters.com')) {
+    return { platform: 'SmartRecruiters', tip: 'SmartRecruiters parses DOCX and Classic ATS PDFs cleanly with standard date ranges.' };
+  }
+  return null;
+}
+
+export function extractSearchSnippet(description, rawQuery) {
+  const cleaned = String(rawQuery || '')
+    .replace(/(?:^|\s)-[a-z0-9+#._-]+/gi, ' ')
+    .replace(/"/g, ' ')
+    .split(/\s+OR\s+/i)[0]
+    .trim();
+  if (!cleaned || cleaned.length < 2) return null;
+  const term = cleaned.split(/\s+/).find(w => w.length >= 3) || cleaned;
+  const plain = String(description || '').replace(/\s+/g, ' ').trim();
+  if (!plain) return null;
+  const idx = plain.toLowerCase().indexOf(term.toLowerCase());
+  if (idx < 0) return null;
+  const start = Math.max(0, idx - 42);
+  const end = Math.min(plain.length, idx + term.length + 58);
+  return {
+    prefix: (start > 0 ? '…' : '') + plain.slice(start, idx),
+    match: plain.slice(idx, idx + term.length),
+    suffix: plain.slice(idx + term.length, end) + (end < plain.length ? '…' : ''),
+  };
+}
+
+export function autoParsePastedPosting(rawText) {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return {};
+  let url = '';
+  const urlMatch = String(rawText).match(/https?:\/\/[^\s)>\]]+/i);
+  if (urlMatch) url = urlMatch[0];
+  const nonUrlLines = lines.filter(l => !/^https?:\/\//i.test(l));
+  let title = '';
+  let company = '';
+  let location = '';
+  for (const line of nonUrlLines.slice(0, 12)) {
+    if (!title && line.length >= 4 && line.length <= 95 && !/^(?:about|overview|description|location|salary|pay|company)\s*:/i.test(line)) {
+      const atSplit = line.match(/^(.+?)\s+(?:at|@|—|–|-|\|)\s+([A-Z][\w.&' -]{1,45})$/);
+      if (atSplit) {
+        title = atSplit[1].trim();
+        company = atSplit[2].trim();
+        continue;
+      }
+      title = line;
+      continue;
+    }
+    const coLabel = line.match(/^(?:company|employer|organization)\s*:\s*(.+)$/i);
+    if (!company && coLabel) { company = coLabel[1].trim(); continue; }
+    const locLabel = line.match(/^(?:location|workplace|where)\s*:\s*(.+)$/i);
+    if (!location && locLabel) { location = locLabel[1].trim(); continue; }
+    if (!location && /\b(?:remote|philippines|manila|hybrid|worldwide|apac)\b/i.test(line) && line.length <= 70) {
+      location = line;
+      continue;
+    }
+    if (!company && title && line !== title && line.length >= 2 && line.length <= 52 && !/[.!?]$/.test(line)) {
+      company = line;
+    }
+  }
+  return { title, company, location, url };
+}
+
 export function selectJobs(
   jobs,
   {

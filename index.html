@@ -181,6 +181,11 @@
     </details>
 
     <form id="filters" class="filter-dock sl-corners" aria-label="Job search filters">
+      <div class="fj-filter-dock-head">
+        <span id="filter-dock-summary" class="fj-filter-dock-summary">Search &amp; Gate Filters</span>
+        <button type="button" id="collapse-filters-btn" class="mini-pill" aria-expanded="true" title="Collapse or expand search filters">▲ Compact</button>
+      </div>
+      <div id="filter-dock-body">
       <div class="filter-grid">
         <div class="filter-field filter-role">
           <div class="fj-search-heading">
@@ -274,6 +279,7 @@
         <div class="presets" aria-label="Suggested roles"></div>
         <div class="saved-search-tools" id="saved-searches-bar">
           <button type="button" id="save-search-btn" class="mini-pill">☆ Save search</button>
+          <button type="button" id="share-search-btn" class="mini-pill" title="Copy shareable link to current search">🔗 Share search</button>
           <button type="button" id="has-pay-btn" class="mini-pill" aria-pressed="false">💰 Salary disclosed</button>
           <button type="button" id="ph-explicit-btn" class="mini-pill" aria-pressed="false">🇵🇭 PH / APAC</button>
           <button type="button" id="reset-filters-btn" class="mini-pill" hidden>↺ Reset filters</button>
@@ -294,6 +300,7 @@
       </details>
       <div class="saved-searches-chips" id="saved-searches-chips" hidden></div>
       <div class="saved-searches-chips" id="skill-cloud-bar" hidden></div>
+      </div>
     </form>
 
     <section class="results" id="live-jobs" aria-labelledby="live-title">
@@ -324,8 +331,17 @@
         <div class="results-pane">
           <div class="fj-list-toolbar">
           <div class="result-tools">
-            <p id="result-count" aria-live="polite"></p>
+            <div class="result-tools-left">
+              <p id="result-count" aria-live="polite"></p>
+              <button type="button" id="fj-daily-quest-pill" class="mini-pill fj-daily-quest-pill" title="Open Daily Quest in Pipeline">🎯 Daily: 0/3</button>
+            </div>
             <div class="result-tools-right">
+              <details id="fj-recent-dropdown" class="fj-recent-dropdown" hidden>
+                <summary class="mini-pill">🕘 Recent</summary>
+                <div id="fj-recent-list" class="fj-recent-list"></div>
+              </details>
+              <button type="button" id="fj-batch-toggle" class="mini-pill" aria-pressed="false" title="Select multiple jobs for batch actions">☑ Batch</button>
+              <button type="button" id="fj-export-csv" class="mini-pill" title="Export current filtered job list to CSV">⬇ CSV</button>
               <button type="button" id="sl-density-toggle" class="mini-pill" aria-pressed="false" title="Toggle compact density">⊞</button>
               <label>
                 <span>Sort</span>
@@ -347,6 +363,7 @@
             <button type="button" data-gate-rank="pay" aria-pressed="false" class="is-s">Disclosed Pay</button>
           </div>
           </div>
+          <div id="fj-batch-bar" class="fj-batch-bar" hidden></div>
           <div id="job-results" class="job-results"></div>
           <button type="button" class="more-button" id="more-jobs" hidden>Show more jobs</button>
           <button type="button" class="fj-jump-top" id="fj-jump-top" hidden aria-label="Jump to top of job list">↑ Top</button>
@@ -506,6 +523,9 @@
         <button type="button" id="close-paste" class="sl-close-btn" aria-label="Close">✕ Close</button>
       </div>
       <form id="manual-form">
+        <div class="wide fj-auto-parse-bar">
+          <button type="button" id="manual-auto-extract" class="mini-pill">✨ Auto-extract Title, Company &amp; Location from Description below</button>
+        </div>
         <label>Job title<input name="title" required maxlength="160" placeholder="e.g. AI Data Quality Specialist"></label>
         <label>Company<input name="company" required maxlength="120" placeholder="e.g. RWS / Acme PH"></label>
         <label>Location<input name="location" maxlength="120" placeholder="e.g. Remote, Philippines"></label>

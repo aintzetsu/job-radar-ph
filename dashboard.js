@@ -50,11 +50,18 @@ import {
   analyzeJobFit,
   analyzeJobFlags,
   auditResume,
+  autoParsePastedPosting,
   computeMarketMedianPhp,
   dedupeJobs,
   decodePostingText,
+  detectAtsPlatformTip,
   estimatePhTakeHome,
   extractCompensation,
+  extractExperienceYears,
+  extractHiringFriction,
+  extractJobPerks,
+  extractLanguageBadge,
+  extractSearchSnippet,
   extractTopSkills,
   externalUrl,
   feeds,
@@ -308,9 +315,97 @@ document.addEventListener('input', e => {
 let soloState = normalizeSoloState(readLocal(SOLO_STATE_KEY, null));
 const soloAudio = createSoloAudio({ isSfxEnabled: () => sfxEnabled });
 
+const customAtsKey = 'gatework-custom-ats-feeds';
+let customAtsFeeds = [];
+try {
+  const savedCustom = JSON.parse(localStorage.getItem(customAtsKey) || '[]');
+  if (Array.isArray(savedCustom)) {
+    customAtsFeeds = savedCustom.filter(f => f && f.name && f.url && f.kind);
+    for (const cf of customAtsFeeds) {
+      if (!feeds.some(existing => existing.url === cf.url)) feeds.unshift(cf);
+    }
+  }
+} catch {}
+
+const preSaveNotes = new Map();
+const expandedCompanies = new Set();
+let batchMode = false;
+const batchSelectedIds = new Set();
+
+function buildCustomAtsFeed(platform, slugInput, customLabel = '') {
+  const slug = String(slugInput || '')
+    .trim()
+    .replace(/^https?:\/\/[^/]+\//i, '')
+    .replace(/\/.*$/, '')
+    .replace(/[^a-z0-9_-]/gi, '');
+  if (!slug) return null;
+  const pretty = customLabel.trim() || slug.charAt(0).toUpperCase() + slug.slice(1);
+  if (platform === 'greenhouse') {
+    return { name: pretty, kind: 'greenhouse', url: `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`, custom: true };
+  }
+  if (platform === 'lever') {
+    return { name: pretty, kind: 'lever', url: `https://api.lever.co/v0/postings/${slug}?mode=json`, custom: true };
+  }
+  if (platform === 'ashby') {
+    return { name: pretty, kind: 'ashby', url: `https://api.ashbyhq.com/posting-api/job-board/${slug}`, custom: true };
+  }
+  if (platform === 'workable') {
+    return { name: pretty, kind: 'workable', url: `https://apply.workable.com/api/v1/widget/accounts/${slug}`, custom: true };
+  }
+  return null;
+}
+
+function updateDailyQuestToolbarPill() {
+  const pill = byId('fj-daily-quest-pill');
+  if (!pill) return;
+  const todayPht = getPhtDateString();
+  const appliedToday = tracker.list().filter(e => e.appliedAt === todayPht).length;
+  const reviewedToday = soloState?.daily?.date === todayPht ? (soloState.daily.reviewed || 0) : 0;
+  pill.textContent = `🎯 Daily: ${Math.min(3, appliedToday)}/3 Applied · ${Math.min(6, reviewedToday)}/6 Reviewed`;
+  pill.classList.toggle('is-complete', appliedToday >= 3 && reviewedToday >= 6);
+}
+
+function renderRecentDropdown() {
+  const wrap = byId('fj-recent-dropdown');
+  const list = byId('fj-recent-list');
+  if (!wrap || !list) return;
+  wrap.hidden = !recentJobs.length;
+  if (!recentJobs.length) return;
+  const sum = wrap.querySelector('summary');
+  if (sum) sum.textContent = `🕘 Recent (${recentJobs.length})`;
+  list.replaceChildren(
+    ...recentJobs.map(rJob => {
+      const item = button(`${rJob.title} · ${rJob.company || 'Employer'}`, () => {
+        wrap.open = false;
+        viewListing(rJob);
+        detail?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 'fj-recent-item');
+      return item;
+    })
+  );
+}
+
+function syncShareUrl(includeJob = false) {
+  try {
+    const url = new URL(window.location.href);
+    const q = role.value.trim();
+    if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
+    if (locationInput.value && locationInput.value !== 'Philippines') url.searchParams.set('loc', locationInput.value);
+    else url.searchParams.delete('loc');
+    if (workMode !== 'all') url.searchParams.set('mode', workMode); else url.searchParams.delete('mode');
+    if (gateRankFilter !== 'all') url.searchParams.set('rank', gateRankFilter); else url.searchParams.delete('rank');
+    if (includeJob && selectedJob?.id) url.searchParams.set('job', selectedJob.id);
+    else url.searchParams.delete('job');
+    return url.toString();
+  } catch {
+    return window.location.href;
+  }
+}
+
 function saveSoloState({ sync = true, rerender = true } = {}) {
   soloState = normalizeSoloState(soloState);
   writeLocal(SOLO_STATE_KEY, soloState);
+  updateDailyQuestToolbarPill();
   if (rerender) {
     renderDailyQuestPanel();
     renderJejuRaidPanel();
@@ -1397,14 +1492,39 @@ function renderSkillCloud() {
     return;
   }
   bar.hidden = false;
+  const curVal = role.value.trim().toLowerCase();
   bar.replaceChildren(
     element('span', 'Trending skills:', 'fit-row-label'),
     ...topSkills.map(s => {
-      const btn = button(`${s.label} (${s.count})`, () => {
-        role.value = s.label;
+      const wrap = element('span', '', 'saved-chip fj-skill-chip');
+      const isSelected = curVal === s.label.toLowerCase();
+      const btn = button(`${s.label} (${s.count})`, e => {
+        if (e.altKey) {
+          const neg = `-${s.label.split(/\s+/)[0].toLowerCase()}`;
+          if (!role.value.toLowerCase().includes(neg)) {
+            role.value = `${role.value.trim()} ${neg}`.trim();
+          }
+        } else {
+          role.value = isSelected ? '' : s.label;
+        }
+        updateFilterBadges();
         resetResults({ sync: true });
-      }, 'mini-pill');
-      return btn;
+      });
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.title = `Filter by ${s.label} (Alt+click or − to exclude)`;
+      const exBtn = button('−', () => {
+        const neg = `-${s.label.split(/\s+/)[0].toLowerCase()}`;
+        if (!role.value.toLowerCase().includes(neg)) {
+          role.value = `${role.value.trim()} ${neg}`.trim();
+          updateFilterBadges();
+          resetResults({ sync: true });
+          showToast(`Excluded "${s.label.split(/\s+/)[0]}"`);
+        }
+      });
+      exBtn.title = `Exclude ${s.label}`;
+      exBtn.setAttribute('aria-label', `Exclude ${s.label}`);
+      wrap.append(btn, exBtn);
+      return wrap;
     })
   );
 }
@@ -1529,6 +1649,19 @@ function updateFilterBadges() {
   if (resetBtn) {
     resetBtn.hidden = activePillsCount === 0;
     resetBtn.textContent = `↺ Clear all filters (${activePillsCount})`;
+  }
+  const dockSum = byId('filter-dock-summary');
+  if (dockSum) {
+    const parts = [
+      role.value.trim() ? `"${role.value.trim()}"` : 'All roles',
+      byId('location')?.value || 'Philippines',
+      workMode !== 'all' ? workMode : '',
+      byId('age')?.selectedOptions?.[0]?.textContent || '',
+      hasPayOnly ? 'Disclosed Pay' : '',
+      phExplicitOnly ? 'PH/APAC' : '',
+      typeof gateRankFilter === 'string' && gateRankFilter !== 'all' ? `${gateRankFilter}-Rank` : '',
+    ].filter(Boolean);
+    dockSum.textContent = `Filters: ${parts.join(' · ')}`;
   }
 }
 
@@ -1972,7 +2105,7 @@ function getGateRating(match, hasResume) {
   return { tier, percent };
 }
 
-function makeRow({ job, resumeMatch, keywordHits = [] }) {
+function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floodCompanyKey = '' }) {
   const row = element('div', '', 'job-row');
   row.setAttribute('role', 'group');
   row.setAttribute('aria-label', job.title);
@@ -2032,6 +2165,20 @@ function makeRow({ job, resumeMatch, keywordHits = [] }) {
   hideCardBtn.setAttribute('aria-label', `Hide ${job.title}`);
 
   const headActions = element('div', '', 'row-head-actions');
+  if (batchMode) {
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'fj-batch-check';
+    cb.checked = batchSelectedIds.has(job.id);
+    cb.setAttribute('aria-label', `Select ${job.title}`);
+    cb.addEventListener('click', e => e.stopPropagation());
+    cb.addEventListener('change', () => {
+      if (cb.checked) batchSelectedIds.add(job.id);
+      else batchSelectedIds.delete(job.id);
+      renderBatchBar();
+    });
+    headActions.append(cb);
+  }
   const quickPortal = externalUrl(job.applyUrl || job.url);
   if (quickPortal) {
     const quickApply = actionLink('↗', quickPortal);
@@ -2086,12 +2233,24 @@ function makeRow({ job, resumeMatch, keywordHits = [] }) {
     badges.append(element('span', 'Talent pool', 'job-tag fj-job-hint'));
   } else if (restrictions.length || process.length) {
     badges.append(element('span', (restrictions[0] || process[0]).label, 'job-tag fj-job-hint'));
+  } else if (job.date && Date.now() - job.date <= 3 * 3600000) {
+    badges.append(element('span', '⚡ <3h · Early', 'job-tag fresh is-ultra-fresh'));
   } else if (notice || (job.date && Date.now() - job.date <= 6 * 3600000)) {
     badges.append(element('span', notice || 'New', 'job-tag fresh'));
   } else if (gateMod) {
     const indicator = element('span', gateMod.badge, 'job-tag');
     indicator.title = gateMod.tip;
     badges.append(indicator);
+  }
+  const langBadge = extractLanguageBadge(job);
+  if (langBadge) badges.append(element('span', langBadge, 'job-tag fj-lang-tag'));
+  const expBadge = extractExperienceYears(job);
+  if (expBadge) badges.append(element('span', expBadge, 'job-tag'));
+  const friction = extractHiringFriction(job);
+  if (friction && friction.label !== '⚡ Direct Apply') {
+    const fricEl = element('span', friction.label, 'job-tag fj-job-hint');
+    fricEl.title = friction.detail;
+    badges.append(fricEl);
   }
   row.append(badges);
   const evidence = [];
@@ -2101,8 +2260,24 @@ function makeRow({ job, resumeMatch, keywordHits = [] }) {
     if (keywords?.length) evidence.push('Résumé: ' + keywords.join(', '));
   }
   if (evidence.length) row.append(element('small', evidence.join(' · '), 'job-card-match-evidence'));
+  const snippet = role.value.trim() ? extractSearchSnippet(job.description, role.value) : null;
+  if (snippet) {
+    const snipEl = element('small', '', 'fj-search-snippet');
+    const mark = document.createElement('mark');
+    mark.textContent = snippet.match;
+    snipEl.append(document.createTextNode(snippet.prefix), mark, document.createTextNode(snippet.suffix));
+    row.append(snipEl);
+  }
   const compareRow = element('div', '', 'fj-job-extra');
   compareRow.append(findJobsTools.compareButton(job));
+  if (floodExtraCount > 0 && floodCompanyKey) {
+    const moreCoBtn = button(`+${floodExtraCount} more at ${job.company}`, e => {
+      e.stopPropagation();
+      expandedCompanies.add(floodCompanyKey);
+      renderResults();
+    }, 'mini-pill fj-company-expand');
+    compareRow.append(moreCoBtn);
+  }
   if (postingKeys(job).some(id => viewedIds.has(id))) {
     compareRow.append(element('span', 'Viewed', 'job-viewed-tag'));
   }
@@ -2298,6 +2473,33 @@ function createQuestBriefing(job, fit, pay, rankTier) {
     facts.append(element('dt', 'PH Shift / Hours'), element('dd', `${shiftMeta.label} — ${shiftMeta.detail}`));
   }
 
+  const expYrs = extractExperienceYears(job);
+  const frictionMeta = extractHiringFriction(job);
+  const langReq = extractLanguageBadge(job);
+  if (expYrs || frictionMeta || langReq) {
+    const reqWrap = element('div', '', 'quest-skill-checklist');
+    if (expYrs) reqWrap.append(element('span', expYrs, 'job-tag'));
+    if (langReq) reqWrap.append(element('span', langReq, 'job-tag fj-lang-tag'));
+    if (frictionMeta) reqWrap.append(element('span', `${frictionMeta.label} · ${frictionMeta.detail}`, 'job-tag'));
+    const reqDd = element('dd', '');
+    reqDd.append(reqWrap);
+    facts.append(element('dt', 'Requirements & Process'), reqDd);
+  }
+
+  const perks = extractJobPerks(job);
+  if (perks.length) {
+    const perkWrap = element('div', '', 'quest-skill-checklist');
+    for (const p of perks) perkWrap.append(element('span', p, 'job-tag match'));
+    const perkDd = element('dd', '');
+    perkDd.append(perkWrap);
+    facts.append(element('dt', 'Detected Perks'), perkDd);
+  }
+
+  const atsTip = detectAtsPlatformTip(job);
+  if (atsTip) {
+    facts.append(element('dt', `ATS Portal (${atsTip.platform})`), element('dd', atsTip.tip));
+  }
+
   const skillDd = element('dd', '');
   if (!fit) {
     skillDd.textContent = 'Add a résumé in the Résumé Vault to unlock your matched & missing skill checklist.';
@@ -2354,6 +2556,7 @@ function showJob(job) {
   selectedJob = job;
   recentJobs = [job, ...recentJobs.filter(r => r.id !== job.id)].slice(0, 6);
   writeLocal(recentJobsKey, recentJobs);
+  renderRecentDropdown();
   const backBar = element('div', '', 'mobile-back-bar');
   backBar.append(
     button('↑ Back to listings', () => returnToListings(job))
@@ -2471,6 +2674,17 @@ function showJob(job) {
     });
     moreList.append(copyBtn);
   }
+  const shareQuestBtn = button('🔗 Share quest link', async () => {
+    const deepUrl = syncShareUrl(true);
+    try {
+      await navigator.clipboard.writeText(deepUrl);
+      showToast('Shareable quest link copied ✓');
+    } catch {
+      message.textContent = deepUrl;
+    }
+    moreMenu.open = false;
+  });
+  moreList.append(shareQuestBtn);
   const copySumBtn = button('Copy summary', async () => {
     const summaryText = `${job.title} @ ${job.company || 'Employer'} (${loc.short}${pay ? ` · ${pay}` : ''})${apply ? `\n${apply}` : ''}`;
     try {
@@ -2532,6 +2746,65 @@ function showJob(job) {
 
   const children = [backBar, detailHero];
   const supportingDetails = [];
+
+  // #7 Better Vault Résumé Smart Nudge
+  if (resumeVault.length || resumeProfiles?.slots?.filter(s => s?.text?.trim()).length > 1) {
+    const curPct = pct ?? 0;
+    const candidates = [
+      ...resumeVault.map(v => ({ label: v.name, text: v.text, kind: 'vault' })),
+      ...(resumeProfiles?.slots || [])
+        .map((s, idx) => ({ label: s?.name || `Profile ${idx + 1}`, text: s?.text || '', kind: 'slot', idx }))
+        .filter(c => c.text.trim() && c.idx !== resumeProfiles.active),
+    ];
+    let bestAlt = null;
+    for (const cand of candidates) {
+      if (!cand.text || cand.text.trim() === resumeText.trim()) continue;
+      const altProf = resumeProfile(cand.text);
+      const altFit = analyzeJobFit(job, altProf);
+      const altPct = getGateRating(altFit, true).percent ?? 0;
+      if (altPct >= curPct + 12 && (!bestAlt || altPct > bestAlt.pct)) {
+        bestAlt = { ...cand, pct: altPct };
+      }
+    }
+    if (bestAlt) {
+      const nudge = element('div', '', 'fj-vault-nudge');
+      const delta = bestAlt.pct - curPct;
+      nudge.append(
+        element('span', `💡 Your "${bestAlt.label}" résumé scores ${bestAlt.pct}% (+${delta}%) on this quest.`),
+        button('Switch Résumé', () => {
+          if (bestAlt.kind === 'slot') {
+            resumeProfiles.active = bestAlt.idx;
+            writeLocal(resumeProfilesKey, resumeProfiles);
+          }
+          resumeDraft = bestAlt.text;
+          useResume();
+        }, 'mini-pill primary')
+      );
+      children.push(nudge);
+    }
+  }
+
+  // #16 Quick Pre-Save Memo in Job Detail
+  const memoWrap = element('div', '', 'fj-detail-memo');
+  const memoInput = document.createElement('input');
+  memoInput.type = 'text';
+  memoInput.maxLength = 240;
+  memoInput.placeholder = '📝 Private quest note (e.g. Referral via Alex, apply tonight — auto-saves to Pipeline)…';
+  memoInput.value = tracker.getNotes?.(job) || preSaveNotes.get(job.id) || '';
+  memoInput.setAttribute('aria-label', 'Private note for this job');
+  memoInput.addEventListener('change', () => {
+    const val = memoInput.value.trim();
+    if (val) preSaveNotes.set(job.id, val);
+    else preSaveNotes.delete(job.id);
+    if (tracker.isSaved(job)) {
+      tracker.setNotes?.(job, val);
+      showToast('Note saved to Pipeline ✓');
+    } else if (val) {
+      showToast('Note staged — will attach when saved or applied ✓');
+    }
+  });
+  memoWrap.append(memoInput);
+  children.push(memoWrap);
   if (pct !== null) {
     const gRank = rankTier.toUpperCase() + '-RANK';
     const gaugeBox = element('div', '', 'sl-gate-gauge sl-gate-gauge-slim');
@@ -2584,15 +2857,94 @@ function showJob(job) {
   const taxInfo = payInfo && !excludesPhilippines(job) ? estimatePhTakeHome(payInfo.phpMonthly) : null;
   if (taxInfo) {
     const taxBox = element('div', '', 'tax-box');
-    taxBox.append(
-      element('h4', `PH Take-Home Pay Estimator (Est. Gross ₱${taxInfo.grossPhp.toLocaleString()}/mo)`),
-      element(
-        'p',
-        `Freelance / Contractor (8% tax): ~₱${taxInfo.freelanceNet.toLocaleString()}/mo net (-₱${taxInfo.freelanceTax.toLocaleString()} tax) · Regular PH Employment (SSS/PhilHealth/Pag-IBIG + tax): ~₱${taxInfo.regularNet.toLocaleString()}/mo net`,
-        'tax-breakdown'
-      )
-    );
+    let hrsPerWeek = 40;
+    let fxAdjust = 1;
+    const taxTitle = element('h4', '');
+    const taxResult = element('p', '', 'tax-breakdown');
+    const controlsRow = element('div', '', 'fj-tax-controls');
+    controlsRow.append(element('span', 'Hours/wk:', 'fit-row-label'));
+    const hrBtns = [10, 20, 30, 40].map(h => {
+      const b = button(`${h}h`, () => {
+        hrsPerWeek = h;
+        hrBtns.forEach(x => x.setAttribute('aria-pressed', String(x.textContent === `${h}h`)));
+        recalcTax();
+      }, 'mini-pill');
+      b.setAttribute('aria-pressed', String(h === 40));
+      controlsRow.append(b);
+      return b;
+    });
+    if (!/₱|PHP/i.test(payInfo.raw || '')) {
+      const fxSelect = document.createElement('select');
+      fxSelect.className = 'fj-tax-fx';
+      fxSelect.setAttribute('aria-label', 'USD to PHP rate adjustment');
+      for (const [mult, lbl] of [['0.966', '₱56/$'], ['1', '₱58/$ (Std)'], ['1.034', '₱60/$']]) {
+        const opt = document.createElement('option');
+        opt.value = mult;
+        opt.textContent = lbl;
+        if (mult === '1') opt.selected = true;
+        fxSelect.append(opt);
+      }
+      fxSelect.addEventListener('change', () => {
+        fxAdjust = Number(fxSelect.value) || 1;
+        recalcTax();
+      });
+      controlsRow.append(fxSelect);
+    }
+    function recalcTax() {
+      const scaledGross = Math.round(payInfo.phpMonthly * (hrsPerWeek / 40) * fxAdjust);
+      const t = estimatePhTakeHome(scaledGross);
+      if (!t) return;
+      taxTitle.textContent = `PH Take-Home Pay Estimator (${hrsPerWeek}h/wk · Est. Gross ₱${t.grossPhp.toLocaleString()}/mo)`;
+      taxResult.textContent =
+        `Freelance / Contractor (8% tax): ~₱${t.freelanceNet.toLocaleString()}/mo net (-₱${t.freelanceTax.toLocaleString()} tax) · Regular PH Employment (SSS/PhilHealth/Pag-IBIG + tax): ~₱${t.regularNet.toLocaleString()}/mo net`;
+    }
+    recalcTax();
+    taxBox.append(taxTitle, controlsRow, taxResult);
     supportingDetails.push(taxBox);
+  }
+
+  // #1 Similar Quests Strip (3 related live roles from other companies)
+  const curCo = (job.company || '').trim().toLowerCase();
+  const titleWords = new Set(
+    String(job.title || '')
+      .toLowerCase()
+      .match(/[a-z0-9+#]{3,}/g) || []
+  );
+  if (titleWords.size && allJobs.length > 1) {
+    const similar = [];
+    for (const candidate of allJobs) {
+      if (candidate.id === job.id) continue;
+      if (curCo && (candidate.company || '').trim().toLowerCase() === curCo) continue;
+      if (hiddenIds.has(candidate.id)) continue;
+      const cWords = String(candidate.title || '').toLowerCase().match(/[a-z0-9+#]{3,}/g) || [];
+      let overlap = 0;
+      for (const w of cWords) if (titleWords.has(w)) overlap++;
+      if (overlap > 0) similar.push({ job: candidate, overlap });
+    }
+    similar.sort((a, b) => b.overlap - a.overlap || (b.job.date || 0) - (a.job.date || 0));
+    const topSim = similar.slice(0, 3);
+    if (topSim.length) {
+      const simSec = element('section', '', 'detail-section fj-similar-quests');
+      simSec.append(element('h4', 'Similar Live Quests'));
+      const simGrid = element('div', '', 'fj-similar-grid');
+      for (const { job: sJob } of topSim) {
+        const sPay = extractCompensation(sJob.description);
+        const sPayInfo = parseCompensationPhp(sJob.description);
+        const sFit = profile ? analyzeJobFit(sJob, profile) : null;
+        const sRate = getGateRating(sFit, Boolean(profile));
+        const cardBtn = button('', () => {
+          viewListing(sJob);
+          detail.scrollTo({ top: 0, behavior: 'smooth' });
+        }, 'fj-similar-card');
+        cardBtn.append(
+          element('strong', sJob.title),
+          element('small', [sJob.company, sRate.percent !== null ? `${sRate.tier.toUpperCase()} · ${sRate.percent}%` : '', sPay ? formatNormalizedPayBadge(sPay, sPayInfo) : ''].filter(Boolean).join(' · '))
+        );
+        simGrid.append(cardBtn);
+      }
+      simSec.append(simGrid);
+      supportingDetails.push(simSec);
+    }
   }
 
   if (job.company) {
@@ -2615,6 +2967,7 @@ function showJob(job) {
   const applicationBox = element('div', '', 'actions fj-application-actions');
   applicationBox.append(
     button('✨ Generate application', () => application.open(job), 'sl-gen-app-btn'),
+    button('⚔ Mock Boss', () => openPrepDialog(job, { focusBoss: true })),
     button('Prep & Follow-up', () => openPrepDialog(job))
   );
   children.push(applicationBox);
@@ -2761,21 +3114,22 @@ function updateGateRadar() {
   if (bar) bar.hidden = true;
 }
 
-function renderRadarView(matches, availableCount) {
+function renderRadarView(matches, availableCount, allEligibleMatches = null) {
   updateManaRadarSelection = renderManaRadar(byId('sl-mana-radar'), matches, {
     availableCount,
+    allMatches: allEligibleMatches || matches,
     mode: radarMode,
     worldEligibility: worldRadarEligibility,
     onWorldEligibility: nextEligibility => {
       worldRadarEligibility = nextEligibility;
       writeLocal(radarEligibilityKey, worldRadarEligibility);
-      renderRadarView(matches, availableCount);
+      renderRadarView(matches, availableCount, allEligibleMatches);
     },
     onMode: nextMode => {
       if (radarMode === nextMode) return;
       radarMode = nextMode;
       writeLocal(radarModeKey, radarMode);
-      renderRadarView(matches, availableCount);
+      renderRadarView(matches, availableCount, allEligibleMatches);
     },
     onLocationFilter: (placeName, groupId) => {
       if (!placeName || groupId === 'world') {
@@ -2898,7 +3252,12 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
   const matches = filterByGateRank(eligible);
   currentMatches = matches;
   currentSearch = { query: keyword, scope: searchScope.selectedOptions[0]?.textContent || 'All fields' };
-  renderRadarView(matches, eligible.length);
+  renderRadarView(matches, eligible.length, eligible);
+  updateDailyQuestToolbarPill();
+  try {
+    const syncedUrl = syncShareUrl(false);
+    window.history.replaceState(null, '', syncedUrl);
+  } catch {}
 
   const totalText = loading && !allJobs.length ? 'Loading…' : `${matches.length} ${matches.length === 1 ? 'job' : 'jobs'}`;
   byId('result-count').textContent = totalText;
@@ -2938,7 +3297,35 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
         }
       }
     }
-    results.replaceChildren(...matches.slice(0, visibleCount).map(makeRow));
+    // #2 Company Flood Grouping (max 2 per company unless expanded or searching by employer)
+    const displaySlice = [];
+    if (searchScope.value === 'employer' || source !== 'all') {
+      for (const m of matches.slice(0, visibleCount)) displaySlice.push(m);
+    } else {
+      const coTotals = new Map();
+      for (const m of matches) {
+        const ck = (m.job.company || '').trim().toLowerCase();
+        if (ck) coTotals.set(ck, (coTotals.get(ck) || 0) + 1);
+      }
+      const coSeen = new Map();
+      for (const m of matches) {
+        if (displaySlice.length >= visibleCount) break;
+        const ck = (m.job.company || '').trim().toLowerCase();
+        if (!ck || expandedCompanies.has(ck) || (coTotals.get(ck) || 0) <= 2) {
+          displaySlice.push(m);
+          continue;
+        }
+        const seen = (coSeen.get(ck) || 0) + 1;
+        coSeen.set(ck, seen);
+        if (seen < 2) {
+          displaySlice.push(m);
+        } else if (seen === 2) {
+          displaySlice.push({ ...m, floodExtraCount: (coTotals.get(ck) || 2) - 2, floodCompanyKey: ck });
+        }
+      }
+    }
+    results.replaceChildren(...displaySlice.map(makeRow));
+    renderBatchBar();
     return;
   }
 
@@ -2952,7 +3339,11 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
   else if (failedFeeds === feeds.length) copy = 'Live feeds could not load right now. Try Refresh or add a posting directly.';
   else if (gateRankFilter === 'SA' && !profile) copy = 'S/A-Rank filtering requires your résumé — upload it above or view all gates.';
   empty.append(element('p', copy));
-  if (!loading && hasSuggestions && location !== 'Anywhere') empty.append(button('Search all locations', () => { locationInput.value = 'Anywhere'; resetResults({ sync: true }); }));
+  const hasSuggestions = !loading && findJobsTools.view === 'all' && allJobs.length && filterOpts && suggestFilterChanges(empty, filterOpts);
+  if (!loading && gateRankFilter !== 'all') {
+    empty.append(button('Show all gates', () => setGateRankFilter('all'), 'primary'));
+  }
+  if (!loading && !hasSuggestions && location !== 'Anywhere') empty.append(button('Search all locations', () => { locationInput.value = 'Anywhere'; resetResults({ sync: true }); }));
   if (!selectedJob || (!keepOpenedJob && selectedJob.source !== 'Pasted posting')) {
     selectedJob = null;
     detail.replaceChildren(element('p', 'Choose a listing to inspect its details, or use + Add a posting above.', 'empty-detail'));
@@ -3336,6 +3727,23 @@ pasteDialog.addEventListener('click', event => {
   if (event.target === pasteDialog) pasteDialog.close();
 });
 
+byId('manual-auto-extract')?.addEventListener('click', () => {
+  const descField = manual.querySelector('[name="description"]');
+  const parsed = autoParsePastedPosting(descField?.value || '');
+  const titleField = manual.querySelector('[name="title"]');
+  const coField = manual.querySelector('[name="company"]');
+  const locField = manual.querySelector('[name="location"]');
+  const urlField = manual.querySelector('[name="url"]');
+  let filled = 0;
+  if (parsed.title && titleField && !titleField.value.trim()) { titleField.value = parsed.title; filled++; }
+  if (parsed.company && coField && !coField.value.trim()) { coField.value = parsed.company; filled++; }
+  if (parsed.location && locField && !locField.value.trim()) { locField.value = parsed.location; filled++; }
+  if (parsed.url && urlField && !urlField.value.trim()) { urlField.value = parsed.url; filled++; }
+  byId('manual-status').textContent = filled
+    ? `Auto-extracted ${filled} field${filled === 1 ? '' : 's'} from your pasted text ✓`
+    : 'Paste raw job text into Description first (empty fields will auto-fill).';
+});
+
 manual.addEventListener('submit', event => {
   event.preventDefault();
   const data = new FormData(manual);
@@ -3442,6 +3850,67 @@ function openFeedHealthDialog() {
   );
   body.append(summaryRow);
 
+  // #5 Custom Employer ATS Tracker
+  const customSec = element('section', '', 'sl-feed-health-sec fj-custom-ats-sec');
+  customSec.append(element('h4', '+ Track Custom Company ATS Board (Greenhouse, Lever, Ashby, Workable)'));
+  const customForm = element('div', '', 'fj-custom-ats-form');
+  const platSel = document.createElement('select');
+  for (const [val, lbl] of [['greenhouse', 'Greenhouse'], ['lever', 'Lever'], ['ashby', 'Ashby'], ['workable', 'Workable']]) {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = lbl;
+    platSel.append(o);
+  }
+  const slugIn = document.createElement('input');
+  slugIn.type = 'text';
+  slugIn.placeholder = 'Board slug or URL (e.g. linear, figma, canva)';
+  slugIn.maxLength = 120;
+  const addBoardBtn = button('+ Track ATS', async () => {
+    const entry = buildCustomAtsFeed(platSel.value, slugIn.value);
+    if (!entry) { showToast('Enter a valid company ATS slug'); return; }
+    if (feeds.some(f => f.url === entry.url)) { showToast(`${entry.name} is already tracked`); return; }
+    addBoardBtn.disabled = true;
+    addBoardBtn.textContent = 'Checking…';
+    try {
+      const items = await loadFeed(entry);
+      cachedFeeds.set(entry.url, items);
+      feedHealth[entry.url] = { fails: 0, lastFailAt: 0 };
+      feeds.unshift(entry);
+      customAtsFeeds.unshift(entry);
+      writeLocal(customAtsKey, customAtsFeeds);
+      const dedupedNow = dedupeJobs([...cachedFeeds.values()].flat());
+      await applyFeedSnapshot(dedupedNow, new Set([entry.url]), { redraw: true });
+      showToast(`Added ${entry.name} (${items.length} live roles) ✓`);
+      openFeedHealthDialog();
+    } catch {
+      showToast(`Could not reach ${platSel.value} board "${slugIn.value.trim()}". Check the slug.`);
+      addBoardBtn.disabled = false;
+      addBoardBtn.textContent = '+ Track ATS';
+    }
+  }, 'primary');
+  customForm.append(platSel, slugIn, addBoardBtn);
+  customSec.append(customForm);
+  if (customAtsFeeds.length) {
+    const customChips = element('div', '', 'sl-feed-health-grid');
+    for (const cf of customAtsFeeds) {
+      const chip = element('span', '', 'saved-chip');
+      chip.append(
+        element('span', `★ ${cf.name} (${cf.kind})`),
+        button('×', () => {
+          customAtsFeeds = customAtsFeeds.filter(x => x.url !== cf.url);
+          writeLocal(customAtsKey, customAtsFeeds);
+          const idx = feeds.findIndex(x => x.url === cf.url);
+          if (idx >= 0) feeds.splice(idx, 1);
+          cachedFeeds.delete(cf.url);
+          openFeedHealthDialog();
+        })
+      );
+      customChips.append(chip);
+    }
+    customSec.append(customChips);
+  }
+  body.append(customSec);
+
   if (failed.length) {
     const failSec = element('section', '', 'sl-feed-health-sec');
     failSec.append(element('h4', `Failed or Timed-Out Feeds (${failed.length})`));
@@ -3470,7 +3939,7 @@ byId('feed-health-btn')?.addEventListener('click', openFeedHealthDialog);
 byId('feed-status')?.addEventListener('click', openFeedHealthDialog);
 
 let prepDialog = null;
-function openPrepDialog(job) {
+function openPrepDialog(job, { focusBoss = false } = {}) {
   if (!prepDialog) {
     prepDialog = document.createElement('dialog');
     prepDialog.className = 'application-dialog';
@@ -3642,6 +4111,11 @@ function openPrepDialog(job) {
     };
   }
   prepDialog.showModal();
+  if (focusBoss) {
+    setTimeout(() => {
+      prepDialog.querySelector('.sl-boss-arena')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  }
 }
 
 window.addEventListener('focus', () => {
@@ -6422,9 +6896,180 @@ document.addEventListener('pointermove', event => {
  
 function saveFromFindJobs(job) {
   const saved = tracker.save(job);
-  if (saved) jobHunt.remember(job);
+  if (saved) {
+    jobHunt.remember(job);
+    const memo = preSaveNotes.get(job.id);
+    if (memo) tracker.setNotes?.(job, memo);
+  }
   return saved;
 }
+
+// #20 Collapsible Filter Dock
+const collapseFiltersBtn = byId('collapse-filters-btn');
+const filterDockBody = byId('filter-dock-body');
+let filtersCollapsed = Boolean(readLocal('gatework-filters-collapsed', false));
+function syncFiltersCollapsed() {
+  if (!filterDockBody || !collapseFiltersBtn) return;
+  filterDockBody.hidden = filtersCollapsed;
+  collapseFiltersBtn.setAttribute('aria-expanded', String(!filtersCollapsed));
+  collapseFiltersBtn.textContent = filtersCollapsed ? '▼ Expand filters' : '▲ Compact';
+  byId('filters')?.classList.toggle('is-collapsed', filtersCollapsed);
+  updateFilterBadges();
+}
+syncFiltersCollapsed();
+collapseFiltersBtn?.addEventListener('click', () => {
+  filtersCollapsed = !filtersCollapsed;
+  writeLocal('gatework-filters-collapsed', filtersCollapsed);
+  syncFiltersCollapsed();
+});
+
+// #3 Share Search Deep-Link Button + URL Hydration on Boot
+byId('share-search-btn')?.addEventListener('click', async () => {
+  const deepUrl = syncShareUrl(false);
+  try {
+    await navigator.clipboard.writeText(deepUrl);
+    showToast('Shareable search link copied ✓');
+  } catch {
+    showToast(deepUrl);
+  }
+});
+
+(function hydrateFromUrlParams() {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    let touched = false;
+    if (sp.has('q')) { role.value = sp.get('q') || ''; touched = true; }
+    if (sp.has('loc') && [...locationInput.options].some(o => o.value === sp.get('loc') || o.text === sp.get('loc'))) {
+      locationInput.value = sp.get('loc');
+      touched = true;
+    }
+    if (sp.has('mode') && ['all', 'remote', 'onsite'].includes(sp.get('mode'))) {
+      workMode = sp.get('mode');
+      document.querySelectorAll('#work-mode-group [data-work-mode]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b.dataset.workMode === workMode));
+      });
+      touched = true;
+    }
+    if (sp.has('rank') && radarRankFilters.has(sp.get('rank'))) {
+      gateRankFilter = sp.get('rank');
+      syncGateRankButtons();
+      touched = true;
+    }
+    const targetJobId = sp.get('job');
+    if (targetJobId) {
+      const found = allJobs.find(j => j.id === targetJobId);
+      if (found) viewListing(found);
+    }
+    if (touched) {
+      updateFilterBadges();
+      resetResults({ sync: false });
+    }
+  } catch {}
+})();
+
+// #6 1-Click Export Current Matches to CSV
+byId('fj-export-csv')?.addEventListener('click', () => {
+  if (!currentMatches.length) {
+    showToast('No matching jobs to export');
+    return;
+  }
+  const csvEsc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const header = ['Title', 'Company', 'Location', 'Setup', 'Est_PHP_Monthly', 'Disclosed_Pay', 'PH_Eligibility', 'Shift_PHT', 'Gate_Rank', 'Source', 'Apply_URL'].join(',');
+  const rows = currentMatches.map(m => {
+    const j = m.job;
+    const loc = formatJobLocation(j);
+    const rawPay = extractCompensation(j.description);
+    const pInfo = parseCompensationPhp(j.description);
+    const rate = getGateRating(m.resumeMatch, Boolean(profile));
+    const shift = detectPhShiftMeta(j)?.label || '';
+    return [
+      j.title,
+      j.company,
+      loc.short,
+      loc.workplace || (isRemoteJob(j) ? 'Remote' : ''),
+      pInfo?.phpMonthly || '',
+      rawPay || '',
+      jobEligibility(j).label,
+      shift,
+      rate.percent !== null ? `${rate.tier.toUpperCase()}-RANK (${rate.percent}%)` : '',
+      j.source || '',
+      externalUrl(j.applyUrl || j.url) || '',
+    ].map(csvEsc).join(',');
+  });
+  const blob = new Blob(['\uFEFF' + [header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `gatework-matches-${getPhtDateString()}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1200);
+  showToast(`Exported ${currentMatches.length} matches to CSV ✓`);
+});
+
+// #17 Bulk Multi-Select Mode
+function renderBatchBar() {
+  const bar = byId('fj-batch-bar');
+  const toggle = byId('fj-batch-toggle');
+  if (toggle) toggle.setAttribute('aria-pressed', String(batchMode));
+  if (!bar) return;
+  bar.hidden = !batchMode;
+  if (!batchMode) return;
+  const count = batchSelectedIds.size;
+  bar.replaceChildren(
+    element('span', `${count} selected`),
+    button('Select Visible', () => {
+      for (const row of results.querySelectorAll('.job-row')) {
+        if (row.dataset.jobId) batchSelectedIds.add(row.dataset.jobId);
+      }
+      renderResults();
+    }, 'mini-pill'),
+    button(`Save Selected (${count})`, () => {
+      let savedCount = 0;
+      for (const id of batchSelectedIds) {
+        const found = currentMatches.find(m => m.job.id === id)?.job;
+        if (found && saveFromFindJobs(found)) savedCount++;
+      }
+      batchSelectedIds.clear();
+      renderResults();
+      showToast(`Saved ${savedCount} quest${savedCount === 1 ? '' : 's'} to Pipeline ✓`);
+    }, 'mini-pill primary'),
+    button(`Hide Selected (${count})`, () => {
+      let hiddenCount = 0;
+      for (const id of batchSelectedIds) {
+        const found = currentMatches.find(m => m.job.id === id)?.job;
+        if (found) {
+          hiddenIds.add(found.id);
+          hiddenLabels.set(found.id, found.title);
+          hiddenCount++;
+        }
+      }
+      writeLocal(hiddenJobsKey, [...hiddenIds]);
+      writeLocal(hiddenLabelsKey, [...hiddenLabels]);
+      batchSelectedIds.clear();
+      renderSavedSearches();
+      renderResults();
+      showToast(`Hid ${hiddenCount} listing${hiddenCount === 1 ? '' : 's'}`);
+    }, 'mini-pill'),
+    button('Done', () => {
+      batchMode = false;
+      batchSelectedIds.clear();
+      renderResults();
+    }, 'mini-pill')
+  );
+}
+
+byId('fj-batch-toggle')?.addEventListener('click', () => {
+  batchMode = !batchMode;
+  if (!batchMode) batchSelectedIds.clear();
+  renderResults();
+});
+
+// #19 Daily Quest Pill click -> open Pipeline Daily Quest
+byId('fj-daily-quest-pill')?.addEventListener('click', () => {
+  setActivePage('pipeline');
+  byId('sl-daily-quest-mount')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+updateDailyQuestToolbarPill();
+renderRecentDropdown();
 
 const jobHunt = initJobHunt({
   huntMount: document.querySelector('#live-jobs .sl-live-actions'),

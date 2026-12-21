@@ -820,18 +820,40 @@ export function renderManaRadar(container, matches, opts = {}) {
     activeRank = 'all',
     onRankFilter,
     onLocationFilter,
+    getRating,
+    hasResume = false,
+    allMatches = null,
     selectedId = '',
     newIds = new Set(),
     pulseUntil = 0,
     describeJob,
     isSaved = () => false,
   } = opts;
-  const top = (matches || []).slice(0, 14);
-  if (!top.length) {
+  const pool = Array.isArray(allMatches) && allMatches.length ? allMatches : (matches || []);
+  const displayList = (matches && matches.length) ? matches : pool;
+  const top = displayList.slice(0, 14);
+  if (!top.length && !pool.length) {
     container.hidden = true;
     return noopSelect;
   }
   container.hidden = false;
+
+  const rateEntry = m => {
+    if (typeof getRating === 'function') {
+      const r = getRating(m);
+      if (r && r.percent !== null && Number.isFinite(r.percent)) {
+        const tier = String(r.tier || 'c').toLowerCase();
+        return { tier, rank: tier.toUpperCase(), score: Math.round(r.percent), ranked: true };
+      }
+      return { tier: 'unranked', rank: 'GATE', score: null, ranked: false };
+    }
+    if (hasResume && typeof m?.resumeMatch === 'number' && Number.isFinite(m.resumeMatch)) {
+      const pct = Math.min(98, Math.max(12, Math.round(m.resumeMatch * 2.1)));
+      const tier = pct >= 80 ? 's' : pct >= 60 ? 'a' : pct >= 40 ? 'b' : 'c';
+      return { tier, rank: tier.toUpperCase(), score: pct, ranked: true };
+    }
+    return { tier: 'unranked', rank: 'GATE', score: null, ranked: false };
+  };
 
   const modeTabsHtml = onMode
     ? `<div class="sl-radar-mode-tabs" role="group" aria-label="Radar mode">
@@ -842,7 +864,16 @@ export function renderManaRadar(container, matches, opts = {}) {
 
   if (mode === 'world') {
     container.classList.add('is-world-mode');
-    const worldApi = renderWorldRadar(matches, job => onSelectJob?.(job), { newIds, pulseUntil, describeJob, isSaved, onLocationFilter });
+    const worldEntries = displayList.map(m => {
+      const r = rateEntry(m);
+      return {
+        ...m,
+        tier: r.tier,
+        percent: r.score,
+        label: r.ranked ? `${r.rank}-RANK · ${r.score}%` : 'LIVE GATE',
+      };
+    });
+    const worldApi = renderWorldRadar(worldEntries, job => onSelectJob?.(job), { newIds, pulseUntil, describeJob, isSaved, onLocationFilter });
     container.replaceChildren();
     if (modeTabsHtml) {
       const bar = document.createElement('div');
@@ -861,32 +892,49 @@ export function renderManaRadar(container, matches, opts = {}) {
   }
 
   container.classList.remove('is-world-mode');
-  const resolveScore = (m, idx) => {
-    if (typeof m.resumeMatch === 'number' && m.resumeMatch >= 10) {
-      return Math.min(98, Math.max(18, Math.round(m.resumeMatch * 2.1)));
-    }
-    if (typeof m.resumeMatch?.score === 'number' && m.resumeMatch.score > 0) {
-      return Math.round(m.resumeMatch.score);
-    }
-    return Math.max(35, 84 - idx * 4);
-  };
+  const poolRated = pool.map(rateEntry);
+  const sCount = poolRated.filter(r => r.tier === 's').length;
+  const aCount = poolRated.filter(r => r.tier === 'a').length;
+  const bCount = poolRated.filter(r => r.tier === 'b').length;
+  const cCount = poolRated.filter(r => r.tier === 'c').length;
+  const anyRanked = poolRated.some(r => r.ranked);
 
-  const scored = top.map((m, idx) => ({ item: m, score: resolveScore(m, idx), idx }));
+  const scored = top.map((m, idx) => ({ item: m, ...rateEntry(m), idx }));
   const blipsHtml = scored
-    .map(({ item: m, score, idx }) => {
-      const rank = score >= 80 ? 'S' : score >= 60 ? 'A' : 'B';
-      const radiusPct = Math.max(12, Math.min(44, 46 - ((score - 25) / 75) * 32));
+    .map(({ item: m, tier, rank, score, ranked, idx }) => {
+      const radiusPct = ranked
+        ? Math.max(12, Math.min(44, 46 - ((score - 12) / 86) * 32))
+        : Math.max(16, Math.min(42, 18 + (idx % 5) * 6));
       const angleRad = ((idx * 137.5) % 360) * (Math.PI / 180);
       const x = 50 + Math.cos(angleRad) * radiusPct;
       const y = 50 + Math.sin(angleRad) * radiusPct;
       const pressed = selectedId && m.job.id === selectedId ? 'true' : 'false';
       const isNew = newIds?.has?.(m.job.id) ? ' sl-radar-blip-new' : '';
-      return `<button type="button" class="sl-radar-blip is-${rank.toLowerCase()}${isNew}" data-rank-tier="${rank.toLowerCase()}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="[${rank}-RANK · ${score}%] ${String(m.job.title || '').replaceAll('"', '&quot;')} @ ${String(m.job.company || '').replaceAll('"', '&quot;')}" aria-label="${rank}-Rank gate: ${String(m.job.title || '').replaceAll('"', '&quot;')}"><span class="sl-radar-marker"></span></button>`;
+      const blipClass = ranked ? `is-${tier}` : 'is-b';
+      const tagText = ranked ? `[${rank}-RANK · ${score}%]` : '[LIVE GATE]';
+      const safeTitle = String(m.job.title || '').replaceAll('"', '&quot;');
+      const safeCo = String(m.job.company || '').replaceAll('"', '&quot;');
+      return `<button type="button" class="sl-radar-blip ${blipClass}${isNew}" data-rank-tier="${tier}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="${tagText} ${safeTitle} @ ${safeCo}" aria-label="${tagText} ${safeTitle}"><span class="sl-radar-marker"></span></button>`;
     })
     .join('');
 
-  const sCount = scored.filter(s => s.score >= 80).length;
-  const aCount = scored.filter(s => s.score >= 60 && s.score < 80).length;
+  const countsHeadline = anyRanked
+    ? `${sCount} S-RANK · ${aCount} A-RANK · ${bCount} B-RANK`
+    : `${displayList.length} LIVE GATES · ADD RÉSUMÉ FOR S/A/B/C RANKING`;
+
+  const legendHtml = anyRanked
+    ? `<div class="sl-radar-legend" role="group" aria-label="Filter by Mana Gate Rank">
+        <button type="button" class="sl-radar-rank-btn${activeRank === 'S' ? ' is-active' : ''}" data-radar-rank="S" aria-pressed="${activeRank === 'S'}"><i class="dot-s" data-rank-tier="s"></i> S-Rank (${sCount})</button>
+        <button type="button" class="sl-radar-rank-btn${activeRank === 'A' ? ' is-active' : ''}" data-radar-rank="A" aria-pressed="${activeRank === 'A'}"><i class="dot-a" data-rank-tier="a"></i> A-Rank (${aCount})</button>
+        <button type="button" class="sl-radar-rank-btn${activeRank === 'B' ? ' is-active' : ''}" data-radar-rank="B" aria-pressed="${activeRank === 'B'}"><i class="dot-b" data-rank-tier="b"></i> B-Rank (${bCount})</button>
+        ${cCount ? `<button type="button" class="sl-radar-rank-btn${activeRank === 'C' ? ' is-active' : ''}" data-radar-rank="C" aria-pressed="${activeRank === 'C'}">C-Rank (${cCount})</button>` : ''}
+        ${activeRank !== 'all' ? `<button type="button" class="sl-radar-rank-btn is-reset" data-radar-rank="all">✕ Show All (${pool.length})</button>` : ''}
+      </div>`
+    : `<div class="sl-radar-legend" role="group" aria-label="Filter Live Gates">
+        <button type="button" class="sl-radar-rank-btn${activeRank === 'fresh' ? ' is-active' : ''}" data-radar-rank="fresh" aria-pressed="${activeRank === 'fresh'}">⚡ 24h Fresh</button>
+        <button type="button" class="sl-radar-rank-btn${activeRank === 'pay' ? ' is-active' : ''}" data-radar-rank="pay" aria-pressed="${activeRank === 'pay'}">💰 Disclosed Pay</button>
+        ${activeRank !== 'all' ? `<button type="button" class="sl-radar-rank-btn is-reset" data-radar-rank="all">✕ Show All</button>` : ''}
+      </div>`;
 
   container.innerHTML = `
       <div class="sl-radar-dish" aria-label="Live Mana Gate Radar">
@@ -901,16 +949,11 @@ export function renderManaRadar(container, matches, opts = {}) {
       <div class="sl-radar-info">
         <div class="sl-radar-head">
           <strong>◈ MANA GATE RADAR</strong>
-          <span class="sl-radar-counts">${sCount} S-RANK · ${aCount} A-RANK DETECTED</span>
+          <span class="sl-radar-counts">${countsHeadline}</span>
           ${modeTabsHtml}
         </div>
-        <p id="sl-radar-readout">Hover a blip to preview · Click a rank pill below to filter the quest list.</p>
-        <div class="sl-radar-legend" role="group" aria-label="Filter by Mana Gate Rank">
-          <button type="button" class="sl-radar-rank-btn${activeRank === 'S' ? ' is-active' : ''}" data-radar-rank="S" aria-pressed="${activeRank === 'S'}"><i class="dot-s" data-rank-tier="s"></i> S-Rank (80%+)</button>
-          <button type="button" class="sl-radar-rank-btn${activeRank === 'A' ? ' is-active' : ''}" data-radar-rank="A" aria-pressed="${activeRank === 'A'}"><i class="dot-a" data-rank-tier="a"></i> A-Rank (60%+)</button>
-          <button type="button" class="sl-radar-rank-btn${activeRank === 'B' ? ' is-active' : ''}" data-radar-rank="B" aria-pressed="${activeRank === 'B'}"><i class="dot-b" data-rank-tier="b"></i> B-Rank Gate</button>
-          ${activeRank !== 'all' ? `<button type="button" class="sl-radar-rank-btn is-reset" data-radar-rank="all">✕ Show All</button>` : ''}
-        </div>
+        <p id="sl-radar-readout">${anyRanked ? 'Hover a blip to preview · Click a rank pill below to filter the quest list.' : 'Upload your résumé in Résumé Vault above to unlock S/A/B/C match ranks.'}</p>
+        ${legendHtml}
       </div>
     `;
 
@@ -930,21 +973,20 @@ export function renderManaRadar(container, matches, opts = {}) {
   const blips = [...container.querySelectorAll('[data-radar-idx]')];
   blips.forEach(btn => {
     const idx = Number(btn.dataset.radarIdx);
-    const item = top[idx];
+    const entry = scored[idx];
+    const item = entry?.item;
     if (!item) return;
     const showPreview = () => {
-      const entry = scored[idx];
-      const rank = entry?.score >= 80 ? 'S' : entry?.score >= 60 ? 'A' : 'B';
       const meta = describeJob ? describeJob(item.job) : {};
+      const prefix = entry.ranked ? `[${entry.rank}-RANK · ${entry.score}%]` : '[LIVE GATE]';
       if (readout) {
-        const sc = entry ? `[${rank}-RANK · ${entry.score}%] ` : '';
-        readout.textContent = `LOCKED: ${sc}${item.job.title} @ ${item.job.company || 'Employer'}`;
+        readout.textContent = `LOCKED: ${prefix} ${item.job.title} @ ${item.job.company || 'Employer'}`;
       }
       if (tooltip) {
         tooltip.hidden = false;
         tooltip.replaceChildren();
         const strong = document.createElement('strong');
-        strong.textContent = `[${rank} · ${entry?.score || 0}%] ${item.job.title}`;
+        strong.textContent = `${prefix} ${item.job.title}`;
         const sub = document.createElement('span');
         sub.textContent = [item.job.company, meta.pay !== 'Not disclosed' ? meta.pay : '', meta.eligibility].filter(Boolean).join(' · ');
         tooltip.append(strong, sub);
