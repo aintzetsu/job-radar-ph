@@ -113,6 +113,15 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
     (secondary ? moreOptions : views).append(toggle);
   }
   views.append(moreViews);
+  document.addEventListener('pointerdown', e => {
+    if (moreViews.open && !moreViews.contains(e.target)) moreViews.open = false;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && moreViews.open) moreViews.open = false;
+  });
+  window.addEventListener('hashchange', () => {
+    if (moreViews.open) moreViews.open = false;
+  });
   const openCompare = button('', () => {
     renderCompare();
     drawer.showModal();

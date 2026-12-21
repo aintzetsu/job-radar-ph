@@ -16,6 +16,7 @@
  */
 
 import { CLASS_PROFILES, getClassRosterMeta, getMythicEvolution, isEvolvedClass } from './gamify.js';
+import { renderWorldRadar } from './world-radar.js';
 
 export const SOLO_STATE_KEY = 'gatework-solo-system-v1';
 export const AWAKENED_INTRO_KEY = 'gatework-awakened-intro-v1';
@@ -807,15 +808,53 @@ export function openExtractionModal({ job, status, hunterClass, audio, onConfirm
   if (!dlg.open) dlg.showModal();
 }
 
-/** #7 Render Interactive Live Mana Gate Radar Scanner SVG/DOM inside #sl-mana-radar. */
-export function renderManaRadar(container, matches, { onSelectJob } = {}) {
-  if (!container) return;
+/** #7 Render Interactive Live Mana Gate Radar & World Radar inside #sl-mana-radar. */
+export function renderManaRadar(container, matches, opts = {}) {
+  const noopSelect = () => {};
+  noopSelect.highlight = () => {};
+  if (!container) return noopSelect;
+  const {
+    onSelectJob,
+    mode = 'mana',
+    onMode,
+    selectedId = '',
+    newIds = new Set(),
+    pulseUntil = 0,
+    describeJob,
+    isSaved = () => false,
+  } = opts;
   const top = (matches || []).slice(0, 14);
   if (!top.length) {
     container.hidden = true;
-    return;
+    return noopSelect;
   }
   container.hidden = false;
+
+  const modeTabsHtml = onMode
+    ? `<div class="sl-radar-mode-tabs" role="group" aria-label="Radar mode">
+        <button type="button" class="mini-pill${mode !== 'world' ? ' is-active' : ''}" data-radar-mode="mana" aria-pressed="${mode !== 'world'}">◈ Mana Radar</button>
+        <button type="button" class="mini-pill${mode === 'world' ? ' is-active' : ''}" data-radar-mode="world" aria-pressed="${mode === 'world'}">🌍 World Radar</button>
+      </div>`
+    : '';
+
+  if (mode === 'world') {
+    const worldApi = renderWorldRadar(matches, job => onSelectJob?.(job), { newIds, pulseUntil, describeJob, isSaved });
+    container.replaceChildren();
+    if (modeTabsHtml) {
+      const bar = document.createElement('div');
+      bar.className = 'sl-radar-head';
+      bar.innerHTML = `<strong>🌍 WORLD GATE RADAR</strong>${modeTabsHtml}`;
+      bar.querySelectorAll('[data-radar-mode]').forEach(btn => {
+        btn.addEventListener('click', () => onMode?.(btn.dataset.radarMode));
+      });
+      container.append(bar);
+    }
+    container.append(worldApi.root);
+    if (selectedId) worldApi.select?.(selectedId);
+    const updateWorld = id => worldApi.select?.(id);
+    updateWorld.highlight = id => worldApi.highlight?.(id);
+    return updateWorld;
+  }
 
   const resolveScore = (m, idx) => {
     if (typeof m.resumeMatch === 'number' && m.resumeMatch >= 10) {
@@ -831,12 +870,13 @@ export function renderManaRadar(container, matches, { onSelectJob } = {}) {
   const blipsHtml = scored
     .map(({ item: m, score, idx }) => {
       const rank = score >= 80 ? 'S' : score >= 60 ? 'A' : 'B';
-      // Higher match = closer to radar center!
       const radiusPct = Math.max(12, Math.min(44, 46 - ((score - 25) / 75) * 32));
       const angleRad = ((idx * 137.5) % 360) * (Math.PI / 180);
       const x = 50 + Math.cos(angleRad) * radiusPct;
       const y = 50 + Math.sin(angleRad) * radiusPct;
-      return `<button type="button" class="sl-radar-blip is-${rank.toLowerCase()}" data-radar-idx="${idx}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="[${rank}-RANK · ${score}%] ${String(m.job.title || '').replaceAll('"', '&quot;')} @ ${String(m.job.company || '').replaceAll('"', '&quot;')}" aria-label="${rank}-Rank gate: ${String(m.job.title || '').replaceAll('"', '&quot;')}"></button>`;
+      const pressed = selectedId && m.job.id === selectedId ? 'true' : 'false';
+      const isNew = newIds?.has?.(m.job.id) ? ' sl-radar-blip-new' : '';
+      return `<button type="button" class="sl-radar-blip is-${rank.toLowerCase()}${isNew}" data-radar-idx="${idx}" data-job-id="${String(m.job.id || '').replaceAll('"', '&quot;')}" aria-pressed="${pressed}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="[${rank}-RANK · ${score}%] ${String(m.job.title || '').replaceAll('"', '&quot;')} @ ${String(m.job.company || '').replaceAll('"', '&quot;')}" aria-label="${rank}-Rank gate: ${String(m.job.title || '').replaceAll('"', '&quot;')}"><span class="sl-radar-marker"></span></button>`;
     })
     .join('');
 
@@ -856,6 +896,7 @@ export function renderManaRadar(container, matches, { onSelectJob } = {}) {
       <div class="sl-radar-head">
         <strong>◈ MANA GATE RADAR</strong>
         <span class="sl-radar-counts">${sCount} S-RANK · ${aCount} A-RANK DETECTED</span>
+        ${modeTabsHtml}
       </div>
       <p id="sl-radar-readout">Click any glowing mana blip to lock onto that Dungeon Gate immediately.</p>
       <div class="sl-radar-legend">
@@ -866,8 +907,13 @@ export function renderManaRadar(container, matches, { onSelectJob } = {}) {
     </div>
   `;
 
+  container.querySelectorAll('[data-radar-mode]').forEach(btn => {
+    btn.addEventListener('click', () => onMode?.(btn.dataset.radarMode));
+  });
+
   const readout = container.querySelector('#sl-radar-readout');
-  container.querySelectorAll('[data-radar-idx]').forEach(btn => {
+  const blips = [...container.querySelectorAll('[data-radar-idx]')];
+  blips.forEach(btn => {
     const idx = Number(btn.dataset.radarIdx);
     const item = top[idx];
     if (!item) return;
@@ -880,6 +926,18 @@ export function renderManaRadar(container, matches, { onSelectJob } = {}) {
     });
     btn.addEventListener('click', () => onSelectJob?.(item.job));
   });
+
+  const updateSelection = jobId => {
+    for (const btn of blips) {
+      btn.setAttribute('aria-pressed', String(Boolean(jobId && btn.dataset.jobId === jobId)));
+    }
+  };
+  updateSelection.highlight = jobId => {
+    for (const btn of blips) {
+      btn.classList.toggle('is-highlighted', Boolean(jobId && btn.dataset.jobId === jobId));
+    }
+  };
+  return updateSelection;
 }
 
 /** #11 Export 1200x630 "GATE CLEARED!" Social Victory Card PNG (LinkedIn / Discord ready). */
