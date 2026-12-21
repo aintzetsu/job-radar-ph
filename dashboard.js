@@ -6014,7 +6014,7 @@ function saveFromFindJobs(job) {
 
 const jobHunt = initJobHunt({
   huntMount: document.querySelector('#live-jobs .sl-live-actions'),
-  outcomesMount: byId('application-tracker'),
+  outcomesMount: byId('application-tracker')?.querySelector('.tracker-view-switch') || byId('application-tracker'),
   getMatches: () => currentMatches,
   getCriteria: () => [currentSearch.query, currentSearch.scope, locationInput.value, sourceInput.value, workMode, age.value, findJobsTools.view].join('|'),
   getSearch: job => currentMatches.some(item => item.job.id === job.id) ? currentSearch : openedSearch?.id === job.id ? openedSearch.search : null,

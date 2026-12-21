@@ -160,6 +160,12 @@ export function initJobHunt(options) {
   }
 
   options.huntMount.prepend(button('Tonight’s Hunt', openHunt));
-  options.outcomesMount.before(button('Search outcomes', openOutcomes));
+  const outcomesBtn = button('Search outcomes', openOutcomes);
+  if (options.outcomesMount?.classList?.contains('tracker-view-switch')) {
+    outcomesBtn.className = 'tracker-pill';
+    options.outcomesMount.append(outcomesBtn);
+  } else {
+    options.outcomesMount.before(outcomesBtn);
+  }
   return { remember };
 }

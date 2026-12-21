@@ -702,7 +702,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   const statusBanner = element('div', 'sl-status-banner', '[ STATUS WINDOW · HUNTER QUEST LOG ]');
   container.classList.add('application-tracker');
   container.setAttribute('aria-labelledby', heading.id);
-  container.replaceChildren(statusBanner, bar, note, rankCard, pulseCard, funnelBar, analyticsBar, toolbar, overdueBanner, list, board, outreachPane, empty, feedback);
+  container.replaceChildren(statusBanner, rankCard, pulseCard, bar, note, funnelBar, analyticsBar, toolbar, overdueBanner, list, board, outreachPane, empty, feedback);
 
   function normalizeList(parsed) {
     if (!Array.isArray(parsed)) return [];
