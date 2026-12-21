@@ -83,7 +83,10 @@ function stripInlineMarkdown(line) {
   return cleanMarkdownHeading(line).replace(/\*\*([^*]+)\*\*/g, '$1');
 }
 
-function classifyLine(line, index, totalLines, kind) {
+const dateOnlyRe = /^\(?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}(?:\s*[-–—to]+\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}|present|current|now))?\)?$/i;
+const expSectionRe = /^(?:work\s+experience|professional\s+experience|employment\s+history|experience|projects|education|education and awards)$/i;
+
+function classifyLine(line, index, totalLines, kind, ctx = {}) {
   const plain = stripInlineMarkdown(line).trim();
   if (!plain) return { role: 'blank', plain: '' };
   if (kind === 'resume' && index === 0) return { role: 'name', plain };
@@ -99,6 +102,7 @@ function classifyLine(line, index, totalLines, kind) {
   }
   if (/^(?:Applying for|Target Role:|Re:)\s+/i.test(plain)) return { role: 'target', plain };
   if (kind === 'resume' && isHeading(plain)) return { role: 'section', plain: plain.replace(/[:\s]+$/, '').toUpperCase() };
+  if (kind === 'resume' && dateOnlyRe.test(plain)) return { role: 'date', plain };
   if (
     kind === 'resume' &&
     !bullet.test(plain) &&
@@ -106,9 +110,9 @@ function classifyLine(line, index, totalLines, kind) {
     !/^[a-z]/.test(plain) &&
     !/,\s*[^,]+,/.test(plain) &&
     (/\s\|\s/.test(plain) ||
-      /\b(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|present|current)\b/i.test(plain) ||
-      /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(?:19|20)\d{2}\b/i.test(plain) ||
-      (/\s[—–]\s/.test(plain) && !/[.!?]$/.test(plain)))
+      (ctx.inExperience &&
+        !/[.!?]$/.test(plain) &&
+        (ctx.nextIsDate || ctx.nextIsBullet || ctx.afterBreak || /\s[—–]\s/.test(plain))))
   ) {
     return { role: 'subheading', plain };
   }
@@ -255,7 +259,7 @@ function normalizeResumeLines(rawLines) {
   return out;
 }
 
-const skillsHeading = /^(skills|additional skills|technical skills)$/i;
+const skillsHeading = /^(skills|additional skills|technical skills|core competencies)$/i;
 const summaryHeading = /^(summary|professional summary|profile|objective)$/i;
 
 function reorderSkillsLines(lines, keywords) {
@@ -329,8 +333,9 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
   const opening = prioritized.findIndex(isHeading);
   const insertAt = opening > 0 ? opening : applicant ? 1 : 0;
   const hasExistingBullets = prioritized.some(line => bullet.test(line));
+  const hasExperienceSection = prioritized.some(line => isHeading(line) && expSectionRe.test(stripInlineMarkdown(line).replace(/[:\s]+$/, '')));
   const target = ['', 'Target Role: ' + title + (company ? ' — ' + company : ''), ''];
-  if (evidence.length && !hasExistingBullets) {
+  if (evidence.length && !hasExistingBullets && !hasExperienceSection) {
     target.push('Relevant Experience Highlights', ...evidence.slice(0, 2).map(formatBulletLine), '');
   }
   prioritized.splice(insertAt, 0, ...target);
@@ -1077,12 +1082,15 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
 
   function insertKeywordsIntoDraft(words) {
     if (!words || !words.length) return;
-    const kwList = words.join(', ');
     let next = draft[kind] || '';
-    if (/^(?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)\b/im.test(next)) {
-      next = next.replace(/^((?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)[^\n]*\n+)([^\n]+)/im, `$1$2, ${kwList}`);
+    const existingLower = next.toLowerCase();
+    const fresh = words.filter(w => !new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(existingLower));
+    if (!fresh.length) return;
+    const kwList = fresh.join(', ');
+    if (/^(?:CORE\s+COMPETENCIES|SKILLS|TECHNICAL\s+SKILLS|TOOLS\s*&\s*SKILLS)\b/im.test(next)) {
+      next = next.replace(/^((?:CORE\s+COMPETENCIES|SKILLS|TECHNICAL\s+SKILLS|TOOLS\s*&\s*SKILLS)[^\n]*\n+)([^\n]+)/im, `$1$2, ${kwList}`);
     } else {
-      next = next.trimEnd() + `\n\nKEY SKILLS: ${kwList}`;
+      next = next.trimEnd() + `\n\nSKILLS\n${kwList}`;
     }
     draft[kind] = next;
     if (editing) editText.value = next;
@@ -1200,26 +1208,42 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       }
     }
     const lines = text.split('\n');
-    const roles = lines.map((line, index) => classifyLine(line, index, lines.length, kind));
+    let currentSection = '';
+    const roles = lines.map((line, index) => {
+      const nextLine = stripInlineMarkdown(lines[index + 1] || '').trim();
+      const prevLine = stripInlineMarkdown(lines[index - 1] || '').trim();
+      const inExperience = expSectionRe.test(currentSection);
+      const inSkills = skillsHeading.test(currentSection);
+      const classified = classifyLine(line, index, lines.length, kind, {
+        inExperience,
+        nextIsDate: dateOnlyRe.test(nextLine),
+        nextIsBullet: bullet.test(nextLine),
+        afterBreak: !prevLine || isHeading(prevLine),
+      });
+      if (classified.role === 'section') currentSection = classified.plain;
+      return { ...classified, inSkills };
+    });
     let lastMetaIndex = -1;
     roles.forEach((entry, idx) => {
       if (entry.role === 'meta') lastMetaIndex = idx;
     });
     const elements = [];
-    lines.forEach((line, index) => {
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
       if (kind === 'resume' && index > 0 && index % 44 === 0 && lines.length > 46) {
         const brk = document.createElement('div');
         brk.className = 'application-page-break';
         brk.textContent = `Page ${Math.floor(index / 44)} / Page ${Math.floor(index / 44) + 1}`;
         elements.push(brk);
       }
-      const { role } = roles[index];
+      const { role, inSkills } = roles[index];
       const classMap = {
         name: 'application-name',
         meta: 'application-meta',
         target: 'application-target',
         section: 'application-section',
         subheading: 'application-subheading',
+        date: 'application-date',
         bullet: 'application-bullet',
       };
       const item = document.createElement('div');
@@ -1232,12 +1256,36 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       if (role === 'blank') {
         item.textContent = '\u00a0';
         elements.push(item);
-        return;
+        continue;
       }
       if (role === 'section') {
         item.textContent = stripInlineMarkdown(line).replace(/[:\s]+$/, '').toUpperCase();
         elements.push(item);
-        return;
+        continue;
+      }
+      if (role === 'subheading' && roles[index + 1]?.role === 'date') {
+        item.classList.add('application-job-row');
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'application-job-title';
+        appendTextWithLinksAndHighlights(titleSpan, stripInlineMarkdown(line), kwRegex);
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'application-job-date';
+        dateSpan.textContent = stripInlineMarkdown(lines[index + 1]).trim();
+        item.append(titleSpan, dateSpan);
+        elements.push(item);
+        index += 1;
+        continue;
+      }
+      if (inSkills && role === 'body' && /^[^:]{2,36}:\s+\S/.test(stripInlineMarkdown(line))) {
+        const plainSkill = stripInlineMarkdown(line);
+        const colon = plainSkill.indexOf(':');
+        const cat = document.createElement('strong');
+        cat.textContent = plainSkill.slice(0, colon + 1) + ' ';
+        item.classList.add('application-skill-row');
+        item.append(cat);
+        appendTextWithLinksAndHighlights(item, plainSkill.slice(colon + 1).trim(), kwRegex);
+        elements.push(item);
+        continue;
       }
       for (const run of parseInlineBold(line)) {
         if (run.bold) {
@@ -1249,7 +1297,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
         }
       }
       elements.push(item);
-    });
+    }
     targetEl.replaceChildren(...elements);
   }
 

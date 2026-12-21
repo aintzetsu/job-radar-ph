@@ -712,12 +712,27 @@
 .application-paper .application-subheading {
   font-weight: 700;
   color: #0f172a;
-  font-size: 0.94rem;
-  margin: 0.7rem 0 0.22rem;
-  padding: 0.14rem 0.5rem;
-  border-left: 3px solid #2563eb;
-  background: rgba(37, 99, 235, 0.06);
-  border-radius: 0 4px 4px 0;
+  font-size: 0.95rem;
+  margin: 0.72rem 0 0.18rem;
+}
+
+.application-paper .application-job-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.application-paper .application-job-date,
+.application-paper .application-date {
+  font-weight: 500;
+  font-size: 0.84rem;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.application-paper .application-skill-row {
+  margin: 0.18rem 0;
 }
 
 .application-paper .application-bullet {
