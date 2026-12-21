@@ -1127,8 +1127,23 @@ account = initAccount({
   },
 });
 
-window.addEventListener('job-radar-theme-change', () => {
-  if (!applyingCloudState) account?.scheduleSync();
+window.addEventListener('job-radar-theme-change', event => {
+  if (!applyingCloudState) {
+    account?.scheduleSync();
+    const nextTheme = event?.detail?.theme || document.documentElement.dataset.theme;
+    const toggleBtn = byId('theme-toggle');
+    const rect = toggleBtn?.getBoundingClientRect();
+    const cx = rect ? rect.left + rect.width / 2 : window.innerWidth - 64;
+    const cy = rect ? rect.top + rect.height / 2 : 28;
+    if (nextTheme === 'dark') {
+      manaSurgeUntil = Date.now() + 1800;
+      playSystemChime('quest');
+      triggerShockwave('#a855f7', cx, cy, 0.44);
+    } else {
+      playSystemChime('ping');
+      triggerShockwave('#38bdf8', cx, cy, 0.34);
+    }
+  }
 });
 
 function syncRadarClassAura() {

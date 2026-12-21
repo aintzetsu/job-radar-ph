@@ -387,32 +387,61 @@
 }
 
 /* Signature Eclipse Theme Switch */
-/* ===== Solo Leveling Dual-Realm Mana Gate Theme Toggle ===== */
+/* ===== Solo Leveling ARISE (Shadow Monarch) vs. RULER (Celestial Radiance) Toggle ===== */
 #theme-toggle {
-  --gate-travel: 38px;
+  --gate-travel: 54px;
   position: relative;
   flex: none;
-  width: 78px;
-  height: 36px;
-  padding: 3px;
+  width: 92px;
+  height: 34px;
+  padding: 2px;
   line-height: 1;
   border-radius: 6px;
-  border: 1.5px solid color-mix(in srgb, var(--mint) 68%, transparent);
-  background: rgba(4, 10, 26, 0.94);
-  box-shadow: 0 0 18px -6px color-mix(in srgb, var(--mint) 70%, transparent);
+  border: 1.5px solid rgba(168, 85, 247, 0.72);
+  background:
+    linear-gradient(to right, #38bdf8 7px, transparent 7px) 0 0 / 7px 1.5px no-repeat,
+    linear-gradient(to bottom, #38bdf8 7px, transparent 7px) 0 0 / 1.5px 7px no-repeat,
+    linear-gradient(to left, #c084fc 7px, transparent 7px) 100% 0 / 7px 1.5px no-repeat,
+    linear-gradient(to bottom, #c084fc 7px, transparent 7px) 100% 0 / 1.5px 7px no-repeat,
+    linear-gradient(to right, #c084fc 7px, transparent 7px) 0 100% / 7px 1.5px no-repeat,
+    linear-gradient(to top, #c084fc 7px, transparent 7px) 0 100% / 1.5px 7px no-repeat,
+    linear-gradient(to left, #38bdf8 7px, transparent 7px) 100% 100% / 7px 1.5px no-repeat,
+    linear-gradient(to top, #38bdf8 7px, transparent 7px) 100% 100% / 1.5px 7px no-repeat,
+    rgba(5, 8, 22, 0.96);
+  box-shadow:
+    0 0 20px -4px rgba(168, 85, 247, 0.75),
+    0 0 12px -4px rgba(56, 189, 248, 0.5),
+    inset 0 0 12px rgba(124, 58, 237, 0.25);
   isolation: isolate;
   cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 [data-theme="light"] #theme-toggle {
-  background: #ffffff;
-  border-color: color-mix(in srgb, var(--mint) 55%, #94a3b8);
-  box-shadow: 0 4px 14px -6px rgba(37, 99, 235, 0.32);
+  border-color: rgba(37, 99, 235, 0.52);
+  background:
+    linear-gradient(to right, #2563eb 7px, transparent 7px) 0 0 / 7px 1.5px no-repeat,
+    linear-gradient(to bottom, #2563eb 7px, transparent 7px) 0 0 / 1.5px 7px no-repeat,
+    linear-gradient(to left, #d97706 7px, transparent 7px) 100% 0 / 7px 1.5px no-repeat,
+    linear-gradient(to bottom, #d97706 7px, transparent 7px) 100% 0 / 1.5px 7px no-repeat,
+    linear-gradient(to right, #d97706 7px, transparent 7px) 0 100% / 7px 1.5px no-repeat,
+    linear-gradient(to top, #d97706 7px, transparent 7px) 0 100% / 1.5px 7px no-repeat,
+    linear-gradient(to left, #2563eb 7px, transparent 7px) 100% 100% / 7px 1.5px no-repeat,
+    linear-gradient(to top, #2563eb 7px, transparent 7px) 100% 100% / 1.5px 7px no-repeat,
+    #ffffff;
+  box-shadow: 0 4px 16px -6px rgba(37, 99, 235, 0.36), inset 0 0 10px rgba(251, 191, 36, 0.16);
 }
 
 #theme-toggle:hover {
-  border-color: var(--mint);
-  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--mint) 90%, transparent);
+  border-color: #c084fc;
+  box-shadow:
+    0 0 26px -2px rgba(168, 85, 247, 0.92),
+    0 0 16px -3px rgba(56, 189, 248, 0.72);
+}
+
+[data-theme="light"] #theme-toggle:hover {
+  border-color: #2563eb;
+  box-shadow: 0 0 20px -4px rgba(37, 99, 235, 0.55), 0 0 14px -4px rgba(245, 158, 11, 0.45);
 }
 
 #theme-toggle:active .theme-sky {
@@ -427,9 +456,9 @@
   overflow: hidden;
   border-radius: 4px;
   background:
-    linear-gradient(90deg, rgba(37, 99, 235, 0.14), rgba(245, 158, 11, 0.14)),
-    linear-gradient(135deg, #e0f2fe, #f8fafc);
-  box-shadow: inset 0 0 10px rgba(37, 99, 235, 0.18);
+    radial-gradient(circle at 22% 50%, rgba(251, 191, 36, 0.28), transparent 55%),
+    linear-gradient(125deg, #e0f2fe 0%, #f8fafc 55%, #fef3c7 100%);
+  box-shadow: inset 0 0 10px rgba(37, 99, 235, 0.16);
 }
 
 .theme-sky::before {
@@ -437,100 +466,112 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 76% 50%, rgba(168, 85, 247, 0.45), transparent 56%),
-    linear-gradient(135deg, #050b1c 0%, #0d1633 55%, #1b0e36 100%);
+    radial-gradient(circle at 80% 50%, rgba(168, 85, 247, 0.58), transparent 54%),
+    radial-gradient(circle at 24% 85%, rgba(56, 189, 248, 0.26), transparent 52%),
+    linear-gradient(130deg, #030614 0%, #0d0a24 52%, #240a46 100%);
   opacity: 0;
 }
 
-/* Micro Realm Labels inside track */
+@keyframes slAriseFlame {
+  0%, 100% {
+    transform: translateY(1px) scaleY(0.95);
+    opacity: 0.62;
+  }
+  50% {
+    transform: translateY(-2px) scaleY(1.08);
+    opacity: 1;
+  }
+}
+
+.sl-arise-wisps {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(6px 10px at 16% 86%, rgba(192, 132, 252, 0.55), transparent 70%),
+    radial-gradient(7px 12px at 34% 92%, rgba(56, 189, 248, 0.45), transparent 72%),
+    radial-gradient(5px 9px at 52% 88%, rgba(168, 85, 247, 0.5), transparent 70%);
+  animation: slAriseFlame 2.4s ease-in-out infinite;
+}
+
+/* Realm Command Typography inside track */
 .theme-clouds {
   position: absolute;
-  right: 7px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #0f172a;
+  letter-spacing: 0.12em;
+  color: #1e3a8a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
   opacity: 0.96;
   pointer-events: none;
 }
 
-.theme-clouds::before {
-  content: "DAY";
-}
-
 .theme-stars {
   position: absolute;
-  left: 7px;
+  left: 8px;
   top: 50%;
   transform: translateY(-50%);
-  font-family: var(--font-mono);
-  font-size: 0.54rem;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
-  color: #f8fafc;
-  text-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+  letter-spacing: 0.14em;
+  background: linear-gradient(90deg, #7dd3fc 0%, #e9d5ff 55%, #c084fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 6px rgba(168, 85, 247, 0.88));
   opacity: 0;
   pointer-events: none;
 }
 
-.theme-stars::before {
-  content: "DARK";
-}
-
-/* Sliding Holographic Mana Gate Core (Diamond Prism) */
+/* Sliding Ruler's Radiance Crest (Light Mode) */
 .theme-sun {
   position: absolute;
   z-index: 2;
-  top: 3px;
-  left: 4px;
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  background: linear-gradient(135deg, #38bdf8, #2563eb 55%, #f59e0b);
-  border: 1.5px solid #ffffff;
-  box-shadow: 0 0 12px rgba(37, 99, 235, 0.65);
+  top: 2px;
+  left: 3px;
+  width: 23px;
+  height: 23px;
+  border-radius: 5px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #2563eb 0%, #38bdf8 52%, #f59e0b 100%);
+  border: 1px solid #ffffff;
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.55), 0 0 8px rgba(245, 158, 11, 0.45);
   display: grid;
   place-items: center;
 }
 
-.theme-sun::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  transform: rotate(45deg);
-  background: #ffffff;
-  box-shadow: 0 0 8px #ffffff;
+.theme-sun svg,
+.theme-moon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
 }
 
-/* Dark Mode Shadow Core overlay */
+/* Sliding Shadow Monarch "ARISE" Sovereign Sigil (Dark Mode) */
 .theme-moon {
   position: absolute;
   z-index: 3;
-  top: 3px;
-  left: 4px;
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  background: linear-gradient(135deg, #090d1f 0%, #3b0764 55%, #7c3aed 100%);
-  border: 1.5px solid #38bdf8;
-  box-shadow: 0 0 14px rgba(168, 85, 247, 0.9), inset 0 0 8px rgba(56, 189, 248, 0.7);
+  top: 2px;
+  left: 3px;
+  width: 23px;
+  height: 23px;
+  border-radius: 5px;
+  background: radial-gradient(circle at 50% 35%, #3b0764 0%, #090618 78%);
+  border: 1px solid #c084fc;
+  box-shadow:
+    0 0 14px rgba(168, 85, 247, 0.95),
+    0 0 8px rgba(56, 189, 248, 0.7),
+    inset 0 0 8px rgba(192, 132, 252, 0.45);
   opacity: 0;
   display: grid;
   place-items: center;
   pointer-events: none;
-}
-
-.theme-moon::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  transform: rotate(45deg);
-  border: 1.5px solid #38bdf8;
-  background: #c084fc;
-  box-shadow: 0 0 10px #38bdf8;
 }
 
 .theme-animated .theme-sky {
@@ -538,6 +579,7 @@
 }
 
 .theme-animated .theme-sky::before,
+.theme-animated .sl-arise-wisps,
 .theme-animated .theme-clouds,
 .theme-animated .theme-stars {
   transition: opacity 280ms ease;
@@ -545,10 +587,11 @@
 
 .theme-animated .theme-sun,
 .theme-animated .theme-moon {
-  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
 }
 
 [data-theme="dark"] .theme-sky::before,
+[data-theme="dark"] .sl-arise-wisps,
 [data-theme="dark"] .theme-stars {
   opacity: 1;
 }
@@ -558,19 +601,24 @@
 }
 
 [data-theme="dark"] .theme-sun {
-  transform: translateX(var(--gate-travel));
+  transform: translateX(var(--gate-travel)) rotate(-90deg) scale(0.85);
   opacity: 0;
 }
 
 [data-theme="dark"] .theme-moon {
-  transform: translateX(var(--gate-travel));
+  transform: translateX(var(--gate-travel)) rotate(0deg) scale(1);
   opacity: 1;
+}
+
+[data-theme="light"] .theme-moon {
+  transform: translateX(0) rotate(90deg) scale(0.85);
 }
 
 @media (prefers-reduced-motion: reduce) {
   #theme-toggle:active .theme-sky { transform: none; }
+  .sl-arise-wisps { animation: none; }
   .theme-animated .theme-sky::before,
-  .theme-animated :is(.theme-sky, .theme-clouds, .theme-stars, .theme-sun, .theme-moon) {
+  .theme-animated :is(.theme-sky, .sl-arise-wisps, .theme-clouds, .theme-stars, .theme-sun, .theme-moon) {
     transition: none;
   }
 }
