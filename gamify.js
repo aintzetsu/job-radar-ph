@@ -2146,3 +2146,11 @@ export function buildOutreachTemplates(contactName = '[Name]', company = '[Compa
     },
   ];
 }
+
+export function getApplicationProgressStage(entry) {
+  if (!entry || typeof entry !== 'object') return '';
+  if (entry.status === 'Offer' || entry.status === 'Interviewing' || entry.status === 'Applied') {
+    return entry.status;
+  }
+  return entry.appliedAt ? 'Applied' : '';
+}
