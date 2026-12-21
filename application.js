@@ -930,7 +930,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       <div class="application-footer">
         <div class="application-stats-bar">
           <span class="application-stats" aria-live="polite"></span>
-          <div class="application-ats-meter" hidden>
+          <div class="application-ats-meter" hidden title="ATS Keyword Match">
+            <span class="application-ats-label">ATS</span>
             <div class="application-ats-track"><div class="application-ats-fill"></div></div>
           </div>
         </div>
@@ -1036,6 +1037,22 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     return missing;
   }
 
+  function insertKeywordsIntoDraft(words) {
+    if (!words || !words.length) return;
+    const kwList = words.join(', ');
+    let next = draft[kind] || '';
+    if (/^(?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)\b/im.test(next)) {
+      next = next.replace(/^((?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)[^\n]*\n+)([^\n]+)/im, `$1$2, ${kwList}`);
+    } else {
+      next = next.trimEnd() + `\n\nKEY SKILLS: ${kwList}`;
+    }
+    draft[kind] = next;
+    if (editing) editText.value = next;
+    drawPaper();
+    renderMissingKeywords();
+    renderLint();
+  }
+
   function renderMissingKeywords() {
     if (!keywordsBar || !job) return;
     const missing = getMissingKeywords(currentDocText());
@@ -1053,8 +1070,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       btn.type = 'button';
       btn.className = 'application-kw-pill';
       btn.textContent = `+ ${word}`;
-      btn.title = editing ? `Insert "${word}" at cursor` : `Copy "${word}"`;
-      btn.addEventListener('click', async () => {
+      btn.title = editing ? `Insert "${word}" at cursor` : `Add "${word}" to Skills`;
+      btn.addEventListener('click', () => {
         if (editing) {
           const start = editText.selectionStart ?? editText.value.length;
           const end = editText.selectionEnd ?? start;
@@ -1062,13 +1079,10 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
           draft[kind] = editText.value;
           drawPaper();
           renderMissingKeywords();
+          renderLint();
           editText.focus();
         } else {
-          try {
-            await navigator.clipboard.writeText(word);
-            btn.textContent = `✓ ${word}`;
-            setTimeout(() => { btn.textContent = `+ ${word}`; }, 1200);
-          } catch {}
+          insertKeywordsIntoDraft([word]);
         }
       });
       return btn;
@@ -1079,18 +1093,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     addAllBtn.textContent = `+ Add All (${missing.length})`;
     addAllBtn.title = 'Insert all missing ATS keywords into your Skills / Summary';
     addAllBtn.addEventListener('click', () => {
-      const kwList = missing.join(', ');
-      let next = draft[kind] || '';
-      if (/^(?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)\b/im.test(next)) {
-        next = next.replace(/^((?:CORE\s+COMPETENCIES|SKILLS|TOOLS\s*&\s*SKILLS)[^\n]*\n+)([^\n]+)/im, `$1$2, ${kwList}`);
-      } else {
-        next = next.trimEnd() + `\n\nKEY SKILLS: ${kwList}`;
-      }
-      draft[kind] = next;
-      if (editing) editText.value = next;
-      drawPaper();
-      renderMissingKeywords();
-      renderLint();
+      insertKeywordsIntoDraft(missing);
     });
     keywordsBar.replaceChildren(label, addAllBtn, ...pills);
   }
@@ -1238,6 +1241,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     }
     if (atsMeter && atsFill) {
       atsMeter.hidden = !job;
+      atsMeter.title = `ATS Keyword Match: ${meterPct}%`;
       atsFill.style.width = `${Math.max(4, meterPct)}%`;
       atsFill.classList.toggle('is-strong', meterPct >= 70);
     }
