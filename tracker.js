@@ -504,7 +504,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   quickToggles.append(starFilterBtn, dueFilterBtn, snoozeDueBtn, clearClosedBtn);
 
   const toolbar = element('div', 'tracker-toolbar');
-  toolbar.append(searchWrap, sortSelect, stageBar, quickToggles);
+  const toolbarTop = element('div', 'sl-toolbar-top');
+  toolbarTop.append(searchWrap, sortSelect);
+  const toolbarFilters = element('div', 'sl-toolbar-filters');
+  toolbarFilters.append(stageBar, quickToggles);
+  toolbar.append(toolbarTop, toolbarFilters);
 
   const list = element('ul', 'tracker-list');
   list.setAttribute('aria-label', 'Tracked applications');
@@ -2213,8 +2217,22 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     dateLabel.append(date);
 
     const due = element('p', 'tracker-due');
+    const snoozeRow = element('div', 'sl-snooze-row');
+    for (const [daysAdd, lbl] of [[1, '+1d'], [3, '+3d'], [7, '+7d']]) {
+      const qBtn = element('button', 'tracker-button sl-quick-date-btn', lbl);
+      qBtn.type = 'button';
+      qBtn.title = `Set follow-up reminder ${daysAdd} day${daysAdd === 1 ? '' : 's'} from today`;
+      qBtn.addEventListener('click', () => {
+        const target = localIsoDate(daysAdd);
+        entry.followUp = target;
+        date.value = target;
+        updateDue();
+        recordChange(`Follow-up set to ${target} for ${job.title}.`);
+      });
+      snoozeRow.append(qBtn);
+    }
     const dateControl = element('div', 'tracker-date');
-    dateControl.append(dateLabel, due);
+    dateControl.append(dateLabel, snoozeRow, due);
 
     function updateDue() {
       const followUp = entry.followUp;
@@ -2248,6 +2266,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     controls.append(statusLabel, dateControl);
 
     const actions = element('div', 'tracker-actions');
+    const primaryActs = element('div', 'sl-act-primary');
+    const utilActs = element('div', 'sl-act-utils');
     const stageIdx = STATUSES.indexOf(entry.status);
     if (stageIdx >= 0 && stageIdx < 3) {
       const nextStage = STATUSES[stageIdx + 1];
@@ -2261,7 +2281,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         recordChange(`${job.title} advanced to ${entry.status}.`);
         render();
       });
-      actions.append(advBtn);
+      primaryActs.append(advBtn);
     }
     if ((entry.status === 'Interviewing' || entry.status === 'Offer') && !entry.extracted) {
       const ariseBtn = element('button', 'tracker-button sl-extract-btn', rosterMeta.actionLabel);
@@ -2274,22 +2294,10 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         recordChange(`${rosterMeta.actionLog}: ${job.company || job.title} promoted to ${rosterMeta.rosterTitle}!`);
         render();
       });
-      actions.append(ariseBtn);
-    }
-    for (const [daysAdd, lbl] of [[1, '+1d'], [3, '+3d'], [7, '+7d']]) {
-      const qBtn = element('button', 'tracker-button sl-quick-date-btn', lbl);
-      qBtn.type = 'button';
-      qBtn.title = `Set follow-up reminder ${daysAdd} day${daysAdd === 1 ? '' : 's'} from today`;
-      qBtn.addEventListener('click', () => {
-        const target = localIsoDate(daysAdd);
-        entry.followUp = target;
-        date.value = target;
-        updateDue();
-        recordChange(`Follow-up set to ${target} for ${job.title}.`);
-      });
-      actions.append(qBtn);
+      primaryActs.append(ariseBtn);
     }
     const cmpLabel = element('label', 'tracker-compare-check');
+    cmpLabel.title = 'Select up to 3 gates to compare side-by-side';
     const cmpBox = document.createElement('input');
     cmpBox.type = 'checkbox';
     cmpBox.checked = compareIds.has(job.id);
@@ -2307,19 +2315,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       updateCompareBtn();
     });
     cmpLabel.append(cmpBox, document.createTextNode(' Compare'));
-    actions.append(cmpLabel);
     if (onOpen) {
       const details = element('button', 'tracker-button', 'Details');
       details.type = 'button';
       details.setAttribute('aria-label', 'View details for ' + job.title);
       details.addEventListener('click', () => onOpen({ ...job }));
-      actions.append(details);
+      utilActs.append(details);
     }
     if (onFollowUp && entry.status === 'Applied' && entry.appliedAt && Math.floor((Date.now() - Date.parse(entry.appliedAt)) / 86400000) >= 3) {
       const followBtn = element('button', 'tracker-button', 'Follow up');
       followBtn.type = 'button';
       followBtn.addEventListener('click', () => onFollowUp({ ...job }));
-      actions.append(followBtn);
+      utilActs.append(followBtn);
     }
     const icsBtn = element('button', 'tracker-button', '📅 .ics');
     icsBtn.type = 'button';
@@ -2328,18 +2335,19 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       downloadIcsReminder(entry);
       feedback.textContent = `Downloaded calendar reminder for ${job.title}.`;
     });
-    actions.append(icsBtn);
+    utilActs.append(icsBtn);
     if (job.url) {
-      const link = element('a', 'tracker-button', 'Open posting ↗');
+      const link = element('a', 'tracker-button', 'Open ↗');
       link.href = job.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.setAttribute('aria-label', 'Open posting for ' + job.title + ' in a new tab');
-      actions.append(link);
+      utilActs.append(link);
     }
     if (entry.draft && (entry.draft.resume || entry.draft.cover)) {
-      const draftBtn = element('button', 'tracker-button', 'Sent draft');
+      const draftBtn = element('button', 'tracker-button', 'Draft');
       draftBtn.type = 'button';
+      draftBtn.title = 'View saved résumé & cover letter draft';
       draftBtn.addEventListener('click', () => {
         draftDialog.querySelector('.tracker-draft-title').textContent = `${job.title} — Saved draft`;
         draftDialog.querySelector('.tracker-draft-body').textContent = [
@@ -2350,10 +2358,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
           .join('\n\n');
         draftDialog.showModal();
       });
-      actions.append(draftBtn);
+      utilActs.append(draftBtn);
     }
-    const remove = element('button', 'tracker-button tracker-remove', 'Remove');
+    utilActs.append(cmpLabel);
+    const remove = element('button', 'tracker-button tracker-remove sl-remove-ico', '✕');
     remove.type = 'button';
+    remove.title = 'Remove from pipeline';
     remove.setAttribute('aria-label', 'Remove ' + job.title + ' from tracker');
     remove.addEventListener('click', () => {
       const nextIndex = [...list.children].indexOf(item);
@@ -2363,7 +2373,9 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       const next = list.children[Math.min(nextIndex, entries.length - 1)];
       (next?.querySelector('select') ?? heading).focus();
     });
-    actions.append(remove);
+    utilActs.append(remove);
+    if (primaryActs.childElementCount) actions.append(primaryActs);
+    actions.append(utilActs);
 
     item.append(identity, controls, actions);
     return item;

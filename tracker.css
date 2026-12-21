@@ -2810,3 +2810,136 @@
     animation: none !important;
   }
 }
+
+/* === CLEAN SOLO LEVELING PIPELINE TOOLBAR & QUEST ROWS === */
+.tracker-toolbar {
+  display: grid;
+  gap: 0.65rem;
+  background: rgba(4, 12, 28, 0.88);
+  border-color: color-mix(in srgb, var(--mint, #38bdf8) 32%, transparent);
+}
+
+[data-theme="light"] .tracker-toolbar {
+  background: #ffffff;
+}
+
+.sl-toolbar-top {
+  display: grid;
+  grid-template-columns: 1fr 190px;
+  gap: 10px;
+  align-items: center;
+}
+
+.sl-toolbar-top .tracker-sort {
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .sl-toolbar-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sl-toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sl-snooze-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.sl-snooze-row .sl-quick-date-btn {
+  flex: 1;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  border-radius: 5px;
+}
+
+.tracker-row {
+  grid-template-columns: minmax(15rem, 1.35fr) minmax(15rem, 1fr) auto;
+  align-items: center;
+  background: rgba(4, 12, 28, 0.84);
+}
+
+[data-theme="light"] .tracker-row {
+  background: #ffffff;
+}
+
+.tracker-actions {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.sl-act-primary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+}
+
+.sl-act-primary .sl-advance-btn {
+  min-height: 34px;
+  padding: 5px 14px;
+  font-weight: 700;
+  border-color: color-mix(in srgb, var(--mint, #38bdf8) 65%, transparent);
+  background: color-mix(in srgb, var(--mint, #38bdf8) 14%, rgba(2, 8, 22, 0.85));
+  color: var(--mint, #38bdf8);
+}
+
+.sl-act-primary .sl-advance-btn:hover {
+  background: var(--mint, #38bdf8);
+  color: #030712;
+}
+
+.sl-act-utils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.sl-act-utils .tracker-button {
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 0.76rem;
+  border-radius: 6px;
+}
+
+.sl-act-utils .tracker-compare-check {
+  font-size: 0.74rem;
+  padding: 0 4px;
+}
+
+.sl-remove-ico {
+  min-width: 30px;
+  padding-inline: 7px !important;
+  color: #fb7185 !important;
+  border-color: rgba(251, 113, 133, 0.35) !important;
+}
+
+.sl-remove-ico:hover {
+  background: rgba(251, 113, 133, 0.16) !important;
+  border-color: rgba(251, 113, 133, 0.75) !important;
+}
+
+@media (max-width: 960px) {
+  .tracker-actions {
+    align-items: flex-start;
+  }
+  .sl-act-primary,
+  .sl-act-utils {
+    justify-content: flex-start;
+  }
+}
