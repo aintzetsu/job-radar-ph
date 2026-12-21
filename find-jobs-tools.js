@@ -97,7 +97,7 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
   const moreOptions = node('div', '', 'fj-more-view-options');
   moreViews.append(moreSummary, moreOptions);
   const viewButtons = new Map();
-  for (const [id, label] of [['all', 'Unviewed'], ['viewed', 'Viewed'], ['pools', 'Talent pools'], ['changes', 'Since last visit'], ['recheck', 'Needs recheck']]) {
+  for (const [id, label] of [['all', 'All'], ['pools', 'Talent pools'], ['changes', 'Since last visit'], ['recheck', 'Needs recheck']]) {
     const secondary = id === 'changes' || id === 'recheck';
     const toggle = button(label, () => {
       if (secondary) {

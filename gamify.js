@@ -1252,7 +1252,7 @@ export const CLASS_ROSTER_PROFILES = {
     actionTitle: 'Mark high-priority target in your Contracts',
     actionLog: 'Target Marked',
     alertTag: 'SHADOW STEP',
-    surgeLabel: '🗡️ SHADOW STEP',
+    surgeLabel: '⚔ SHADOW STEP',
     surgeTitle: 'SHADOW STEP',
     surgeSub: 'ASSASSIN OVERDRIVE ACTIVATED · STEALTH RADAR ONLINE',
     accent: 'cyan',

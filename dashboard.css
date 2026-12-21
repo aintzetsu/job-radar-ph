@@ -748,6 +748,29 @@ kbd {
 
 .resume-panel {
   margin-bottom: 12px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.resume-panel.is-needs-resume:not([open]) {
+  border-color: rgba(56, 189, 248, 0.58) !important;
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.14), rgba(99, 102, 241, 0.08) 55%, rgba(15, 23, 42, 0.92)) !important;
+  box-shadow: 0 0 22px -6px rgba(56, 189, 248, 0.45);
+}
+
+.resume-panel.is-needs-resume:not([open]) .resume-badge {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  font-weight: 700;
+}
+
+.resume-panel.is-needs-resume:not([open]) .resume-toggle-hint {
+  color: #0b1322;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.78rem;
 }
 
 .resume-panel > summary {
@@ -2931,12 +2954,38 @@ dialog[open] {
 /* Raid Focus Mode (f) */
 body.sl-focus-mode .hero-banner,
 body.sl-focus-mode .resume-panel,
-body.sl-focus-mode .filter-dock {
+body.sl-focus-mode .filter-dock,
+body.sl-focus-mode #sl-gate-radar,
+body.sl-focus-mode #sl-mana-radar {
   display: none !important;
 }
 
 body.sl-focus-mode .workbench {
-  min-height: calc(100dvh - 150px);
+  min-height: calc(100dvh - 120px);
+  height: calc(100dvh - 120px);
+}
+
+#sl-focus-toggle.is-active {
+  border-color: var(--accent, #38bdf8);
+  color: var(--accent, #38bdf8);
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.fj-job-extra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.job-viewed-tag {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted, #94a3b8);
+  opacity: 0.85;
 }
 
 /* Boss Threat Analysis 4-Cell Grid inside Job Detail */

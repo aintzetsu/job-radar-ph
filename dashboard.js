@@ -190,7 +190,7 @@ let seenJobIds = new Set();
 let latestScanAdditions = new Set();
 let radarPulseUntil = 0;
 const radarModeKey = 'gatework-radar-mode';
-let radarMode = readLocal(radarModeKey, 'mana') === 'world' ? 'world' : 'mana';
+let radarMode = 'mana';
 const radarEligibilityKey = 'gatework-world-radar-eligibility';
 const storedRadarEligibility = readLocal(radarEligibilityKey, 'all');
 let worldRadarEligibility = ['ph', 'include-unclear'].includes(storedRadarEligibility) ? storedRadarEligibility : 'all';
@@ -372,8 +372,9 @@ function companyInitials(name) {
 }
 
 function updateResumeMeta() {
+  resumePanel?.classList.toggle('is-needs-resume', !profile);
   const toggleHint = byId('resume-toggle-hint');
-  if (toggleHint) toggleHint.textContent = resumePanel.open ? 'Hide' : 'Open matcher';
+  if (toggleHint) toggleHint.textContent = resumePanel.open ? 'Hide' : (profile ? 'Open matcher' : 'Upload / Paste Résumé →');
   const statResume = byId('stat-resume');
   const statResumeSub = byId('stat-resume-sub');
   const detectedEl = byId('resume-detected');
@@ -1246,18 +1247,19 @@ function moveToUnviewed(job) {
 
 function viewListing(job, fromCard = false) {
   if (fromCard) returnPosition = { jobId: job.id, page: window.scrollY, results: results.scrollTop };
-  const previous = selectedJob;
-  const nextKeys = new Set(postingKeys(job));
-  const leftUnviewedJob = previous && !postingKeys(previous).some(id => nextKeys.has(id) || viewedIds.has(id));
   if (currentMatches.some(item => item.job.id === job.id)) openedSearch = { id: job.id, search: currentSearch };
   keepOpenedJob = true;
-  if (leftUnviewedJob) recordViewed(previous);
+  const alreadyViewed = postingKeys(job).some(id => viewedIds.has(id));
+  if (!alreadyViewed) recordViewed(job);
   findJobsTools.history.remember(job);
   showJob(job);
   markSelection();
-  if (leftUnviewedJob && findJobsTools.view === 'all') {
-    renderResults();
-    if (fromCard) detail.focus({ preventScroll: true });
+  if (!alreadyViewed) {
+    const row = [...results.querySelectorAll('.job-row')].find(item => item.dataset.jobId === job.id);
+    const extra = row?.querySelector('.fj-job-extra');
+    if (extra && !extra.querySelector('.job-viewed-tag')) {
+      extra.append(element('span', 'Viewed', 'job-viewed-tag'));
+    }
   }
 }
 
@@ -1950,13 +1952,8 @@ function makeRow({ job, resumeMatch, keywordHits = [] }) {
   if (evidence.length) row.append(element('small', evidence.join(' · '), 'job-card-match-evidence'));
   const compareRow = element('div', '', 'fj-job-extra');
   compareRow.append(findJobsTools.compareButton(job));
-  if (findJobsTools.view === 'viewed') {
-    const move = button('Move to Unviewed', event => {
-      event.stopPropagation();
-      moveToUnviewed(job);
-    }, 'mini-pill');
-    move.setAttribute('aria-label', 'Move ' + job.title + ' to Unviewed');
-    compareRow.append(move);
+  if (postingKeys(job).some(id => viewedIds.has(id))) {
+    compareRow.append(element('span', 'Viewed', 'job-viewed-tag'));
   }
   row.append(compareRow);
   return row;
@@ -2582,17 +2579,15 @@ function suggestFilterChanges(empty, opts) {
 
 function filterListingView(rawMatches) {
   const view = findJobsTools.view;
-  const pipelineIds = view === 'all' || view === 'viewed'
+  const pipelineIds = view === 'all'
     ? new Set(tracker.list().filter(entry => getApplicationProgressStage(entry)).flatMap(entry => postingKeys(entry.job)))
     : null;
   return findJobsTools.filter(rawMatches).filter(({ job }) => {
     const keys = postingKeys(job);
     if (pipelineIds && keys.some(id => pipelineIds.has(id))) return false;
-    const viewed = keys.some(id => viewedIds.has(id));
-    if (view === 'viewed') return viewed;
     if (view === 'pools') return isTalentPool(job);
     if (view === 'recheck') return true;
-    return !isTalentPool(job) && (view !== 'all' || !viewed);
+    return !isTalentPool(job);
   });
 }
 
@@ -2673,19 +2668,7 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
   else if (failedFeeds === feeds.length) copy = 'Live feeds could not load right now. Try Refresh or add a posting directly.';
   else if (gateRankFilter === 'SA' && !profile) copy = 'S/A-Rank filtering requires your résumé — upload it above or view all gates.';
   empty.append(element('p', copy));
-  if (!loading && findJobsTools.view === 'all' && rawMatches.some(({ job }) => postingKeys(job).some(id => viewedIds.has(id)))) {
-    empty.append(button('Open Viewed', () => findJobsTools.setView('viewed')));
-  }
-  const hasSuggestions = !loading && findJobsTools.view === 'all' && allJobs.length && filterOpts && suggestFilterChanges(empty, filterOpts);
-  if (!loading && gateRankFilter !== 'all') {
-    empty.append(button('Show all gates', () => setGateRankFilter('all'), 'primary'));
-  }
-  if (!loading && !hasSuggestions && days) empty.append(button('Search any time', () => { age.value = '0'; resetResults({ sync: true }); }));
-  if (!loading && !hasSuggestions && keyword) empty.append(button('Clear keyword', () => { role.value = ''; resetResults({ sync: true }); }));
-  if (!loading && !hasSuggestions && (source !== 'all' || workMode !== 'all')) {
-    empty.append(button('Reset source & setup', () => { sourceInput.value = 'all'; workMode = 'all'; resetResults({ sync: true }); }));
-  }
-  if (!loading && !hasSuggestions && location !== 'Anywhere') empty.append(button('Search all locations', () => { locationInput.value = 'Anywhere'; resetResults({ sync: true }); }));
+  if (!loading && hasSuggestions && location !== 'Anywhere') empty.append(button('Search all locations', () => { locationInput.value = 'Anywhere'; resetResults({ sync: true }); }));
   if (!selectedJob || (!keepOpenedJob && selectedJob.source !== 'Pasted posting')) {
     selectedJob = null;
     detail.replaceChildren(element('p', 'Choose a listing to inspect its details, or use + Add a posting above.', 'empty-detail'));
@@ -3990,9 +3973,11 @@ fxBtn?.addEventListener('click', () => {
 const focusToggleBtn = byId('sl-focus-toggle');
 focusToggleBtn?.addEventListener('click', () => {
   const active = document.body.classList.toggle('sl-focus-mode');
+  focusToggleBtn.classList.toggle('is-active', active);
   focusToggleBtn.setAttribute('aria-pressed', String(active));
   focusToggleBtn.textContent = active ? '✕' : '⛶';
   focusToggleBtn.title = active ? 'Exit Focus Mode (f)' : 'Focus Mode (f)';
+  if (active) byId('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   playSystemChime('ping');
   showToast(active ? 'Focus Mode ON — Press F to exit' : 'Focus Mode OFF');
 });
@@ -4297,17 +4282,23 @@ byId('sl-arise-btn')?.addEventListener('click', () => {
   if (document.documentElement.dataset.theme === 'light') {
     window.setJobRadarTheme?.('dark');
   }
-  const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
-  const rm = getClassRosterMeta(hClass);
+  const stageVis = tracker.getActiveStageVisual?.();
+  const hClass = stageVis?.name || tracker.getHunterClass?.() || 'ASSASSIN';
+  const rm = tracker.getActiveRosterMeta?.() || getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
   const mythic = tracker.getMythicForm?.();
   applyAccent(mythic ? 'amber' : rm.accent);
   activeSurgeColor = mythic?.color || rm.color || '#a855f7';
   manaSurgeUntil = Date.now() + (mythic ? 3400 : 2800);
   triggerShockwave(activeSurgeColor);
   setTimeout(() => triggerShockwave(mythic ? '#fbbf24' : '#38bdf8'), 180);
+  const topQuest = currentMatches?.[0]?.job;
+  if (topQuest) {
+    viewListing(topQuest, false);
+    byId('live-jobs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   triggerSystemAlert(
     mythic ? mythic.surgeTitle : rm.surgeTitle,
-    mythic ? `${mythic.name} · LV.50 MYTHIC APEX` : rm.surgeSub,
+    topQuest ? `Locked onto top quest: ${topQuest.title}` : (mythic ? `${mythic.name} · LV.50 MYTHIC APEX` : rm.surgeSub),
     mythic ? 'MYTHIC SURGE' : `${hClass} SURGE`,
     { arise: true }
   );
