@@ -1300,8 +1300,39 @@ export function analyzeJobFit(job, profile) {
   return { score: rawScore, pct, matched, missing };
 }
 
+const PH_SEARCH_ALIASES = new Map([
+  ['va', ['virtual assistant', 'executive assistant', 'administrative assistant']],
+  ['ea', ['executive assistant', 'virtual assistant']],
+  ['csr', ['customer support', 'customer service', 'client support']],
+  ['tsr', ['technical support', 'helpdesk', 'it support', 'service desk']],
+  ['qa', ['quality assurance', 'quality control', 'evaluator', 'test engineer']],
+  ['bdr', ['business development representative', 'appointment setter', 'outbound sales']],
+  ['sdr', ['sales development representative', 'business development representative']],
+  ['smm', ['social media manager', 'community manager', 'content strategist']],
+  ['rater', ['data annotator', 'ai trainer', 'search quality', 'evaluator']],
+  ['ai rater', ['data annotator', 'ai trainer', 'search quality', 'llm evaluator']],
+  ['bookkeeper', ['bookkeeping', 'quickbooks', 'xero', 'accounting']],
+]);
+
+export function expandPhSearchAliases(rawQuery) {
+  const key = String(rawQuery || '').trim().toLowerCase();
+  return PH_SEARCH_ALIASES.get(key) || [];
+}
+
 function keywordScore(job, keyword, searchScope) {
   if (!keyword) return 1;
+  const aliasCandidates = expandPhSearchAliases(keyword);
+  if (aliasCandidates.length) {
+    let bestAlias = 0;
+    for (const alt of aliasCandidates) {
+      bestAlias = Math.max(bestAlias, keywordScoreSingle(job, alt, searchScope));
+    }
+    return Math.max(keywordScoreSingle(job, keyword, searchScope), bestAlias);
+  }
+  return keywordScoreSingle(job, keyword, searchScope);
+}
+
+function keywordScoreSingle(job, keyword, searchScope) {
   const phrases = [];
   const stripped = String(keyword).replace(/"([^"]+)"/g, (_, ph) => {
     const clean = ph.trim().toLowerCase();
@@ -1489,8 +1520,47 @@ export function analyzeJobFlags(job, now = Date.now()) {
   return flags;
 }
 
+export function collapseMultiCityDuplicates(jobs) {
+  if (!Array.isArray(jobs) || jobs.length < 2) return jobs || [];
+  const normKey = v => String(v || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const buckets = new Map();
+  const result = [];
+  for (const job of jobs) {
+    const co = normKey(job?.company);
+    const ti = normKey(job?.title);
+    if (!co || !ti || job?.source === 'Pasted posting') {
+      result.push(job);
+      continue;
+    }
+    const key = `${co}::${ti}`;
+    const existing = buckets.get(key);
+    if (!existing) {
+      const clone = { ...job };
+      buckets.set(key, clone);
+      result.push(clone);
+      continue;
+    }
+    // Merge extra city/country location into existing card
+    const prevLocs = String(existing.location || '').split(/\s*·\s*/).filter(Boolean);
+    for (const part of String(job.location || '').split(/\s*·\s*/).filter(Boolean)) {
+      if (!prevLocs.some(l => l.toLowerCase() === part.toLowerCase())) prevLocs.push(part);
+    }
+    if (prevLocs.length) existing.location = prevLocs.join(' · ');
+    if ((job.date || 0) > (existing.date || 0)) existing.date = job.date;
+    if ((job.description || '').length > (existing.description || '').length) {
+      existing.description = job.description;
+    }
+    existing.postingSources = [
+      ...(existing.postingSources || [{ id: existing.id, name: existing.source, url: existing.url, applyUrl: existing.applyUrl }]),
+      ...(job.postingSources || [{ id: job.id, name: job.source, url: job.url, applyUrl: job.applyUrl }]),
+    ];
+    existing.mergedSlotCount = (existing.mergedSlotCount || 1) + 1;
+  }
+  return result;
+}
+
 export function dedupeJobs(jobs) {
-  return mergeListings(jobs);
+  return collapseMultiCityDuplicates(mergeListings(jobs));
 }
 
 export function matchesTimezone(job, timezone) {
@@ -1749,6 +1819,61 @@ export function autoParsePastedPosting(rawText) {
     }
   }
   return { title, company, location, url };
+}
+
+export function extractApplicationDeadline(job) {
+  const text = String(job?.description || '');
+  if (!text) return '';
+  const datePatterns = [
+    /\b(?:apply\s+(?:by|before)|application\s+deadline|applications?\s+close(?:\s+on)?|closing\s+date)\s*[:–-]?\s*([A-Z][a-z]{2,8}\.?\s+\d{1,2}(?:,\s*20\d{2})?|\d{1,2}\s+[A-Z][a-z]{2,8}\.?(?:\s+20\d{2})?|20\d{2}-\d{2}-\d{2})/i,
+  ];
+  for (const re of datePatterns) {
+    const m = text.match(re);
+    if (m?.[1]) return `⏳ Closes ${m[1].trim()}`;
+  }
+  if (/\b(?:immediate\s+(?:start|hire|hiring)|urgent(?:ly)?\s+hiring|start\s+immediately)\b/i.test(`${job?.title || ''} ${text}`)) {
+    return '⚡ Immediate Start';
+  }
+  return '';
+}
+
+export function explainJobFitBreakdown(job, profile) {
+  if (!profile) return null;
+  const titleSet = new Set(usefulWords(job?.title || ''));
+  const contentSet = new Set(usefulWords(job?.description || ''));
+  const titleHits = profile.terms.filter(term => titleSet.has(term));
+  const contentHits = profile.terms.filter(term => contentSet.has(term) && !titleSet.has(term));
+  let bestGroupLabel = '';
+  let bestGroupPts = 0;
+  for (const group of profile.groups) {
+    const rel = groupCount(job?.title || '', group.pattern) ? 10 : groupCount(job?.description || '', group.pattern) ? 3 : 0;
+    const pts = rel * Math.min(group.strength, 4);
+    if (pts > bestGroupPts) {
+      bestGroupPts = pts;
+      bestGroupLabel = group.label;
+    }
+  }
+  const titlePts = titleHits.length * 5;
+  const contentPts = Math.min(contentHits.length, 8);
+  const rawTotal = resumeScore(job, profile);
+  const pct = Math.min(98, Math.max(12, Math.round(rawTotal * 2.1)));
+  const jobWords = usefulWords(`${job?.title || ''} ${job?.description || ''}`);
+  const myTerms = new Set(profile.terms);
+  const missingTop = [...new Set(jobWords.filter(w => !myTerms.has(w) && w.length >= 4))].slice(0, 3);
+  const rawForS = Math.ceil(80 / 2.1); // 39 raw pts -> 82%
+  const rawGap = Math.max(0, rawForS - rawTotal);
+  return {
+    pct,
+    bestGroupLabel,
+    groupPctApprox: Math.round(bestGroupPts * 2.1),
+    titleHits: titleHits.slice(0, 4),
+    titlePctApprox: Math.round(titlePts * 2.1),
+    contentHitsCount: contentHits.length,
+    contentPctApprox: Math.round(contentPts * 2.1),
+    missingTop,
+    needsForS: pct >= 80 ? 0 : Math.max(1, Math.ceil((80 - pct) / 10)),
+    rawGap,
+  };
 }
 
 export function selectJobs(

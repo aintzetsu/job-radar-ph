@@ -7906,3 +7906,139 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 .fj-auto-parse-bar {
   margin-bottom: 4px;
 }
+
+/* ==========================================================================
+   FIND JOBS BATCH 3 — Zero-Clutter Intelligence, Dossier, Gauge & Light-Mode
+   ========================================================================== */
+
+.fj-company-dossier-btn {
+  display: inline;
+  padding: 0 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(56, 189, 248, 0.45);
+  text-underline-offset: 3px;
+}
+
+.fj-company-dossier-btn:hover {
+  color: var(--mint, #38bdf8);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.fj-pin-pick.is-pinned {
+  color: #fbbf24 !important;
+  font-weight: 700;
+}
+
+.job-row.is-pinned-row {
+  border-color: rgba(251, 191, 36, 0.48);
+}
+
+.sl-gate-gauge.is-interactive {
+  cursor: pointer;
+}
+
+.fj-gauge-why {
+  margin-left: auto;
+  font-size: 0.73rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.fj-gauge-breakdown {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-subtle, rgba(148, 163, 184, 0.25));
+  font-size: 0.79rem;
+  display: grid;
+  gap: 4px;
+}
+
+.fj-gauge-breakdown[hidden] {
+  display: none !important;
+}
+
+.fj-gauge-breakdown p {
+  margin: 0;
+}
+
+.fj-gauge-tip {
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+/* Light-Mode High-Contrast Polish for Find Jobs Badges & Panels */
+[data-theme="light"] .job-tag.trust-direct {
+  color: #0369a1;
+  background: #e0f2fe;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+[data-theme="light"] .job-tag.fj-shift-tag {
+  color: #6d28d9;
+  background: #f3e8ff;
+  border-color: rgba(109, 40, 217, 0.3);
+}
+
+[data-theme="light"] .job-tag.fj-lang-tag {
+  color: #b45309;
+  background: #fef3c7;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+[data-theme="light"] .job-tag.is-ultra-fresh,
+[data-theme="light"] .sl-new-gates-pill {
+  color: #047857 !important;
+  background: #d1fae5 !important;
+  border-color: rgba(5, 150, 105, 0.45) !important;
+}
+
+[data-theme="light"] .fj-daily-quest-pill {
+  color: #0369a1 !important;
+  background: #f0f9ff !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
+}
+
+[data-theme="light"] .fj-vault-nudge,
+[data-theme="light"] .fj-batch-bar {
+  background: #f0f9ff;
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0f172a;
+}
+
+[data-theme="light"] .fj-similar-card {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #0f172a;
+}
+
+[data-theme="light"] .fj-gauge-tip {
+  color: #0369a1;
+}
+
+[data-theme="light"] #reset-filters-btn {
+  color: #92400e !important;
+  background: #fef3c7 !important;
+  border-color: rgba(217, 119, 6, 0.45) !important;
+}
+
+@media (max-width: 860px) {
+  .mobile-back-bar {
+    position: sticky;
+    top: 0;
+    z-index: 14;
+    padding: 6px 0;
+    background: color-mix(in srgb, var(--panel, #0c1628) 92%, transparent);
+    backdrop-filter: blur(8px);
+  }
+  .mobile-detail-bar {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}

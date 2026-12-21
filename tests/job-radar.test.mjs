@@ -29,6 +29,10 @@ import {
   detectAtsPlatformTip,
   extractSearchSnippet,
   autoParsePastedPosting,
+  expandPhSearchAliases,
+  collapseMultiCityDuplicates,
+  extractApplicationDeadline,
+  explainJobFitBreakdown,
 } from '../jobs.js';
 import { parseRssItems } from '../api/feeds.js';
 import { buildApplication, buildDocxBlob, buildPdfBlob, parseInlineBold } from '../application.js';
@@ -1513,4 +1517,54 @@ test('Find Jobs Batch 2: experience years, remote perks, language badge, hiring 
   assert.equal(parsed.company, 'Scale Labs');
   assert.match(parsed.location, /Remote, Philippines/i);
   assert.equal(parsed.url, 'https://jobs.lever.co/scalelabs/999');
+});
+
+test('Find Jobs Batch 3: PH role aliases, multi-city duplicate collapse, deadline detector, and rank breakdown', () => {
+  const now = Date.UTC(2026, 11, 22);
+  // 1. PH acronym aliases (VA -> Virtual Assistant, CSR -> Customer Support)
+  assert.ok(expandPhSearchAliases('va').includes('virtual assistant'));
+  const aliasMatches = selectJobs([
+    {
+      id: 'va-1',
+      title: 'Executive Virtual Assistant',
+      company: 'Athena PH',
+      source: 'Athena PH',
+      location: 'Remote, Philippines',
+      workplace: 'remote',
+      description: 'Calendar, inbox, and executive operations.',
+      date: now - 3600000,
+    },
+  ], { keyword: 'VA', location: 'Philippines', now });
+  assert.equal(aliasMatches.length, 1);
+
+  // 2. Multi-city duplicate collapse merges identical company + title across cities
+  const collapsed = collapseMultiCityDuplicates([
+    { id: 'c1', title: 'Support Specialist', company: 'Canva', location: 'Manila, Philippines', description: 'Short', date: 100 },
+    { id: 'c2', title: 'Support Specialist', company: 'Canva', location: 'Cebu, Philippines', description: 'Longer detailed posting description', date: 200 },
+    { id: 'c3', title: 'Support Specialist', company: 'Canva', location: 'Remote, APAC', description: 'Mid', date: 150 },
+  ]);
+  assert.equal(collapsed.length, 1);
+  assert.equal(collapsed[0].mergedSlotCount, 3);
+  assert.match(collapsed[0].location, /Manila/);
+  assert.match(collapsed[0].location, /Cebu/);
+  assert.equal(collapsed[0].date, 200);
+
+  // 3. Application deadline detector
+  assert.equal(
+    extractApplicationDeadline({ description: 'Please apply by January 15, 2027 for priority review.' }),
+    '⏳ Closes January 15, 2027'
+  );
+  assert.equal(
+    extractApplicationDeadline({ title: 'Urgently Hiring Data Analyst', description: 'Remote PH role.' }),
+    '⚡ Immediate Start'
+  );
+
+  // 4. Rank score breakdown
+  const prof = resumeProfile('Data Annotator skilled in Python, SQL, audio labeling, and quality assurance.');
+  const bd = explainJobFitBreakdown({
+    title: 'Data Annotator (SQL)',
+    description: 'Seeking Python, SQL, taxonomy, and multimodal evaluation.',
+  }, prof);
+  assert.ok(bd && bd.pct >= 40);
+  assert.ok(bd.titleHits.includes('sql'));
 });

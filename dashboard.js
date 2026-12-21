@@ -56,6 +56,8 @@ import {
   decodePostingText,
   detectAtsPlatformTip,
   estimatePhTakeHome,
+  explainJobFitBreakdown,
+  extractApplicationDeadline,
   extractCompensation,
   extractExperienceYears,
   extractHiringFriction,
@@ -331,6 +333,131 @@ const preSaveNotes = new Map();
 const expandedCompanies = new Set();
 let batchMode = false;
 const batchSelectedIds = new Set();
+const pinnedJobsKey = 'gatework-pinned-jobs';
+const deadJobsKey = 'gatework-dead-jobs';
+const showTrackedKey = 'gatework-show-tracked';
+const pinnedJobIds = new Set(Array.isArray(readLocal(pinnedJobsKey, [])) ? readLocal(pinnedJobsKey, []) : []);
+const deadJobIds = new Set(Array.isArray(readLocal(deadJobsKey, [])) ? readLocal(deadJobsKey, []) : []);
+let showTrackedInAll = Boolean(readLocal(showTrackedKey, false));
+
+function togglePinJob(job) {
+  if (!job?.id) return;
+  const pinned = pinnedJobIds.has(job.id);
+  if (pinned) {
+    pinnedJobIds.delete(job.id);
+  } else {
+    if (pinnedJobIds.size >= 5) {
+      const oldest = pinnedJobIds.values().next().value;
+      pinnedJobIds.delete(oldest);
+    }
+    pinnedJobIds.add(job.id);
+  }
+  writeLocal(pinnedJobsKey, [...pinnedJobIds]);
+  renderResults();
+  showToast(pinned ? 'Unpinned from top' : '★ Pinned to top of list');
+}
+
+function markJobDeadLink(job) {
+  if (!job?.id) return;
+  deadJobIds.add(job.id);
+  writeLocal(deadJobsKey, [...deadJobIds]);
+  if (selectedJob?.id === job.id) selectedJob = null;
+  renderResults();
+  showToast('Marked as dead / closed link', () => {
+    deadJobIds.delete(job.id);
+    writeLocal(deadJobsKey, [...deadJobIds]);
+    renderResults();
+  });
+}
+
+function buildQuickLinkedInNote(job) {
+  const fit = profile ? analyzeJobFit(job, profile) : null;
+  const topSkillsHit = (fit?.matched || []).slice(0, 2);
+  const co = job.company || 'your team';
+  const roleTitle = String(job.title || 'the open role').slice(0, 62);
+  const skillClause = topSkillsHit.length
+    ? ` My hands-on experience in ${topSkillsHit.join(' & ')} aligns closely.`
+    : ' My remote execution background aligns closely.';
+  const raw = `Hi! I just saw the ${roleTitle} opening at ${co} and would love to connect.${skillClause} Looking forward to learning more!`;
+  return raw.length <= 295 ? raw : raw.slice(0, 292).replace(/\s+\S*$/, '') + '…';
+}
+
+function openCompanyDossier(job) {
+  const dlg = byId('sl-company-dossier-dialog');
+  if (!dlg || !job?.company) return;
+  const coRaw = job.company.trim();
+  const coLower = coRaw.toLowerCase();
+  const liveRoles = allJobs.filter(j => (j.company || '').trim().toLowerCase() === coLower && !deadJobIds.has(j.id));
+  const trackedHistory = tracker.list().filter(e => (e.job.company || '').trim().toLowerCase() === coLower);
+  const trust = getSourceTrustMeta(job);
+  const ats = detectAtsPlatformTip(job);
+
+  const head = element('div', '', 'fj-compare-head');
+  head.append(
+    element('h3', `${coRaw} · Employer Dossier`),
+    button('Close', () => dlg.close())
+  );
+
+  const body = element('div', '', 'sl-feed-health-body');
+  const tagsRow = element('div', '', 'job-tags');
+  tagsRow.append(
+    element('span', `${liveRoles.length} Active ${liveRoles.length === 1 ? 'Gate' : 'Gates'}`, 'job-tag match'),
+    element('span', trust.label, `job-tag ${trust.cls}`),
+    ...(ats ? [element('span', `ATS: ${ats.platform}`, 'job-tag')] : []),
+    element('span', `${trackedHistory.length} in Your Pipeline`, trackedHistory.length ? 'job-tag pay' : 'job-tag')
+  );
+  body.append(tagsRow);
+
+  const qCo = encodeURIComponent(coRaw);
+  const reconRow = element('div', '', 'actions');
+  reconRow.append(
+    actionLink('Glassdoor Reviews ↗', `https://www.glassdoor.com/Search/results.htm?keyword=${qCo}`),
+    actionLink('LinkedIn Company ↗', `https://www.linkedin.com/search/results/companies/?keywords=${qCo}`),
+    actionLink('Find Recruiters ↗', `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${coRaw} recruiter talent`)}`),
+    actionLink('Reddit PH Check ↗', `https://www.google.com/search?q=${encodeURIComponent(`site:reddit.com/r/buhaydigital OR site:reddit.com/r/PHJobs "${coRaw}"`)}`)
+  );
+  body.append(reconRow);
+
+  if (trackedHistory.length) {
+    const histSec = element('section', '', 'sl-feed-health-sec');
+    histSec.append(element('h4', `Your Pipeline History with ${coRaw} (${trackedHistory.length})`));
+    const histGrid = element('div', '', 'fj-similar-grid');
+    for (const entry of trackedHistory) {
+      const item = element('div', '', 'fj-similar-card');
+      item.append(
+        element('strong', entry.job.title),
+        element('small', `${entry.status}${entry.appliedAt ? ` · Applied ${entry.appliedAt}` : ''}${entry.notes ? ` · "${entry.notes}"` : ''}`)
+      );
+      histGrid.append(item);
+    }
+    histSec.append(histGrid);
+    body.append(histSec);
+  }
+
+  const liveSec = element('section', '', 'sl-feed-health-sec');
+  liveSec.append(element('h4', `All Live Openings at ${coRaw} (${liveRoles.length})`));
+  const liveGrid = element('div', '', 'fj-similar-grid');
+  for (const rJob of liveRoles.slice(0, 24)) {
+    const rFit = profile ? analyzeJobFit(rJob, profile) : null;
+    const rRate = getGateRating(rFit, Boolean(profile));
+    const rPay = extractCompensation(rJob.description);
+    const btn = button('', () => {
+      dlg.close();
+      viewListing(rJob);
+      detail?.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 'fj-similar-card');
+    btn.append(
+      element('strong', rJob.title),
+      element('small', [formatJobLocation(rJob).short, rRate.percent !== null ? `${rRate.tier.toUpperCase()} · ${rRate.percent}%` : '', rPay || ''].filter(Boolean).join(' · '))
+    );
+    liveGrid.append(btn);
+  }
+  liveSec.append(liveGrid);
+  body.append(liveSec);
+
+  dlg.replaceChildren(head, body);
+  if (!dlg.open) dlg.showModal();
+}
 
 function buildCustomAtsFeed(platform, slugInput, customLabel = '') {
   const slug = String(slugInput || '')
@@ -2270,7 +2397,15 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
     row.append(snipEl);
   }
   const compareRow = element('div', '', 'fj-job-extra');
-  compareRow.append(findJobsTools.compareButton(job));
+  const isPinned = pinnedJobIds.has(job.id);
+  if (isPinned) row.classList.add('is-pinned-row');
+  const pinBtn = button(isPinned ? '★ Pinned' : '☆ Pin', e => {
+    e.stopPropagation();
+    togglePinJob(job);
+  }, `fj-compare-pick fj-pin-pick${isPinned ? ' is-pinned' : ''}`);
+  pinBtn.setAttribute('aria-pressed', String(isPinned));
+  pinBtn.title = isPinned ? 'Unpin from top of list' : 'Pin to top of list';
+  compareRow.append(findJobsTools.compareButton(job), pinBtn);
   if (floodExtraCount > 0 && floodCompanyKey) {
     const moreCoBtn = button(`+${floodExtraCount} more at ${job.company}`, e => {
       e.stopPropagation();
@@ -2501,6 +2636,11 @@ function createQuestBriefing(job, fit, pay, rankTier) {
     facts.append(element('dt', `ATS Portal (${atsTip.platform})`), element('dd', atsTip.tip));
   }
 
+  const deadlineText = extractApplicationDeadline(job);
+  if (deadlineText) {
+    facts.append(element('dt', 'Urgency / Deadline'), element('dd', deadlineText));
+  }
+
   const skillDd = element('dd', '');
   if (!fit) {
     skillDd.textContent = 'Add a résumé in the Résumé Vault to unlock your matched & missing skill checklist.';
@@ -2566,8 +2706,17 @@ function showJob(job) {
   const loc = formatJobLocation(job);
   const header = element('div', '', 'detail-header detail-header-clean');
   const headerMain = element('div', '', 'detail-header-main');
-  const subParts = [job.company, loc.short, loc.workplace, dateText(job)].filter(Boolean);
-  headerMain.append(element('h3', job.title), element('p', subParts.join(' · '), 'company-line'));
+  const companyLine = element('p', '', 'company-line');
+  if (job.company) {
+    const coBtn = button(`${job.company} ▾`, () => openCompanyDossier(job), 'fj-company-dossier-btn');
+    coBtn.title = `Open ${job.company} Employer Dossier (all live openings & history)`;
+    companyLine.append(coBtn);
+    const tailParts = [loc.short, loc.workplace, dateText(job)].filter(Boolean);
+    if (tailParts.length) companyLine.append(document.createTextNode(' · ' + tailParts.join(' · ')));
+  } else {
+    companyLine.textContent = [loc.short, loc.workplace, dateText(job)].filter(Boolean).join(' · ');
+  }
+  headerMain.append(element('h3', job.title), companyLine);
   header.append(createCompanyLogo(job), headerMain);
 
   const wordCount = (job.description || '').trim() ? (job.description || '').trim().split(/\s+/).length : 0;
@@ -2577,11 +2726,14 @@ function showJob(job) {
   const detailPayBadge = pay ? formatNormalizedPayBadge(pay, detailPayInfo) : '';
   const detailShift = detectPhShiftMeta(job);
   const detailTrust = getSourceTrustMeta(job);
+  const detailDeadline = extractApplicationDeadline(job);
   const tags = element('div', '', 'job-tags');
   for (const [label, cls] of [
     [detailPayBadge, 'job-tag pay'],
     [detailTrust.label, `job-tag ${detailTrust.cls}`],
     [detailShift?.label || '', 'job-tag fj-shift-tag'],
+    [detailDeadline, 'job-tag warn'],
+    [job.mergedSlotCount > 1 ? `Merged ${job.mergedSlotCount} city slots` : '', 'job-tag'],
     [job.kind, 'job-tag'],
     [wordCount >= 80 ? `~${readMin} min read` : '', 'job-tag'],
   ]) {
@@ -2675,6 +2827,23 @@ function showJob(job) {
     });
     moreList.append(copyBtn);
   }
+  const copyDmBtn = button('💬 Copy LinkedIn note (<300c)', async () => {
+    const dmNote = buildQuickLinkedInNote(job);
+    try {
+      await navigator.clipboard.writeText(dmNote);
+      showToast(`Copied ${dmNote.length}-char LinkedIn note ✓`);
+    } catch {
+      message.textContent = dmNote;
+    }
+    moreMenu.open = false;
+  });
+  moreList.append(copyDmBtn);
+  moreList.append(
+    button(pinnedJobIds.has(job.id) ? '★ Unpin from top' : '★ Pin to top of list', () => {
+      moreMenu.open = false;
+      togglePinJob(job);
+    })
+  );
   const shareQuestBtn = button('🔗 Share quest link', async () => {
     const deepUrl = syncShareUrl(true);
     try {
@@ -2703,7 +2872,11 @@ function showJob(job) {
     moreList.append(intelLink, peopleLink);
   }
   moreList.append(
-    button('Hide listing', () => hideListing(job))
+    button('Hide listing', () => hideListing(job)),
+    button('🚫 Mark dead / 404 link', () => {
+      moreMenu.open = false;
+      markJobDeadLink(job);
+    })
   );
   if (job.company) {
     moreList.append(
@@ -2817,18 +2990,43 @@ function showJob(job) {
   children.push(memoWrap);
   if (pct !== null) {
     const gRank = rankTier.toUpperCase() + '-RANK';
-    const gaugeBox = element('div', '', 'sl-gate-gauge sl-gate-gauge-slim');
+    const gaugeBox = element('div', '', 'sl-gate-gauge sl-gate-gauge-slim is-interactive');
     gaugeBox.dataset.rankTier = rankTier;
+    const breakdown = explainJobFitBreakdown(job, profile);
     const gHead = element('div', '', 'sl-gate-gauge-head');
+    const whyHint = element('small', 'Why this score? ▾', 'fj-gauge-why');
     gHead.append(
       element('span', `${gRank} GATE`, 'sl-gate-gauge-rank'),
-      element('strong', `${pct}% Match`, 'sl-gate-gauge-pct')
+      element('strong', `${pct}% Match`, 'sl-gate-gauge-pct'),
+      whyHint
     );
     const gTrack = element('div', '', 'sl-gate-gauge-track');
     const gFill = element('div', '', 'sl-gate-gauge-fill');
     gFill.style.width = `${Math.max(8, pct)}%`;
     gTrack.append(gFill);
     gaugeBox.append(gHead, gTrack);
+    if (breakdown) {
+      const bdPanel = element('div', '', 'fj-gauge-breakdown');
+      bdPanel.hidden = true;
+      const parts = [];
+      if (breakdown.bestGroupLabel) parts.push(`Role affinity (${breakdown.bestGroupLabel}): +${breakdown.groupPctApprox}%`);
+      if (breakdown.titleHits.length) parts.push(`Title keyword hits (${breakdown.titleHits.join(', ')}): +${breakdown.titlePctApprox}%`);
+      if (breakdown.contentHitsCount) parts.push(`Description skill hits (${breakdown.contentHitsCount}): +${breakdown.contentPctApprox}%`);
+      const nextStep = breakdown.pct >= 80
+        ? '✓ S-Rank threshold (80%+) achieved!'
+        : breakdown.missingTop.length
+          ? `To push toward S-Rank (80%+): weave ${breakdown.missingTop.slice(0, 2).join(' & ')} into your tailored résumé.`
+          : 'Tailor your Summary & Skills in Application Forge to boost match.';
+      bdPanel.append(
+        element('p', parts.join(' · ') || 'Base keyword overlap score.'),
+        element('p', nextStep, 'fj-gauge-tip')
+      );
+      gaugeBox.append(bdPanel);
+      gaugeBox.addEventListener('click', () => {
+        bdPanel.hidden = !bdPanel.hidden;
+        whyHint.textContent = bdPanel.hidden ? 'Why this score? ▾' : 'Hide breakdown ▴';
+      });
+    }
     supportingDetails.push(gaugeBox);
   }
 
@@ -2900,6 +3098,9 @@ function showJob(job) {
       });
       controlsRow.append(fxSelect);
     }
+    const benchBadge = element('span', '', 'job-tag fj-pay-benchmark');
+    benchBadge.hidden = true;
+    controlsRow.append(benchBadge);
     function recalcTax() {
       const scaledGross = Math.round(payInfo.phpMonthly * (hrsPerWeek / 40) * fxAdjust);
       const t = estimatePhTakeHome(scaledGross);
@@ -2907,6 +3108,20 @@ function showJob(job) {
       taxTitle.textContent = `PH Take-Home Pay Estimator (${hrsPerWeek}h/wk · Est. Gross ₱${t.grossPhp.toLocaleString()}/mo)`;
       taxResult.textContent =
         `Freelance / Contractor (8% tax): ~₱${t.freelanceNet.toLocaleString()}/mo net (-₱${t.freelanceTax.toLocaleString()} tax) · Regular PH Employment (SSS/PhilHealth/Pag-IBIG + tax): ~₱${t.regularNet.toLocaleString()}/mo net`;
+      if (marketMedianPhp > 10000) {
+        const diffPct = Math.round(((scaledGross - marketMedianPhp) / marketMedianPhp) * 100);
+        benchBadge.hidden = false;
+        if (diffPct >= 10) {
+          benchBadge.className = 'job-tag match fj-pay-benchmark';
+          benchBadge.textContent = `▲ +${diffPct}% vs market median (₱${Math.round(marketMedianPhp / 1000)}k)`;
+        } else if (diffPct <= -10) {
+          benchBadge.className = 'job-tag warn fj-pay-benchmark';
+          benchBadge.textContent = `▼ ${diffPct}% vs market median (₱${Math.round(marketMedianPhp / 1000)}k)`;
+        } else {
+          benchBadge.className = 'job-tag fj-pay-benchmark';
+          benchBadge.textContent = `≈ Near market median (₱${Math.round(marketMedianPhp / 1000)}k)`;
+        }
+      }
     }
     recalcTax();
     taxBox.append(taxTitle, controlsRow, taxResult);
@@ -3219,11 +3434,12 @@ function suggestFilterChanges(empty, opts) {
 
 function filterListingView(rawMatches) {
   const view = findJobsTools.view;
-  const pipelineIds = view === 'all'
+  const pipelineIds = (view === 'all' && !showTrackedInAll)
     ? new Set(tracker.list().filter(entry => getApplicationProgressStage(entry)).flatMap(entry => postingKeys(entry.job)))
     : null;
   return findJobsTools.filter(rawMatches).filter(({ job }) => {
     const keys = postingKeys(job);
+    if (keys.some(id => deadJobIds.has(id))) return false;
     if (pipelineIds && keys.some(id => pipelineIds.has(id))) return false;
     if (view === 'pools') return isTalentPool(job);
     if (view === 'recheck') return true;
@@ -3259,7 +3475,13 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
     gateRankFilter = 'all';
     syncGateRankButtons();
   }
-  const matches = filterByGateRank(eligible);
+  const unpinnedMatches = filterByGateRank(eligible);
+  const matches = pinnedJobIds.size
+    ? [
+        ...unpinnedMatches.filter(m => pinnedJobIds.has(m.job.id)),
+        ...unpinnedMatches.filter(m => !pinnedJobIds.has(m.job.id)),
+      ]
+    : unpinnedMatches;
   currentMatches = matches;
   currentSearch = { query: keyword, scope: searchScope.selectedOptions[0]?.textContent || 'All fields' };
   renderRadarView(matches, eligible.length, eligible);
@@ -3718,6 +3940,24 @@ async function refreshJobs() {
     if (!allJobs.length) renderResults();
   } else if (!isFirstScan && hasDisplayedJobs && difference.changed) {
     queueFeedUpdate(deduped, checkedFeeds, difference.added);
+    if (profile && difference.added?.length) {
+      const sRankDrop = difference.added
+        .filter(j => !isTalentPool(j) && !deadJobIds.has(j.id))
+        .map(j => ({ job: j, pct: getGateRating(analyzeJobFit(j, profile), true).percent || 0 }))
+        .sort((a, b) => b.pct - a.pct)
+        .find(x => x.pct >= 80);
+      if (sRankDrop) {
+        triggerSystemAlert(
+          'S-RANK GATE BREAK',
+          `${sRankDrop.pct}% Match · ${sRankDrop.job.title} @ ${sRankDrop.job.company || 'Employer'}`,
+          'S-RANK ALERT'
+        );
+        showToast(`⚡ S-Rank Gate (${sRankDrop.pct}%): ${sRankDrop.job.title}`, () => {
+          feedUpdateButton?.click();
+          viewListing(sRankDrop.job);
+        });
+      }
+    }
     if (!currentMatches.length) renderResults();
   } else {
     queuedFeedUpdate = undefined;
@@ -7067,6 +7307,23 @@ function renderBatchBar() {
   );
 }
 
+const showTrackedBtn = byId('fj-show-tracked-toggle');
+function syncShowTrackedBtn() {
+  if (!showTrackedBtn) return;
+  showTrackedBtn.setAttribute('aria-pressed', String(showTrackedInAll));
+  showTrackedBtn.textContent = showTrackedInAll ? '👁 Hide applied/tracked' : '👁 Show applied/tracked';
+}
+syncShowTrackedBtn();
+showTrackedBtn?.addEventListener('click', () => {
+  const td = byId('fj-tools-dropdown');
+  if (td) td.open = false;
+  showTrackedInAll = !showTrackedInAll;
+  writeLocal(showTrackedKey, showTrackedInAll);
+  syncShowTrackedBtn();
+  renderResults();
+  showToast(showTrackedInAll ? 'Showing applied & tracked quests in All' : 'Hiding already-applied quests from All');
+});
+
 byId('fj-batch-toggle')?.addEventListener('click', () => {
   const td = byId('fj-tools-dropdown');
   if (td) td.open = false;
@@ -7102,7 +7359,7 @@ const jobHunt = initJobHunt({
   getAccountId: () => account?.getUser?.()?.id,
   wasViewed: job => postingKeys(job).some(id => viewedIds.has(id)),
   isSaved: job => tracker.isSaved(job),
-  isAvailable: job => !['closed', 'recheck'].includes(findJobsTools.history.verification(job).status),
+  isAvailable: job => !deadJobIds.has(job.id) && !['closed', 'recheck'].includes(findJobsTools.history.verification(job).status),
   save: job => {
     const saved = saveFromFindJobs(job);
     if (saved) showToast('Saved to Pipeline', () => undoSave(job));
