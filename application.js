@@ -87,10 +87,29 @@ function classifyLine(line, index, totalLines, kind) {
   const plain = stripInlineMarkdown(line).trim();
   if (!plain) return { role: 'blank', plain: '' };
   if (kind === 'resume' && index === 0) return { role: 'name', plain };
-  if (kind === 'resume' && index <= 4 && !isHeading(plain) && (index === 1 || /[|•@]/.test(plain) || /^https?:\/\//i.test(plain))) return { role: 'meta', plain };
+  if (
+    kind === 'resume' &&
+    index <= 4 &&
+    plain.length <= 120 &&
+    !/[.!?]\s+[A-Z]/.test(plain) &&
+    !isHeading(plain) &&
+    (index === 1 || /[|•@]/.test(plain) || /^https?:\/\//i.test(plain))
+  ) {
+    return { role: 'meta', plain };
+  }
   if (/^(?:Applying for|Target Role:|Re:)\s+/i.test(plain)) return { role: 'target', plain };
   if (kind === 'resume' && isHeading(plain)) return { role: 'section', plain: plain.replace(/[:\s]+$/, '').toUpperCase() };
-  if (kind === 'resume' && !bullet.test(plain) && /\s\|\s/.test(plain) && plain.length <= 120) {
+  if (
+    kind === 'resume' &&
+    !bullet.test(plain) &&
+    plain.length <= 120 &&
+    !/^[a-z]/.test(plain) &&
+    !/,\s*[^,]+,/.test(plain) &&
+    (/\s\|\s/.test(plain) ||
+      /\b(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|present|current)\b/i.test(plain) ||
+      /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(?:19|20)\d{2}\b/i.test(plain) ||
+      (/\s[—–]\s/.test(plain) && !/[.!?]$/.test(plain)))
+  ) {
     return { role: 'subheading', plain };
   }
   if (kind === 'cover' && (/^(Dear\b|Sincerely,|Best regards,|Respectfully yours,|Best,)/i.test(plain) || index === totalLines - 1)) {
@@ -176,10 +195,24 @@ function formatBulletLine(line) {
 const trailingBullet = /\s*[•●▪◦‣]\s*$/;
 const standaloneBullet = /^[•●▪◦‣*–—-]\s*$/;
 
+const inlineHeadingSplit = /^(.*?[,\s])?\b(PROFESSIONAL SUMMARY|WORK EXPERIENCE|RELEVANT EXPERIENCE HIGHLIGHTS|TECHNICAL SKILLS|CORE COMPETENCIES|ADDITIONAL SKILLS|SUMMARY|EXPERIENCE|EDUCATION|SKILLS|CERTIFICATIONS|PROJECTS)\b[:\s]*(.+)$/i;
+
 function normalizeResumeLines(rawLines) {
+  const expanded = [];
+  for (const raw of rawLines) {
+    const trimmed = String(raw || '').trim();
+    const m = trimmed.match(inlineHeadingSplit);
+    if (m && (m[1]?.trim() || m[3]?.trim())) {
+      if (m[1]?.trim()) expanded.push(m[1].replace(/[,\s]+$/, '').trim());
+      expanded.push(m[2].toUpperCase());
+      if (m[3]?.trim()) expanded.push(m[3].trim());
+    } else {
+      expanded.push(trimmed);
+    }
+  }
   const out = [];
-  for (let i = 0; i < rawLines.length; i++) {
-    let line = rawLines[i].trim();
+  for (let i = 0; i < expanded.length; i++) {
+    let line = expanded[i].trim();
     if (!line) {
       if (out.length && out[out.length - 1] !== '') out.push('');
       continue;
@@ -202,7 +235,7 @@ function normalizeResumeLines(rawLines) {
       !isHeading(prev) &&
       !isHeading(line) &&
       !bullet.test(line) &&
-      !/[@|]/.test(prev) &&
+      !/[@|]|https?:\/\//i.test(prev) &&
       !/^https?:\/\//i.test(line) &&
       !/\b(?:19|20)\d{2}\s*[-–]|\bPresent\b/i.test(prev) &&
       !/^[A-Z0-9\s–&-]{2,40}$/.test(line) &&
@@ -885,9 +918,9 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
             <option value="tighten">Tighten</option>
             <option value="impact">Impact</option>
           </select>
-          <button type="button" class="application-ai-polish" title="Polish current draft (Shift+click to update Gemini AIza key)">✨ Polish with AI</button>
-          <button type="button" class="application-kw-highlight" aria-pressed="false" title="Highlight matched ATS keywords in preview">🔍 Highlight KW</button>
-          <button type="button" class="application-fit-page" hidden title="Compact spacing & trim extra blank lines to fit 1 page">📄 Fit 1 Page</button>
+          <button type="button" class="application-ai-polish" title="Polish current draft (Shift+click to update Gemini AIza key)">✨ Polish AI</button>
+          <button type="button" class="application-kw-highlight" aria-pressed="false" title="Highlight matched ATS keywords in preview">🔍 Keywords</button>
+          <button type="button" class="application-fit-page" hidden title="Compact spacing & trim extra blank lines to fit 1 page">📄 Fit 1p</button>
           <button type="button" class="application-zoom" aria-pressed="false" title="Toggle 90% / 100% preview zoom">100%</button>
         </div>
       </div>
@@ -937,18 +970,18 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
         </div>
         <div class="application-footer-groups">
           <div class="application-footer-actions application-footer-tools">
-            <button type="button" class="application-save-clean" hidden>Save clean résumé</button>
-            <button type="button" class="application-save-pipeline">Save to Pipeline</button>
+            <button type="button" class="application-save-clean" hidden>Save clean</button>
+            <button type="button" class="application-save-pipeline">Save Pipeline</button>
             <button type="button" class="application-undo-polish" hidden>Undo polish</button>
             <button type="button" class="application-compare">Before / After</button>
-            <button type="button" class="application-diff">Show changes</button>
-            <button type="button" class="application-edit">Edit + Preview</button>
+            <button type="button" class="application-diff">Diff</button>
+            <button type="button" class="application-edit">Edit</button>
             <button type="button" class="application-print">Print</button>
           </div>
           <div class="application-footer-actions application-footer-exports">
-            <button type="button" class="application-copy">Copy text</button>
-            <button type="button" class="application-docx">Download DOCX</button>
-            <button type="button" class="application-download">Download PDF</button>
+            <button type="button" class="application-copy">Copy</button>
+            <button type="button" class="application-docx">DOCX</button>
+            <button type="button" class="application-download">PDF</button>
             <button type="button" class="application-apply-save">🚀 Apply &amp; Save</button>
           </div>
         </div>
@@ -1272,10 +1305,10 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     editSplit?.classList.toggle('is-editing', editing);
     if (compareGrid) compareGrid.hidden = editing || !showCompare;
     paper.hidden = showCompare && !editing;
-    editButton.textContent = editing ? 'Full Preview' : 'Edit + Preview';
+    editButton.textContent = editing ? 'Full Preview' : 'Edit';
     compareButton?.setAttribute('aria-pressed', String(!editing && showCompare));
     if (compareButton) compareButton.textContent = showCompare ? 'Single view' : 'Before / After';
-    copyButton.textContent = 'Copy text';
+    copyButton.textContent = 'Copy';
     if (editing) editText.value = draft[kind];
     drawPaper();
     renderMissingKeywords();
@@ -1362,7 +1395,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
   diffButton?.addEventListener('click', () => {
     showDiff = !showDiff;
     diffButton.setAttribute('aria-pressed', String(showDiff));
-    diffButton.textContent = showDiff ? 'Hide changes' : 'Show changes';
+    diffButton.textContent = showDiff ? 'Hide diff' : 'Diff';
     drawPaper();
   });
   copyButton.addEventListener('click', async () => {
@@ -1370,7 +1403,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       await navigator.clipboard.writeText(currentDocText());
       copyButton.textContent = 'Copied ✓';
       setTimeout(() => {
-        copyButton.textContent = 'Copy text';
+        copyButton.textContent = 'Copy';
       }, 1800);
     } catch {
       copyButton.textContent = 'Copy manually';
@@ -1435,7 +1468,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     onSaveDraft(job, { resume: draft.resume, cover: activeCoverText() });
     savePipelineBtn.textContent = 'Saved to Pipeline ✓';
     setTimeout(() => {
-      savePipelineBtn.textContent = 'Save to Pipeline';
+      savePipelineBtn.textContent = 'Save Pipeline';
     }, 1600);
   });
   undoPolishBtn?.addEventListener('click', () => {
