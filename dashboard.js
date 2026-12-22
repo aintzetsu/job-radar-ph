@@ -155,6 +155,18 @@ function populateSourceFilter() {
   sourceInput.replaceChildren(allOpt, catGroup, directGroup, remoteGroup);
 }
 
+const customAtsKey = 'gatework-custom-ats-feeds';
+let customAtsFeeds = [];
+try {
+  const savedCustom = JSON.parse(localStorage.getItem(customAtsKey) || '[]');
+  if (Array.isArray(savedCustom)) {
+    customAtsFeeds = savedCustom.filter(f => f && f.name && f.url && f.kind);
+    for (const cf of customAtsFeeds) {
+      if (!feeds.some(existing => existing.url === cf.url)) feeds.unshift(cf);
+    }
+  }
+} catch {}
+
 populateSourceFilter();
 
 const savedFilters = readLocal(filtersKey, {});
@@ -318,7 +330,266 @@ const shockwaves = [];
 const cursorTrails = [];
 const slashRipples = [];
 
-const findJobsTools = initFindJobsTools({
+let findJobsTools = null;
+let resumeImport = null;
+let soloState = normalizeSoloState(readLocal(SOLO_STATE_KEY, null));
+const soloAudio = createSoloAudio({ isSfxEnabled: () => sfxEnabled });
+const preSaveNotes = new Map();
+const expandedCompanies = new Set();
+let batchMode = false;
+const batchSelectedIds = new Set();
+const pinnedJobsKey = 'gatework-pinned-jobs';
+const deadJobsKey = 'gatework-dead-jobs';
+const showTrackedKey = 'gatework-show-tracked';
+const recentQueriesKey = 'gatework-recent-queries';
+const pinnedJobIds = new Set(Array.isArray(readLocal(pinnedJobsKey, [])) ? readLocal(pinnedJobsKey, []) : []);
+const deadJobIds = new Set(Array.isArray(readLocal(deadJobsKey, [])) ? readLocal(deadJobsKey, []) : []);
+let showTrackedInAll = Boolean(readLocal(showTrackedKey, false));
+let radarUnviewedOnly = Boolean(readLocal('gatework-radar-unviewed', false));
+let recentSearchQueries = Array.isArray(readLocal(recentQueriesKey, [])) ? readLocal(recentQueriesKey, []) : [];
+let companyOpenCounts = new Map();
+const odometerTimers = new WeakMap();
+const QUICK_FILTER_PRESETS = [
+  { label: '🇵🇭 PH Remote · 24h', role: '', location: 'Philippines', workMode: 'remote', days: '1', hasPayOnly: false, phExplicitOnly: true },
+  { label: '🤖 AI / Data Annotation', role: 'Annotator OR AI Trainer OR Transcription', location: 'Philippines', workMode: 'remote', days: '30', hasPayOnly: false, phExplicitOnly: false },
+  { label: '💰 Disclosed Pay · Remote', role: '', location: 'Remote', workMode: 'remote', days: '30', hasPayOnly: true, phExplicitOnly: false },
+];
+let presetCountCacheKey = '';
+let presetCountsCached = [];
+const dateFormatter = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' });
+const COMPANY_DOMAIN_MAP = {
+  canva: 'canva.com',
+  alorica: 'alorica.com',
+  ubisoft: 'ubisoft.com',
+  sutherland: 'sutherlandglobal.com',
+  bosch: 'bosch.com',
+  scale: 'scale.com',
+  'scale ai': 'scale.com',
+  outlier: 'outlier.ai',
+  'outlier ai': 'outlier.ai',
+  dataannotation: 'dataannotation.tech',
+  appen: 'appen.com',
+  telus: 'telusinternational.com',
+  'telus digital': 'telusdigital.com',
+  accenture: 'accenture.com',
+  concentrix: 'concentrix.com',
+  taskus: 'taskus.com',
+  teleperformance: 'teleperformance.com',
+  turing: 'turing.com',
+  mercor: 'mercor.com',
+  alignerr: 'alignerr.com',
+  mindrift: 'mindrift.ai',
+  invisible: 'invisible.co',
+  rws: 'rws.com',
+  innodata: 'innodata.com',
+  welocalize: 'welocalize.com',
+  lionbridge: 'lionbridge.com',
+  transperfect: 'transperfect.com',
+  anthropic: 'anthropic.com',
+  openai: 'openai.com',
+  vercel: 'vercel.com',
+  linear: 'linear.app',
+  stripe: 'stripe.com',
+  figma: 'figma.com',
+  notion: 'notion.so',
+  supabase: 'supabase.com',
+  cloudflare: 'cloudflare.com',
+  automattic: 'automattic.com',
+  gitlab: 'gitlab.com',
+  github: 'github.com',
+  atlassian: 'atlassian.com',
+  shopify: 'shopify.com',
+  databricks: 'databricks.com',
+  datadog: 'datadoghq.com',
+  coinbase: 'coinbase.com',
+  kraken: 'kraken.com',
+  okta: 'okta.com',
+  deel: 'deel.com',
+  remote: 'remote.com',
+  zapier: 'zapier.com',
+  hubspot: 'hubspot.com',
+  mongodb: 'mongodb.com',
+  twilio: 'twilio.com',
+  sentry: 'sentry.io',
+  canonical: 'canonical.com',
+  elastic: 'elastic.co',
+  grafana: 'grafana.com',
+  hashicorp: 'hashicorp.com',
+  postman: 'postman.com',
+  docker: 'docker.com',
+  snyk: 'snyk.io',
+  crowdstrike: 'crowdstrike.com',
+  snowflake: 'snowflake.com',
+  intercom: 'intercom.com',
+  zendesk: 'zendesk.com',
+  wise: 'wise.com',
+  revolut: 'revolut.com',
+  circle: 'circle.com',
+  discord: 'discord.com',
+  reddit: 'reddit.com',
+  dropbox: 'dropbox.com',
+  asana: 'asana.com',
+  clickup: 'clickup.com',
+  miro: 'miro.com',
+  webflow: 'webflow.com',
+  airtable: 'airtable.com',
+  retool: 'retool.com',
+  posthog: 'posthog.com',
+  gusto: 'gusto.com',
+  rippling: 'rippling.com',
+  brex: 'brex.com',
+  ramp: 'ramp.com',
+  mercury: 'mercury.com',
+  andela: 'andela.com',
+  toptal: 'toptal.com',
+  bairesdev: 'bairesdev.com',
+  elevenlabs: 'elevenlabs.io',
+  replit: 'replit.com',
+  modal: 'modal.com',
+  vanta: 'vanta.com',
+  resend: 'resend.com',
+  perplexity: 'perplexity.ai',
+  cohere: 'cohere.com',
+  lilt: 'lilt.com',
+  maya: 'maya.ph',
+  sourcegraph: 'sourcegraph.com',
+  wikimedia: 'wikimedia.org',
+  mozilla: 'mozilla.org',
+  duolingo: 'duolingo.com',
+  coursera: 'coursera.org',
+  pinterest: 'pinterest.com',
+  robinhood: 'robinhood.com',
+  celonis: 'celonis.com',
+  spotify: 'spotify.com',
+  airbnb: 'airbnb.com',
+  palantir: 'palantir.com',
+  buffer: 'buffer.com',
+};
+const FEED_DOMAIN_MAP = (() => {
+  const map = {};
+  for (const feed of feeds) {
+    const key = String(feed.name || '').trim().toLowerCase();
+    if (!key) continue;
+    const m = String(feed.url || '').match(/(?:boards|postings|job-board)\/([^/?#]+)/i);
+    if (!m) continue;
+    const slug = m[1].toLowerCase().replace(/(?:inc|hq|global|-production|\d+)$/i, '');
+    if (slug.includes('.')) {
+      map[key] = slug;
+    } else if (slug.length >= 2) {
+      map[key] = `${slug}.com`;
+    }
+  }
+  return map;
+})();
+const ATS_HOSTS = /(^|\.)(lever\.co|greenhouse\.io|grnh\.se|ashbyhq\.com|smartrecruiters\.com|remotive\.com|remoteok\.com|weworkremotely\.com|jobicy\.com|himalayas\.app|arbeitnow\.com|workingnomads\.com|workable\.com|bamboohr\.com|myworkdayjobs\.com|recruitee\.com|teamtailor\.com|breezy\.hr|icims\.com|jobvite\.com|linkedin\.com|indeed\.com|wellfound\.com|angel\.co|simplify\.jobs|glassdoor\.com|otta\.com|builtin\.com|flexjobs\.com)$/i;
+const BAD_DOMAINS = new Set(['risedata.com']);
+const EXACT_ONLY_COMPANIES = new Set(['remote', 'scale', 'modal', 'linear', 'buffer', 'circle', 'wise', 'ramp', 'mercury', 'discord', 'reddit', 'notion', 'stripe', 'figma']);
+const detailHeadings = [
+  [/^(?:about\s+(?:the\s+role|us|the\s+company|this\s+position)|role\s+overview|overview|position\s+summary)(?:\s*[:–-]\s*|$)/i, 'Overview'],
+  [/^(?:what (?:you.ll|you will) do|(?:key )?responsibilities|day to day|your role|duties|in this role)(?:\s*[:–-]\s*|$)/i, 'Responsibilities'],
+  [
+    /^(?:what you(?:.ll| will) need|what you bring|who you are|(?:minimum |preferred |basic |desired )?(?:requirements|qualifications)|(?:required |preferred )?skills|education)(?:\s*[:–-]\s*|$)/i,
+    'Qualifications',
+  ],
+  [/^(?:benefits|perks|what we offer|why join us|compensation(?:\s*&\s*benefits)?)(?:\s*[:–-]\s*|$)/i, 'Benefits'],
+];
+const cachedFeeds = new Map();
+const refreshInterval = 5 * 60 * 1000;
+let lastCheck = 0;
+let refreshTimer;
+const JOBS_CACHE_KEY = 'job-radar-ph-jobs-cache';
+const feedUpdateButton = byId('apply-feed-update');
+let queuedFeedUpdate;
+let initialScanDone = false;
+const pasteDialog = byId('paste-dialog');
+const manual = byId('manual-form');
+const jumpTopBtn = byId('fj-jump-top');
+let prepDialog = null;
+const initialHash = location.hash.replace('#', '');
+const classDialog = byId('sl-class-dialog');
+const classGrid = byId('sl-class-grid');
+const classBadge = byId('sl-class-badge');
+const classWarnBox = byId('sl-class-warning');
+const classWarnTitle = classWarnBox?.querySelector('strong');
+const classWarnText = byId('sl-class-warn-text');
+const classConfirmBtn = byId('sl-class-confirm');
+let pendingClassChoice = '';
+const evolveDialog = byId('sl-evolve-dialog');
+const evolvePathEl = byId('sl-evolve-path');
+const evolveGrid = byId('sl-evolve-grid');
+const evolveStatusEl = byId('sl-evolve-status');
+const evolveHintEl = byId('sl-evolve-hint');
+const evolveBadgeEl = byId('sl-evolve-badge');
+const evolveConfirmBtn = byId('sl-evolve-confirm');
+const evolveBaseBtn = byId('sl-evolve-base-btn');
+let pendingNextStage = 0;
+const licenseDialog = byId('sl-license-dialog');
+const licenseCard = byId('sl-license-card');
+let lastLicenseText = '';
+let lastLicenseData = null;
+const ladderDialog = byId('sl-ladder-dialog');
+const fxBtn = byId('sl-fx-toggle');
+const focusToggleBtn = byId('sl-focus-toggle');
+const densityBtn = byId('sl-density-toggle');
+let denseMode = Boolean(readLocal('gatework-dense', false));
+const scrollLaser = byId('sl-scroll-laser');
+const topbarEl = document.querySelector('.topbar');
+const consoleDialog = byId('sl-console-dialog');
+const consoleInput = byId('sl-console-input');
+const consoleList = byId('sl-console-list');
+let consoleActiveIdx = 0;
+let consoleFiltered = [];
+let alertTypeCtrl = null;
+const sfxBtn = byId('sfx-toggle');
+const keysDialog = byId('sl-keys-dialog');
+const adminDialog = byId('sl-admin-dialog');
+const adminTabUsers = byId('sl-admin-tab-users');
+const adminTabSandbox = byId('sl-admin-tab-sandbox');
+const adminPanelUsers = byId('sl-admin-panel-users');
+const adminPanelSandbox = byId('sl-admin-panel-sandbox');
+const adminKpisEl = byId('sl-admin-kpis');
+const adminClassesEl = byId('sl-admin-classes');
+const adminUsersListEl = byId('sl-admin-users-list');
+const adminSearchInput = byId('sl-admin-search');
+const adminStatusEl = byId('sl-admin-status');
+const adminBadgeEl = byId('sl-admin-badge');
+const sandboxBannerEl = byId('sl-sandbox-banner');
+const sandboxXpInput = byId('sl-sandbox-xp-input');
+const sandboxClassSelect = byId('sl-sandbox-class-select');
+const sandboxMythicToggle = byId('sl-sandbox-mythic-toggle');
+let adminUsersCache = [];
+let adminSummaryCache = null;
+const scrollTopBtn = byId('sl-scroll-top');
+const skillsDialog = byId('sl-skills-dialog');
+const orbDialog = byId('sl-orb-dialog');
+const orbCrystalBtn = byId('sl-orb-crystal');
+const orbReadoutEl = byId('sl-orb-readout');
+const orbMeterFill = byId('sl-orb-meter-fill');
+const orbGradeOut = byId('sl-orb-grade-out');
+const orbDescOut = byId('sl-orb-desc-out');
+const orbPowerMeta = byId('sl-orb-power-meta');
+let orbRaf = 0;
+let orbStartMs = 0;
+const gearDialog = byId('sl-gear-dialog');
+let gearFilterMode = 'compatible';
+const vaultKeysDialog = byId('sl-vaultkeys-dialog');
+const shopDialog = byId('sl-shop-dialog');
+const lbDialog = byId('sl-leaderboard-dialog');
+const lbListEl = byId('sl-lb-list');
+const lbStatusEl = byId('sl-lb-status');
+const lbBadgeEl = byId('sl-lb-badge');
+const lbOptInCheck = byId('sl-lb-optin');
+const ambBtn = byId('sl-ambience-toggle');
+const collapseFiltersBtn = byId('collapse-filters-btn');
+const filterDockBody = byId('filter-dock-body');
+let filtersCollapsed = Boolean(readLocal('gatework-filters-collapsed', false));
+const showTrackedBtn = byId('fj-show-tracked-toggle');
+let tickerStep = 0;
+const heroSlimBtn = byId('hero-slim-toggle');
+let heroSlimMode = Boolean(readLocal('gatework-hero-slim', false));
+const resumePasteInput = byId('resume-paste-input');
+
+findJobsTools = initFindJobsTools({
   controls: byId('find-jobs-view-controls'),
   drawer: byId('find-jobs-compare-dialog'),
   options: byId('find-jobs-deal-breakers'),
@@ -362,35 +633,8 @@ document.addEventListener('input', e => {
     typingUntil = Date.now() + 650;
   }
 }, { capture: true, passive: true });
-let soloState = normalizeSoloState(readLocal(SOLO_STATE_KEY, null));
-const soloAudio = createSoloAudio({ isSfxEnabled: () => sfxEnabled });
 
-const customAtsKey = 'gatework-custom-ats-feeds';
-let customAtsFeeds = [];
-try {
-  const savedCustom = JSON.parse(localStorage.getItem(customAtsKey) || '[]');
-  if (Array.isArray(savedCustom)) {
-    customAtsFeeds = savedCustom.filter(f => f && f.name && f.url && f.kind);
-    for (const cf of customAtsFeeds) {
-      if (!feeds.some(existing => existing.url === cf.url)) feeds.unshift(cf);
-    }
-  }
-} catch {}
 
-const preSaveNotes = new Map();
-const expandedCompanies = new Set();
-let batchMode = false;
-const batchSelectedIds = new Set();
-const pinnedJobsKey = 'gatework-pinned-jobs';
-const deadJobsKey = 'gatework-dead-jobs';
-const showTrackedKey = 'gatework-show-tracked';
-const recentQueriesKey = 'gatework-recent-queries';
-const pinnedJobIds = new Set(Array.isArray(readLocal(pinnedJobsKey, [])) ? readLocal(pinnedJobsKey, []) : []);
-const deadJobIds = new Set(Array.isArray(readLocal(deadJobsKey, [])) ? readLocal(deadJobsKey, []) : []);
-let showTrackedInAll = Boolean(readLocal(showTrackedKey, false));
-let radarUnviewedOnly = Boolean(readLocal('gatework-radar-unviewed', false));
-let recentSearchQueries = Array.isArray(readLocal(recentQueriesKey, [])) ? readLocal(recentQueriesKey, []) : [];
-let companyOpenCounts = new Map();
 
 function refreshCompanyOpenCounts() {
   const m = new Map();
@@ -1176,7 +1420,6 @@ window.addEventListener('job-radar-theme-change', event => {
   }
 });
 
-const odometerTimers = new WeakMap();
 function animateOdometerText(el, targetNum, formatFn = n => String(n)) {
   if (!el) return;
   const target = Math.max(0, Math.round(Number(targetNum) || 0));
@@ -1540,14 +1783,7 @@ function renderResumeProfiles() {
   );
 }
 
-const QUICK_FILTER_PRESETS = [
-  { label: '🇵🇭 PH Remote · 24h', role: '', location: 'Philippines', workMode: 'remote', days: '1', hasPayOnly: false, phExplicitOnly: true },
-  { label: '🤖 AI / Data Annotation', role: 'Annotator OR AI Trainer OR Transcription', location: 'Philippines', workMode: 'remote', days: '30', hasPayOnly: false, phExplicitOnly: false },
-  { label: '💰 Disclosed Pay · Remote', role: '', location: 'Remote', workMode: 'remote', days: '30', hasPayOnly: true, phExplicitOnly: false },
-];
 
-let presetCountCacheKey = '';
-let presetCountsCached = [];
 
 function computeQuickPresetCounts() {
   if (!allJobs.length) return [];
@@ -1928,7 +2164,7 @@ function useResume() {
   if (selectedJob && selectedJob.id === previousId) showJob(selectedJob);
 }
 
-const resumeImport = initResumeImport({
+resumeImport = initResumeImport({
   input: resumeFile,
   status: byId('resume-file-status'),
   getDraft: () => resumeDraft,
@@ -2262,7 +2498,6 @@ workModeGroup?.querySelectorAll('[data-work-mode]').forEach(btn => {
   });
 });
 
-const dateFormatter = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' });
 function dateText(job) {
   return job.date ? (job.dateLabel || 'Listed') + ' ' + dateFormatter.format(job.date) : 'Date not listed';
 }
@@ -2271,136 +2506,9 @@ function isRecentJob(job) {
   return Boolean(job.date && Date.now() - job.date <= 3 * 86400000);
 }
 
-const COMPANY_DOMAIN_MAP = {
-  canva: 'canva.com',
-  alorica: 'alorica.com',
-  ubisoft: 'ubisoft.com',
-  sutherland: 'sutherlandglobal.com',
-  bosch: 'bosch.com',
-  scale: 'scale.com',
-  'scale ai': 'scale.com',
-  outlier: 'outlier.ai',
-  'outlier ai': 'outlier.ai',
-  dataannotation: 'dataannotation.tech',
-  appen: 'appen.com',
-  telus: 'telusinternational.com',
-  'telus digital': 'telusdigital.com',
-  accenture: 'accenture.com',
-  concentrix: 'concentrix.com',
-  taskus: 'taskus.com',
-  teleperformance: 'teleperformance.com',
-  turing: 'turing.com',
-  mercor: 'mercor.com',
-  alignerr: 'alignerr.com',
-  mindrift: 'mindrift.ai',
-  invisible: 'invisible.co',
-  rws: 'rws.com',
-  innodata: 'innodata.com',
-  welocalize: 'welocalize.com',
-  lionbridge: 'lionbridge.com',
-  transperfect: 'transperfect.com',
-  anthropic: 'anthropic.com',
-  openai: 'openai.com',
-  vercel: 'vercel.com',
-  linear: 'linear.app',
-  stripe: 'stripe.com',
-  figma: 'figma.com',
-  notion: 'notion.so',
-  supabase: 'supabase.com',
-  cloudflare: 'cloudflare.com',
-  automattic: 'automattic.com',
-  gitlab: 'gitlab.com',
-  github: 'github.com',
-  atlassian: 'atlassian.com',
-  shopify: 'shopify.com',
-  databricks: 'databricks.com',
-  datadog: 'datadoghq.com',
-  coinbase: 'coinbase.com',
-  kraken: 'kraken.com',
-  okta: 'okta.com',
-  deel: 'deel.com',
-  remote: 'remote.com',
-  zapier: 'zapier.com',
-  hubspot: 'hubspot.com',
-  mongodb: 'mongodb.com',
-  twilio: 'twilio.com',
-  sentry: 'sentry.io',
-  canonical: 'canonical.com',
-  elastic: 'elastic.co',
-  grafana: 'grafana.com',
-  hashicorp: 'hashicorp.com',
-  postman: 'postman.com',
-  docker: 'docker.com',
-  snyk: 'snyk.io',
-  crowdstrike: 'crowdstrike.com',
-  snowflake: 'snowflake.com',
-  intercom: 'intercom.com',
-  zendesk: 'zendesk.com',
-  wise: 'wise.com',
-  revolut: 'revolut.com',
-  circle: 'circle.com',
-  discord: 'discord.com',
-  reddit: 'reddit.com',
-  dropbox: 'dropbox.com',
-  asana: 'asana.com',
-  clickup: 'clickup.com',
-  miro: 'miro.com',
-  webflow: 'webflow.com',
-  airtable: 'airtable.com',
-  retool: 'retool.com',
-  posthog: 'posthog.com',
-  gusto: 'gusto.com',
-  rippling: 'rippling.com',
-  brex: 'brex.com',
-  ramp: 'ramp.com',
-  mercury: 'mercury.com',
-  andela: 'andela.com',
-  toptal: 'toptal.com',
-  bairesdev: 'bairesdev.com',
-  elevenlabs: 'elevenlabs.io',
-  replit: 'replit.com',
-  modal: 'modal.com',
-  vanta: 'vanta.com',
-  resend: 'resend.com',
-  perplexity: 'perplexity.ai',
-  cohere: 'cohere.com',
-  lilt: 'lilt.com',
-  maya: 'maya.ph',
-  sourcegraph: 'sourcegraph.com',
-  wikimedia: 'wikimedia.org',
-  mozilla: 'mozilla.org',
-  duolingo: 'duolingo.com',
-  coursera: 'coursera.org',
-  pinterest: 'pinterest.com',
-  robinhood: 'robinhood.com',
-  celonis: 'celonis.com',
-  spotify: 'spotify.com',
-  airbnb: 'airbnb.com',
-  palantir: 'palantir.com',
-  buffer: 'buffer.com',
-};
 
-const FEED_DOMAIN_MAP = (() => {
-  const map = {};
-  for (const feed of feeds) {
-    const key = String(feed.name || '').trim().toLowerCase();
-    if (!key) continue;
-    const m = String(feed.url || '').match(/(?:boards|postings|job-board)\/([^/?#]+)/i);
-    if (!m) continue;
-    const slug = m[1].toLowerCase().replace(/(?:inc|hq|global|-production|\d+)$/i, '');
-    if (slug.includes('.')) {
-      map[key] = slug;
-    } else if (slug.length >= 2) {
-      map[key] = `${slug}.com`;
-    }
-  }
-  return map;
-})();
 
-const ATS_HOSTS = /(^|\.)(lever\.co|greenhouse\.io|grnh\.se|ashbyhq\.com|smartrecruiters\.com|remotive\.com|remoteok\.com|weworkremotely\.com|jobicy\.com|himalayas\.app|arbeitnow\.com|workingnomads\.com|workable\.com|bamboohr\.com|myworkdayjobs\.com|recruitee\.com|teamtailor\.com|breezy\.hr|icims\.com|jobvite\.com|linkedin\.com|indeed\.com|wellfound\.com|angel\.co|simplify\.jobs|glassdoor\.com|otta\.com|builtin\.com|flexjobs\.com)$/i;
-const BAD_DOMAINS = new Set(['risedata.com']);
 
-const EXACT_ONLY_COMPANIES = new Set(['remote', 'scale', 'modal', 'linear', 'buffer', 'circle', 'wise', 'ramp', 'mercury', 'discord', 'reddit', 'notion', 'stripe', 'figma']);
 
 function resolveCompanyDomain(job) {
   for (const raw of [job?.applyUrl, job?.url]) {
@@ -2714,15 +2822,6 @@ function updateSaveButton() {
   }
 }
 
-const detailHeadings = [
-  [/^(?:about\s+(?:the\s+role|us|the\s+company|this\s+position)|role\s+overview|overview|position\s+summary)(?:\s*[:–-]\s*|$)/i, 'Overview'],
-  [/^(?:what (?:you.ll|you will) do|(?:key )?responsibilities|day to day|your role|duties|in this role)(?:\s*[:–-]\s*|$)/i, 'Responsibilities'],
-  [
-    /^(?:what you(?:.ll| will) need|what you bring|who you are|(?:minimum |preferred |basic |desired )?(?:requirements|qualifications)|(?:required |preferred )?skills|education)(?:\s*[:–-]\s*|$)/i,
-    'Qualifications',
-  ],
-  [/^(?:benefits|perks|what we offer|why join us|compensation(?:\s*&\s*benefits)?)(?:\s*[:–-]\s*|$)/i, 'Benefits'],
-];
 
 function descriptionParts(description) {
   const intro = [];
@@ -4251,7 +4350,7 @@ function renderResults() {
   const boardQuery = keyword || profile?.groups[0]?.label || '';
   writeLocal(filtersKey, { role: keyword, searchScope: searchScope.value, exclude, location, source, liveAge: age.value, workMode, voiceMode, timezone, level, contractType, minPayPhp });
 
-  byId('summary').textContent = [boardQuery || 'All roles', location, age.selectedOptions[0].text].join(' · ');
+  byId('summary').textContent = [boardQuery || 'All roles', location, age.selectedOptions?.[0]?.text || 'Any time'].join(' · ');
   renderBoards(boardQuery, location, days);
 
   const filterOpts = {
@@ -4322,10 +4421,6 @@ function resetResults({ sync = false } = {}) {
   if (sync && !applyingCloudState) account?.scheduleSync();
 }
 
-const cachedFeeds = new Map();
-const refreshInterval = 5 * 60 * 1000;
-let lastCheck = 0;
-let refreshTimer;
 
 function refreshIfDue() {
   if (!loading && Date.now() - lastCheck >= refreshInterval) refreshJobs();
@@ -4348,10 +4443,6 @@ async function allSettledBatched(items, limit, fn) {
   return results;
 }
 
-const JOBS_CACHE_KEY = 'job-radar-ph-jobs-cache';
-const feedUpdateButton = byId('apply-feed-update');
-let queuedFeedUpdate;
-let initialScanDone = false;
 
 function scanDifference(previous, next) {
   const identity = new Map(previous.flatMap(job => postingKeys(job).map(id => [id, job])));
@@ -4629,8 +4720,6 @@ async function refreshJobs() {
   }
 }
 
-const pasteDialog = byId('paste-dialog');
-const manual = byId('manual-form');
 byId('paste-job').addEventListener('click', () => {
   byId('manual-status').textContent = '';
   pasteDialog.showModal();
@@ -4709,7 +4798,6 @@ byId('more-jobs').addEventListener('click', () => {
   renderResults();
 });
 
-const jumpTopBtn = byId('fj-jump-top');
 if (jumpTopBtn && results) {
   const syncJumpTop = () => {
     jumpTopBtn.hidden = (results.scrollTop < 320 && window.scrollY < 700) || activePageName !== 'jobs';
@@ -4851,7 +4939,6 @@ function openFeedHealthDialog() {
 byId('feed-health-btn')?.addEventListener('click', openFeedHealthDialog);
 byId('feed-status')?.addEventListener('click', openFeedHealthDialog);
 
-let prepDialog = null;
 function openPrepDialog(job, { focusBoss = false } = {}) {
   if (!prepDialog) {
     prepDialog = document.createElement('dialog');
@@ -5063,7 +5150,6 @@ window.addEventListener('focus', () => {
 });
 
 applyAccent(currentAccent, { silent: true });
-const initialHash = location.hash.replace('#', '');
 if (['jobs', 'pipeline', 'boards'].includes(initialHash)) setActivePage(initialHash, { fromHistory: true });
 
 updatePipelineStats();
@@ -5081,14 +5167,6 @@ function addSessionXp(delta) {
 }
 
 // Hunter Class Selector (Free switching for guests; binds once signed in)
-const classDialog = byId('sl-class-dialog');
-const classGrid = byId('sl-class-grid');
-const classBadge = byId('sl-class-badge');
-const classWarnBox = byId('sl-class-warning');
-const classWarnTitle = classWarnBox?.querySelector('strong');
-const classWarnText = byId('sl-class-warn-text');
-const classConfirmBtn = byId('sl-class-confirm');
-let pendingClassChoice = '';
 
 function openClassDialog(currentCls) {
   if (!classDialog || !classGrid) return;
@@ -5158,15 +5236,6 @@ function openClassDialog(currentCls) {
 // 5-Stage Stat-Combo Class Evolution Chamber Modal
 // Stage 1 (LV.1 Base) -> Stage 2 (LV.15 2nd Class, no Monarch) -> Stage 3 (LV.30 3rd Class Stat-Combo, no Monarch)
 // -> Stage 4 (LV.50 Monarch Ascension) -> Stage 5 (LV.80 Mythic Class)
-const evolveDialog = byId('sl-evolve-dialog');
-const evolvePathEl = byId('sl-evolve-path');
-const evolveGrid = byId('sl-evolve-grid');
-const evolveStatusEl = byId('sl-evolve-status');
-const evolveHintEl = byId('sl-evolve-hint');
-const evolveBadgeEl = byId('sl-evolve-badge');
-const evolveConfirmBtn = byId('sl-evolve-confirm');
-const evolveBaseBtn = byId('sl-evolve-base-btn');
-let pendingNextStage = 0;
 
 function openEvolveDialog(payload, { surprise = false } = {}) {
   if (!evolveDialog || !evolveGrid) return;
@@ -5432,10 +5501,6 @@ document.addEventListener('click', e => {
 });
 
 // 3D Holographic Hunter License Card Modal
-const licenseDialog = byId('sl-license-dialog');
-const licenseCard = byId('sl-license-card');
-let lastLicenseText = '';
-let lastLicenseData = null;
 
 function exportLicensePng(data) {
   if (!data) return;
@@ -5599,7 +5664,6 @@ byId('sl-lic-victory')?.addEventListener('click', () => {
 });
 
 // 12-Tier Class Awakening Ladder & 7 Titles Inspector Modal
-const ladderDialog = byId('sl-ladder-dialog');
 function openProgressionDialog(progData) {
   if (!ladderDialog) return;
   const data = progData || tracker.getProgression?.();
@@ -5701,7 +5765,6 @@ licenseDialog?.addEventListener('click', e => {
 });
 
 // FX Intensity Toggle (3-Tier: Max / Balanced / Calm)
-const fxBtn = byId('sl-fx-toggle');
 function syncFxMode() {
   fxCalmMode = fxMode === 'calm';
   document.documentElement.dataset.fx = fxMode;
@@ -5729,7 +5792,6 @@ fxBtn?.addEventListener('click', () => {
 });
 
 // Raid Focus Mode (f)
-const focusToggleBtn = byId('sl-focus-toggle');
 focusToggleBtn?.addEventListener('click', () => {
   const active = document.body.classList.toggle('sl-focus-mode');
   focusToggleBtn.classList.toggle('is-active', active);
@@ -5742,8 +5804,6 @@ focusToggleBtn?.addEventListener('click', () => {
 });
 
 // Compact / Cozy Job List Density Toggle
-const densityBtn = byId('sl-density-toggle');
-let denseMode = Boolean(readLocal('gatework-dense', false));
 function syncDensity() {
   results?.classList.toggle('is-dense', denseMode);
   if (densityBtn) {
@@ -5800,8 +5860,6 @@ byId('sl-portal-filters')?.querySelectorAll('[data-portal-cat]').forEach(btn => 
 });
 
 // Topbar Scroll Progress Laser, Condenser & Live PHT Clock
-const scrollLaser = byId('sl-scroll-laser');
-const topbarEl = document.querySelector('.topbar');
 window.addEventListener('scroll', () => {
   topbarEl?.classList.toggle('is-scrolled', window.scrollY > 18);
   if (!scrollLaser) return;
@@ -5848,11 +5906,6 @@ function spawnXpPopup(text, { gold = false } = {}) {
 }
 
 // System Command Console (Ctrl+K)
-const consoleDialog = byId('sl-console-dialog');
-const consoleInput = byId('sl-console-input');
-const consoleList = byId('sl-console-list');
-let consoleActiveIdx = 0;
-let consoleFiltered = [];
 
 function getConsoleCommands() {
   const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
@@ -5993,7 +6046,6 @@ function playSystemChime(kind = 'ping') {
   soloAudio.play(kind);
 }
 
-let alertTypeCtrl = null;
 function triggerSystemAlert(title, sub = '', tag = 'NOTIFICATION', { arise = false } = {}) {
   const el = byId('sl-system-alert');
   if (!el) return;
@@ -6024,7 +6076,6 @@ function triggerSystemAlert(title, sub = '', tag = 'NOTIFICATION', { arise = fal
   alertTimer = setTimeout(() => { el.hidden = true; }, 1750);
 }
 
-const sfxBtn = byId('sfx-toggle');
 if (sfxBtn) {
   const syncSfx = () => {
     sfxBtn.setAttribute('aria-pressed', String(sfxEnabled));
@@ -6067,26 +6118,8 @@ byId('sl-arise-btn')?.addEventListener('click', () => {
 });
 
 // Keybind Matrix Dialog (?)
-const keysDialog = byId('sl-keys-dialog');
 
 // ===== Architect Admin Console & Experiment Lab (Server-Verified Admin Only) =====
-const adminDialog = byId('sl-admin-dialog');
-const adminTabUsers = byId('sl-admin-tab-users');
-const adminTabSandbox = byId('sl-admin-tab-sandbox');
-const adminPanelUsers = byId('sl-admin-panel-users');
-const adminPanelSandbox = byId('sl-admin-panel-sandbox');
-const adminKpisEl = byId('sl-admin-kpis');
-const adminClassesEl = byId('sl-admin-classes');
-const adminUsersListEl = byId('sl-admin-users-list');
-const adminSearchInput = byId('sl-admin-search');
-const adminStatusEl = byId('sl-admin-status');
-const adminBadgeEl = byId('sl-admin-badge');
-const sandboxBannerEl = byId('sl-sandbox-banner');
-const sandboxXpInput = byId('sl-sandbox-xp-input');
-const sandboxClassSelect = byId('sl-sandbox-class-select');
-const sandboxMythicToggle = byId('sl-sandbox-mythic-toggle');
-let adminUsersCache = [];
-let adminSummaryCache = null;
 
 function formatAdminDate(iso) {
   if (!iso) return 'Never';
@@ -6578,7 +6611,6 @@ keysDialog?.addEventListener('click', e => {
 });
 
 // Floating Scroll-to-Top Holographic Thruster
-const scrollTopBtn = byId('sl-scroll-top');
 if (scrollTopBtn) {
   window.addEventListener('scroll', () => {
     scrollTopBtn.hidden = window.scrollY < 360;
@@ -6838,7 +6870,6 @@ function renderActiveBuffsBar() {
   );
 }
 
-const skillsDialog = byId('sl-skills-dialog');
 function renderSkillsModal() {
   const grid = byId('sl-skills-grid');
   const badge = byId('sl-skills-badge');
@@ -6961,15 +6992,6 @@ skillsDialog?.addEventListener('click', e => {
 });
 
 // ===== #1 Mana Measurement Crystal Orb ("RE-EVALUATION TEST") =====
-const orbDialog = byId('sl-orb-dialog');
-const orbCrystalBtn = byId('sl-orb-crystal');
-const orbReadoutEl = byId('sl-orb-readout');
-const orbMeterFill = byId('sl-orb-meter-fill');
-const orbGradeOut = byId('sl-orb-grade-out');
-const orbDescOut = byId('sl-orb-desc-out');
-const orbPowerMeta = byId('sl-orb-power-meta');
-let orbRaf = 0;
-let orbStartMs = 0;
 
 function resetOrbDisplay() {
   cancelAnimationFrame(orbRaf);
@@ -7093,8 +7115,6 @@ orbDialog?.addEventListener('click', e => {
 });
 
 // ===== #2 Class-Restricted Weapons, Armor & Relics Arsenal =====
-const gearDialog = byId('sl-gear-dialog');
-let gearFilterMode = 'compatible';
 
 function renderGearModal() {
   const grid = byId('sl-gear-grid');
@@ -7261,7 +7281,6 @@ gearDialog?.addEventListener('click', e => {
 });
 
 // ===== #5 Dungeon Keys & Secret Instant Dungeons =====
-const vaultKeysDialog = byId('sl-vaultkeys-dialog');
 function renderVaultKeysModal(activeDungeon = null) {
   const tiersEl = byId('sl-vaultkeys-tiers');
   const resultsEl = byId('sl-instant-dungeon-results');
@@ -7375,7 +7394,6 @@ setInterval(() => {
 }, 1000);
 
 // #6 System Shop Modal
-const shopDialog = byId('sl-shop-dialog');
 function renderSystemShop() {
   const grid = byId('sl-shop-grid');
   const badge = byId('sl-shop-gold-badge');
@@ -7466,11 +7484,6 @@ shopDialog?.addEventListener('click', e => {
 });
 
 // #8 Hunters Association Global Leaderboard
-const lbDialog = byId('sl-leaderboard-dialog');
-const lbListEl = byId('sl-lb-list');
-const lbStatusEl = byId('sl-lb-status');
-const lbBadgeEl = byId('sl-lb-badge');
-const lbOptInCheck = byId('sl-lb-optin');
 
 async function loadLeaderboard() {
   if (!lbListEl) return;
@@ -7543,7 +7556,6 @@ lbOptInCheck?.addEventListener('change', () => {
 });
 
 // #9 Ambient Dungeon Synth Drone Toggle
-const ambBtn = byId('sl-ambience-toggle');
 ambBtn?.addEventListener('click', () => {
   const next = !soloAudio.isAmbienceOn();
   const active = soloAudio.setAmbience(next);
@@ -7952,9 +7964,6 @@ function saveFromFindJobs(job) {
 }
 
 // #20 Collapsible Filter Dock
-const collapseFiltersBtn = byId('collapse-filters-btn');
-const filterDockBody = byId('filter-dock-body');
-let filtersCollapsed = Boolean(readLocal('gatework-filters-collapsed', false));
 function syncFiltersCollapsed() {
   if (!filterDockBody || !collapseFiltersBtn) return;
   filterDockBody.hidden = filtersCollapsed;
@@ -8104,7 +8113,6 @@ function renderBatchBar() {
   );
 }
 
-const showTrackedBtn = byId('fj-show-tracked-toggle');
 function syncShowTrackedBtn() {
   if (!showTrackedBtn) return;
   showTrackedBtn.setAttribute('aria-pressed', String(showTrackedInAll));
@@ -8155,7 +8163,6 @@ byId('stat-matches-card')?.addEventListener('click', () => {
 });
 
 // #2 Live Rotating [ ! ] SYSTEM FEED Ticker
-let tickerStep = 0;
 function rotateSystemTicker() {
   const tickerEl = byId('sl-ticker-text');
   if (!tickerEl || document.hidden) return;
@@ -8183,8 +8190,6 @@ function rotateSystemTicker() {
 setInterval(rotateSystemTicker, 7000);
 
 // #3 Slim Hero HUD Toggle
-const heroSlimBtn = byId('hero-slim-toggle');
-let heroSlimMode = Boolean(readLocal('gatework-hero-slim', false));
 function syncHeroSlimMode() {
   heroSection?.classList.toggle('is-slim-hud', heroSlimMode);
   if (heroSlimBtn) {
@@ -8200,7 +8205,6 @@ heroSlimBtn?.addEventListener('click', () => {
 });
 
 // #5 Paste Plain-Text Résumé Option in Vault
-const resumePasteInput = byId('resume-paste-input');
 if (resumePasteInput) {
   if (resumeText) resumePasteInput.value = resumeText;
   resumePasteInput.addEventListener('input', () => {

@@ -1715,7 +1715,7 @@ test('Solo Leveling 24-Point UI & Animation Overdrive + ARISE/RULER toggle bindi
   assert.match(appCss, /@keyframes\s+slForgeTransmuteBeam/);
 });
 
-test('Zero Temporal Dead Zone (TDZ) pre-declaration references across all 26 frontend JS modules', async () => {
+test('Zero Temporal Dead Zone (TDZ) pre-declaration or post-initializer state declarations across all frontend JS modules', async () => {
   const entries = await fs.readdir(rootDir);
   const jsFiles = entries.filter(f => f.endsWith('.js'));
   const violations = [];
@@ -1739,6 +1739,169 @@ test('Zero Temporal Dead Zone (TDZ) pre-declaration references across all 26 fro
         }
       }
     }
+    if (file === 'dashboard.js') {
+      const initIdx = lines.findIndex(l => l.startsWith('findJobsTools = initFindJobsTools({'));
+      assert.ok(initIdx > 0, 'Expected findJobsTools initializer anchor in dashboard.js');
+      for (let i = initIdx + 1; i < lines.length; i++) {
+        const m = lines[i].match(/^(?:let|const)\s+([A-Za-z_$][\w$]*)/);
+        if (m) {
+          violations.push(`dashboard.js: "${m[1]}" declared at L${i + 1} after initializers start at L${initIdx + 1} (indirect TDZ hazard via hoisted functions)`);
+        }
+      }
+    }
   }
-  assert.deepEqual(violations, [], `TDZ pre-declaration violations detected:\n${violations.join('\n')}`);
+  assert.deepEqual(violations, [], `TDZ violations detected:\n${violations.join('\n')}`);
+});
+
+test('Real V8 ES module cold boot, warm cache boot, and UI control interactions execute with zero runtime errors', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const bootScript = `
+    async function runBoot(warm) {
+      const storage = new Map();
+      if (warm) {
+        storage.set('gatework-awakened-intro-v1', '1');
+        storage.set('job-radar-ph-jobs-cache', JSON.stringify({
+          savedAt: Date.now(),
+          jobs: [{
+            id: 'boot-s-1',
+            title: 'AI Data Annotator (Non-Voice Remote Philippines)',
+            company: 'Scale AI',
+            location: 'Remote - Philippines',
+            source: 'Scale AI',
+            url: 'https://scale.com/careers/1',
+            applyUrl: 'https://scale.com/careers/1',
+            publishedAt: new Date().toISOString(),
+            date: Date.now() - 1800000,
+            pay: '$25/hr',
+            description: 'Remote work from home in the Philippines. Data annotation, QA, async hours. Wise USD weekly.',
+          }],
+        }));
+        storage.set('job-radar-ph-resume', JSON.stringify('Data Annotator in Quezon City Philippines with 3 years experience in AI annotation, QA, Python, evaluation.'));
+      }
+      const makeClassList = () => {
+        const set = new Set();
+        return {
+          add: (...c) => c.forEach(x => set.add(x)),
+          remove: (...c) => c.forEach(x => set.delete(x)),
+          toggle: (c, f) => {
+            if (f === undefined) { if (set.has(c)) { set.delete(c); return false; } set.add(c); return true; }
+            if (f) set.add(c); else set.delete(c); return Boolean(f);
+          },
+          contains: c => set.has(c),
+        };
+      };
+      const makeStyle = () => {
+        const props = new Map();
+        return new Proxy({
+          setProperty: (k, v) => props.set(k, String(v)),
+          getPropertyValue: k => props.get(k) || '',
+          removeProperty: k => props.delete(k),
+        }, {
+          get: (t, p) => (p in t ? t[p] : (props.get(p) || '')),
+          set: (_t, p, v) => { props.set(p, String(v)); return true; },
+        });
+      };
+      const elementsById = new Map();
+      function makeEl(tag = 'div', id = '') {
+        const listeners = new Map();
+        const children = [];
+        const attrs = new Map();
+        const el = {
+          tagName: String(tag).toUpperCase(), id, value: '', checked: false, disabled: false, hidden: false, open: false,
+          textContent: '', innerHTML: '', dataset: {}, style: makeStyle(), classList: makeClassList(), className: '',
+          children, childNodes: children,
+          options: [{ value: 'all', text: 'All' }, { value: '0', text: 'Any time' }],
+          selectedOptions: [{ value: '0', text: 'Any time' }],
+          files: [], parentElement: null, parentNode: null, firstElementChild: null,
+          scrollTop: 0, scrollHeight: 600, clientHeight: 400, offsetWidth: 300, offsetHeight: 200, width: 300, height: 300,
+          addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
+          removeEventListener() {},
+          dispatchEvent(ev) { for (const fn of listeners.get(ev?.type) || []) fn(ev); return true; },
+          append(...nodes) { for (const n of nodes) if (n && typeof n === 'object') { n.parentElement = el; n.parentNode = el; children.push(n); } el.firstElementChild = children[0] || null; },
+          appendChild(n) { el.append(n); return n; },
+          prepend(...nodes) { children.unshift(...nodes.filter(n => n && typeof n === 'object')); el.firstElementChild = children[0] || null; },
+          replaceChildren(...nodes) { children.length = 0; el.append(...nodes); },
+          before() {}, after() {}, replaceWith() {}, remove() {},
+          removeChild(n) { const idx = children.indexOf(n); if (idx >= 0) children.splice(idx, 1); return n; },
+          insertBefore(n) { children.push(n); return n; },
+          setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') el.id = String(v); },
+          getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+          removeAttribute(k) { attrs.delete(k); },
+          hasAttribute(k) { return attrs.has(k); },
+          toggleAttribute(k, f) { if (f === false) attrs.delete(k); else attrs.set(k, ''); },
+          querySelector() { return makeEl('div'); },
+          querySelectorAll() { return []; },
+          closest() { return null; }, matches() { return false; }, contains() { return false; },
+          focus() {}, blur() {},
+          click() { el.dispatchEvent({ type: 'click', target: el, currentTarget: el, preventDefault() {}, stopPropagation() {} }); },
+          showModal() { el.open = true; }, show() { el.open = true; }, close() { el.open = false; },
+          scrollIntoView() {}, scrollTo() {}, setPointerCapture() {}, releasePointerCapture() {},
+          getBoundingClientRect() { return { left: 10, top: 10, width: 120, height: 36, right: 130, bottom: 46 }; },
+          getContext() {
+            return new Proxy({}, {
+              get: (_t, p) => (p === 'createRadialGradient' || p === 'createLinearGradient')
+                ? () => ({ addColorStop() {} })
+                : (p === 'measureText' ? () => ({ width: 40 }) : () => {}),
+              set: () => true,
+            });
+          },
+          cloneNode() { return makeEl(tag, id); },
+        };
+        return el;
+      }
+      globalThis.Option = function(text = '', value = '') { const o = makeEl('option'); o.textContent = String(text); o.text = String(text); o.value = String(value); return o; };
+      globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
+      globalThis.localStorage = {
+        getItem: k => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: k => storage.delete(k),
+        clear: () => storage.clear(),
+      };
+      globalThis.sessionStorage = globalThis.localStorage;
+      const docEl = makeEl('html'); docEl.dataset.theme = 'dark';
+      const bodyEl = makeEl('body');
+      const winListeners = new Map();
+      globalThis.addEventListener = (type, fn) => { if (!winListeners.has(type)) winListeners.set(type, []); winListeners.get(type).push(fn); };
+      globalThis.removeEventListener = () => {};
+      globalThis.dispatchEvent = ev => { for (const fn of winListeners.get(ev?.type) || []) fn(ev); return true; };
+      globalThis.document = {
+        documentElement: docEl, body: bodyEl, head: makeEl('head'), activeElement: bodyEl, visibilityState: 'visible', hidden: false, title: 'GATEWORK',
+        getElementById(id) { if (!elementsById.has(id)) elementsById.set(id, makeEl('div', id)); return elementsById.get(id); },
+        createElement: tag => makeEl(tag), createElementNS: (_ns, tag) => makeEl(tag), createDocumentFragment: () => makeEl('fragment'),
+        createTextNode: txt => ({ nodeType: 3, textContent: String(txt) }),
+        querySelector: () => makeEl('div'), querySelectorAll: () => [], addEventListener() {}, removeEventListener() {},
+      };
+      globalThis.window = globalThis;
+      globalThis.HTMLElement = class {}; globalThis.HTMLInputElement = class {}; globalThis.HTMLTextAreaElement = class {}; globalThis.HTMLSelectElement = class {};
+      globalThis.Element = class {}; globalThis.Node = class {};
+      globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+      globalThis.Event = class { constructor(type) { this.type = type; } };
+      globalThis.MutationObserver = class { observe() {} disconnect() {} };
+      globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+      globalThis.IntersectionObserver = class { observe() {} disconnect() {} };
+      try { Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async () => {} }, userAgent: 'node-test', maxTouchPoints: 0 }, configurable: true }); } catch {}
+      globalThis.location = { hash: '', href: 'https://gatework-app.vercel.app/', origin: 'https://gatework-app.vercel.app', pathname: '/', search: '' };
+      globalThis.history = { replaceState() {}, pushState() {} };
+      globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
+      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ jobs: [], feeds: [], user: null }), text: async () => '' });
+      globalThis.Notification = { permission: 'default', requestPermission: async () => 'denied' };
+      globalThis.Worker = undefined; globalThis.scrollTo = () => {}; globalThis.innerWidth = 1440; globalThis.innerHeight = 900; globalThis.devicePixelRatio = 1;
+
+      await import('./theme.js?t=' + (warm ? 'w' : 'c'));
+      await import('./dashboard.js?t=' + (warm ? 'w' : 'c'));
+      for (const id of ['theme-toggle', 'sl-fx-toggle', 'sl-arise-btn', 'sl-skills-btn', 'sl-gear-btn', 'sl-shop-btn', 'sl-ranks-btn', 'sl-console-btn', 'paste-job', 'feed-health-btn']) {
+        elementsById.get(id)?.click();
+      }
+    }
+    await runBoot(false);
+    await runBoot(true);
+    process.exit(0);
+  `;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', bootScript], {
+    cwd: rootDir,
+    encoding: 'utf8',
+    timeout: 15000,
+  });
+  assert.equal(res.status, 0, `V8 dashboard boot failed (exit ${res.status}):\n${res.stderr || res.stdout}`);
 });
