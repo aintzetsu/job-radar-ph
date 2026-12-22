@@ -202,8 +202,8 @@ button:active:not(:disabled),
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 40;
-  background: rgba(3, 8, 20, 0.92);
+  z-index: 240;
+  background: rgba(3, 8, 20, 0.96);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--line);
@@ -5424,19 +5424,64 @@ dialog::backdrop {
 /* Super Solo Leveling Popovers & Dropdown Menus */
 .sl-hud-popover,
 .sl-more-list {
-  border-radius: 5px !important;
-  border: 1.5px solid color-mix(in srgb, var(--mint) 75%, transparent) !important;
-  background: rgba(4, 11, 28, 0.97) !important;
+  z-index: 400 !important;
+  border-radius: 6px !important;
+  border: 1.5px solid color-mix(in srgb, var(--mint) 80%, #1e293b) !important;
+  background: #050c1e !important;
+  backdrop-filter: none !important;
   box-shadow:
-    0 22px 54px -10px rgba(0, 0, 0, 0.92),
-    0 0 28px -6px color-mix(in srgb, var(--mint) 60%, transparent),
+    0 24px 56px -8px rgba(0, 0, 0, 0.96),
+    0 0 0 1px rgba(2, 6, 23, 0.95),
+    0 0 28px -6px color-mix(in srgb, var(--mint) 62%, transparent),
     inset 0 0 18px color-mix(in srgb, var(--mint) 14%, transparent) !important;
+}
+
+.sl-hud-popover .sl-hud-pop-toggles button:not(.primary) {
+  background: #0b162f;
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.sl-hud-popover .sl-hud-pop-toggles button:not(.primary):hover {
+  background: color-mix(in srgb, var(--mint) 18%, #0d1b3a);
+  border-color: var(--mint);
 }
 
 [data-theme="light"] .sl-hud-popover,
 [data-theme="light"] .sl-more-list {
-  background: rgba(255, 255, 255, 0.98) !important;
-  box-shadow: 0 18px 42px -10px rgba(15, 23, 42, 0.22), 0 0 0 1px color-mix(in srgb, var(--mint) 48%, transparent) !important;
+  background: #ffffff !important;
+  box-shadow: 0 20px 46px -10px rgba(15, 23, 42, 0.26), 0 0 0 1px color-mix(in srgb, var(--mint) 48%, transparent) !important;
+}
+
+[data-theme="light"] .sl-hud-popover .sl-hud-pop-toggles button:not(.primary) {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.sl-hunter-id-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 14%, rgba(15, 23, 42, 0.65));
+  border: 1px solid color-mix(in srgb, var(--mint) 42%, transparent);
+  vertical-align: middle;
+}
+
+[data-theme="light"] .sl-hunter-id-tag {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border-color: rgba(37, 99, 235, 0.3);
+}
+
+button.is-soft-disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
 }
 
 /* Calm FX & Reduced Motion Respect */

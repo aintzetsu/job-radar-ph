@@ -9,6 +9,7 @@ import {
 import {
   CLASS_PROFILES,
   computeRankProgress,
+  formatPublicHunterId,
   getBaseClass,
   getClassRanks,
   getMythicEvolution,
@@ -19,13 +20,14 @@ import {
 
 export async function GET(request, { sqlClient = null } = {}) {
   if (!getDatabaseUrl() && !sqlClient) {
-    return jsonResponse({ ok: true, configured: false, rankings: [], totalHunters: 0, currentUserRank: null });
+    return jsonResponse({ ok: true, configured: false, rankings: [], totalHunters: 0, currentUserRank: null, currentUserHunterId: null });
   }
 
   try {
     const sql = sqlClient || getSql();
     await ensureAccountSchema(sql);
     const currentUser = await resolveAuthenticatedUser(request, sql).catch(() => null);
+    const currentUserHunterId = currentUser?.id ? formatPublicHunterId(currentUser.id) : null;
 
     const rows = await sql`
       SELECT
@@ -55,6 +57,14 @@ export async function GET(request, { sqlClient = null } = {}) {
       const evolved = isEvolvedClass(hunterClass);
       const mythicAscended = Boolean(hp.mythicAscended && evolved);
       const mythicForm = mythicAscended ? getMythicEvolution(hunterClass) : null;
+      const hist = hp.classHistory || {};
+      const stageNum = Number(hp.classStage) || (mythicAscended ? 5 : evolved ? 4 : 1);
+      const activeClassTitle =
+        (stageNum >= 5 && (hist.stage5 || mythicForm?.name)) ||
+        (stageNum === 4 && (hist.stage4 || hunterClass)) ||
+        (stageNum === 3 && hist.stage3) ||
+        (stageNum === 2 && hist.stage2) ||
+        (mythicForm?.name || hunterClass);
       const outreach = Array.isArray(clean.filters?.outreach) ? clean.filters.outreach : [];
 
       const rankStats = computeRankProgress({
@@ -73,17 +83,19 @@ export async function GET(request, { sqlClient = null } = {}) {
       const callsign = hp.hunterName && hp.hunterName !== 'HUNTER'
         ? hp.hunterName
         : String(row.display_name || 'HUNTER').trim().toUpperCase().slice(0, 24) || 'HUNTER';
+      const publicHunterId = formatPublicHunterId(row.id);
 
       entries.push({
         isSelf: Boolean(currentUser && currentUser.id === row.id),
+        publicHunterId,
         callsign,
-        hunterClass,
+        hunterClass: activeClassTitle,
         baseClass,
-        crest: mythicForm?.crest || CLASS_PROFILES[hunterClass]?.crest || '⚔',
-        color: mythicForm?.color || CLASS_PROFILES[hunterClass]?.color || '#38bdf8',
-        isEvolved: evolved,
-        mythicAscended,
-        mythicName: mythicForm?.name || '',
+        crest: mythicForm?.crest || CLASS_PROFILES[hunterClass]?.crest || CLASS_PROFILES[baseClass]?.crest || '⚔',
+        color: mythicForm?.color || CLASS_PROFILES[hunterClass]?.color || CLASS_PROFILES[baseClass]?.color || '#38bdf8',
+        isEvolved: evolved || stageNum >= 2,
+        mythicAscended: mythicAscended || stageNum >= 5,
+        mythicName: stageNum >= 5 ? activeClassTitle : (mythicForm?.name || ''),
         guild: hp.hunterGuild || '',
         xp: rankStats.xp,
         level,
@@ -113,6 +125,7 @@ export async function GET(request, { sqlClient = null } = {}) {
       configured: true,
       totalHunters: entries.length,
       currentUserRank,
+      currentUserHunterId,
       rankings,
     });
   } catch (error) {

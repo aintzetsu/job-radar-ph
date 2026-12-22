@@ -49,7 +49,6 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
   const displayNameInput = document.getElementById('account-display-name');
   const syncNowBtn = document.getElementById('account-sync-now');
   const logoutBtn = document.getElementById('account-logout');
-  const adminOpenBtn = document.getElementById('account-open-admin');
   const adminRoleBadge = document.getElementById('account-admin-badge');
 
   const statusEl = document.getElementById('account-status-msg');
@@ -143,7 +142,6 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         buttonLabel.textContent = state.syncState === 'syncing' ? `${prefix}${shortName} · …` : `${prefix}${shortName}`;
       }
     }
-    if (adminOpenBtn) adminOpenBtn.hidden = !isAdmin;
     if (adminRoleBadge) adminRoleBadge.hidden = !isAdmin;
 
     if (emailView) emailView.hidden = signedIn || Boolean(state.challengeId);

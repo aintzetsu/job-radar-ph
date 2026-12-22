@@ -83,6 +83,15 @@ export const SHOP_ITEMS = [
     desc: 'Chromatic violet-cyan sovereign glitch aura on your Hunter Association License.',
   },
   {
+    id: 'item-mana',
+    kind: 'consumable',
+    name: 'Mana Crystal Vial',
+    icon: '🔮',
+    price: 120,
+    color: '#a855f7',
+    desc: 'Restores +40% MP for 60 minutes and immediately resets all Active Skill cooldowns.',
+  },
+  {
     id: 'item-shield',
     kind: 'consumable',
     name: 'Streak Shield Scroll',

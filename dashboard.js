@@ -31,7 +31,7 @@ import {
   typewriteText,
 } from './solo-system.js';
 import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getApplicationProgressStage, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, xpToLevel } from './gamify.js';
 import {
   ACTIVE_SKILLS,
   canCastSkill,
@@ -6215,6 +6215,8 @@ function renderAdminUsers() {
       const idBox = element('div', '', 'sl-admin-user-id');
       const titleStrong = document.createElement('strong');
       titleStrong.append(document.createTextNode(`${u.displayName} · PLAYER: ${u.hunterName}`));
+      const hid = u.publicHunterId || formatPublicHunterId(u.id);
+      titleStrong.append(element('span', `#${hid}`, 'sl-hunter-id-tag'));
       if (u.isAdmin) titleStrong.append(element('span', '👑 ADMIN', 'account-admin-badge'));
       if (isSelf) titleStrong.append(element('span', 'YOU', 'sl-admin-pill'));
       idBox.append(titleStrong, element('span', u.email));
@@ -6377,17 +6379,34 @@ function openAdminConsole(defaultTab = 'users') {
     showToast('Admin privileges required.');
     return;
   }
-  setAdminTab(defaultTab);
-  syncSandboxPanel();
+  const hudMenu = byId('sl-hud-menu');
+  if (hudMenu) hudMenu.open = false;
+  document.querySelectorAll('dialog[open]').forEach(d => {
+    if (d !== adminDialog) d.close();
+  });
+  try {
+    setAdminTab(defaultTab);
+    syncSandboxPanel();
+  } catch (err) {
+    console.error('[openAdminConsole syncSandboxPanel]', err);
+  }
   playSystemChime('quest');
   if (!adminDialog.open) adminDialog.showModal();
   if (defaultTab === 'users') loadAdminDirectory();
 }
 
 byId('sl-admin-btn')?.addEventListener('click', () => openAdminConsole('users'));
-byId('account-open-admin')?.addEventListener('click', () => {
-  byId('account-dialog')?.close();
-  openAdminConsole('users');
+document.addEventListener('click', e => {
+  const hudMenu = byId('sl-hud-menu');
+  if (hudMenu?.open && !hudMenu.contains(e.target)) {
+    hudMenu.open = false;
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    const hudMenu = byId('sl-hud-menu');
+    if (hudMenu?.open) hudMenu.open = false;
+  }
 });
 byId('sl-admin-close')?.addEventListener('click', () => adminDialog?.close());
 adminDialog?.addEventListener('click', e => {
@@ -6477,6 +6496,20 @@ byId('sl-sandbox-class-sync')?.addEventListener('click', () => {
     applyAccent(mythic ? 'amber' : getClassRosterMeta(cls).accent);
     showToast(`Synced class ${mythic ? `${cls} [MYTHIC]` : cls} to your account`);
   }
+});
+byId('sl-sandbox-stage-presets')?.querySelectorAll('[data-sandbox-stage]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!account?.isAdmin?.()) return;
+    const stg = Number(btn.dataset.sandboxStage || 1);
+    const res = tracker.adminSetStage?.(stg, null, { sync: false });
+    if (res?.ok) {
+      updatePipelineStats();
+      syncSandboxPanel();
+      playSystemChime('levelup');
+      triggerShockwave(res.stageVis?.color || '#fbbf24');
+      showToast(`Switched to Stage ${stg}: ${res.stageVis?.crest || '⚡'} ${res.stageVis?.name || res.hunterClass} (Local Preview)`);
+    }
+  });
 });
 byId('sl-sandbox-unlock-id')?.addEventListener('click', () => {
   if (!account?.isAdmin?.()) return;
@@ -6870,21 +6903,28 @@ function renderActiveBuffsBar() {
   );
 }
 
+function getEffectiveHunterMpPct() {
+  const vitalsNow = tracker.getVitals?.() || { hpPct: 100, mpPct: 15, fatiguePct: 0 };
+  const dailyCharge = Math.min(35, (soloState.daily?.reviewed || 0) * 2 + (soloState.daily?.tailored || 0) * 5);
+  const vialBoost = Number(soloState.skillActiveUntil?.['item-mana-boost'] || 0) > Date.now() ? 40 : 0;
+  return Math.min(100, (vitalsNow.mpPct || 15) + dailyCharge + vialBoost);
+}
+
 function renderSkillsModal() {
   const grid = byId('sl-skills-grid');
   const badge = byId('sl-skills-badge');
   if (!grid) return;
   const hunterClass = tracker.getHunterClass?.() || 'ASSASSIN';
   const baseClass = getBaseClass(hunterClass);
-  const vitalsNow = tracker.getVitals?.() || { hpPct: 100, mpPct: 15, fatiguePct: 0 };
+  const effectiveMp = getEffectiveHunterMpPct();
   const now = Date.now();
-  if (badge) badge.textContent = `BASE CLASS: ${baseClass} · MP ${vitalsNow.mpPct}%`;
+  if (badge) badge.textContent = `BASE CLASS: ${baseClass} · MP ${effectiveMp}%`;
 
   grid.replaceChildren(
     ...ACTIVE_SKILLS.map(skill => {
       const check = canCastSkill(skill, hunterClass);
       const mpCost = skill.mpCost || 15;
-      const enoughMp = vitalsNow.mpPct >= mpCost;
+      const enoughMp = effectiveMp >= mpCost;
       const activeUntil = Number(soloState.skillActiveUntil?.[skill.id] || 0);
       const cdUntil = Number(soloState.skillCooldowns?.[skill.id] || 0);
       const isActive = activeUntil > now;
@@ -6905,32 +6945,37 @@ function renderSkillsModal() {
       const desc = element('p', skill.effect, 'sl-skill-desc');
 
       let btnLabel = `⚡ Cast Skill (${mpCost}% MP)`;
-      let disabled = false;
+      let blockedReason = '';
       if (!check.ok) {
         btnLabel = `🔒 ${skill.allowedBases.join('/')} Only`;
-        disabled = true;
+        blockedReason = check.reason;
       } else if (isActive) {
         const remS = Math.ceil((activeUntil - now) / 1000);
         btnLabel = `✦ Active (${Math.floor(remS / 60)}m ${remS % 60}s)`;
-        disabled = true;
+        blockedReason = `${skill.name} is already active!`;
       } else if (onCd) {
         const remS = Math.ceil((cdUntil - now) / 1000);
         btnLabel = `⏳ Cooldown (${Math.floor(remS / 60)}m ${remS % 60}s)`;
-        disabled = true;
+        blockedReason = `${skill.name} is cooling down — drink a 🔮 Mana Crystal Vial in Shop to reset cooldowns!`;
       } else if (!enoughMp) {
-        btnLabel = `🔒 Need ${mpCost}% MP (Have ${vitalsNow.mpPct}%)`;
-        disabled = true;
+        btnLabel = `🔒 Need ${mpCost}% MP (Have ${effectiveMp}%)`;
+        blockedReason = `Need ${mpCost}% MP (have ${effectiveMp}%) — charge MP by reviewing/forging quests, leveling INT, or buying a 🔮 Mana Crystal Vial (120 G) in Shop!`;
       }
 
       const castBtn = button(btnLabel, () => {
+        if (blockedReason) {
+          playSystemChime('ping');
+          showToast(blockedReason);
+          return;
+        }
         const verify = canCastSkill(skill, tracker.getHunterClass?.() || 'ASSASSIN');
         if (!verify.ok) {
           showToast(verify.reason);
           return;
         }
-        const curMp = tracker.getVitals?.()?.mpPct ?? 15;
+        const curMp = getEffectiveHunterMpPct();
         if (curMp < mpCost) {
-          showToast(`Need ${mpCost}% MP (Weekly Quest progress) to cast ${skill.name}!`);
+          showToast(`Need ${mpCost}% MP to cast ${skill.name}!`);
           return;
         }
         const castAt = Date.now();
@@ -6938,16 +6983,15 @@ function renderSkillsModal() {
         if (skill.durationMs > 0) {
           soloState.skillActiveUntil = { ...(soloState.skillActiveUntil || {}), [skill.id]: castAt + skill.durationMs };
         }
-        // Real functional gameplay effects!
         if (skill.id === 'skill-ruler') {
           skillsDialog?.close();
           setActivePage('jobs');
-          byId('gate-rank-pills')?.querySelector('[data-gate-rank="SA"]')?.click();
-          if (sort) { sort.value = 'smart'; resetResults({ sync: false }); }
+          if (sort) sort.value = 'smart';
+          setGateRankFilter('SA');
         } else if (skill.id === 'skill-stealth') {
           skillsDialog?.close();
           setActivePage('jobs');
-          byId('gate-rank-pills')?.querySelector('[data-gate-rank="fresh"]')?.click();
+          setGateRankFilter('fresh');
         } else if (skill.id === 'skill-overclock') {
           grantScaledReward({ bonusXp: 5 });
           tracker.refreshIdentity?.();
@@ -6958,16 +7002,16 @@ function renderSkillsModal() {
         } else if (skill.id === 'skill-hawkeye') {
           skillsDialog?.close();
           setActivePage('jobs');
-          byId('gate-rank-pills')?.querySelector('[data-gate-rank="pay"]')?.click();
-          if (sort) { sort.value = 'pay'; resetResults({ sync: false }); }
+          if (sort) sort.value = 'pay';
+          setGateRankFilter('pay');
         }
         saveSoloState({ sync: true });
         playSystemChime('levelup');
         triggerShockwave(skill.color);
         triggerSystemAlert(`${skill.icon} ${skill.name}`, skill.effect, 'ACTIVE SKILL CAST', { arise: true });
         renderSkillsModal();
-      }, check.ok && !disabled ? 'primary' : 'mini-pill');
-      castBtn.disabled = disabled;
+      }, check.ok && !blockedReason ? 'primary' : 'mini-pill is-soft-disabled');
+      if (blockedReason) castBtn.setAttribute('aria-disabled', 'true');
 
       card.append(top, desc, castBtn);
       return card;
@@ -7047,19 +7091,21 @@ function completeOrbMeasurement() {
   }
 }
 
-function startOrbChannel() {
+function startOrbChannel({ auto = false } = {}) {
   if (!orbDialog?.open || orbStartMs) return;
   orbCrystalBtn?.classList.remove('is-shattered');
   orbCrystalBtn?.classList.add('is-channeling');
+  orbCrystalBtn.dataset.orbAuto = auto ? '1' : '';
   playSystemChime('quest');
   orbStartMs = performance.now();
-  const duration = 1600;
+  const duration = auto ? 1050 : 1600;
   const step = now => {
     const pct = Math.min(1, (now - orbStartMs) / duration);
     if (orbMeterFill) orbMeterFill.style.width = `${Math.round(pct * 100)}%`;
     if (orbReadoutEl) orbReadoutEl.textContent = `${Math.round(pct * 100)}%`;
     if (pct >= 1) {
       orbStartMs = 0;
+      if (orbCrystalBtn) orbCrystalBtn.dataset.orbAuto = '';
       completeOrbMeasurement();
       return;
     }
@@ -7068,10 +7114,18 @@ function startOrbChannel() {
   orbRaf = requestAnimationFrame(step);
 }
 
-function cancelOrbChannel() {
+function cancelOrbChannel({ fromRelease = false } = {}) {
   if (!orbStartMs) return;
+  if (fromRelease) {
+    // If user did a quick tap/click (< 360ms) or auto-measure is active, continue auto-channeling smoothly to 100%!
+    if (orbCrystalBtn?.dataset.orbAuto === '1' || performance.now() - orbStartMs < 360) {
+      if (orbCrystalBtn) orbCrystalBtn.dataset.orbAuto = '1';
+      return;
+    }
+  }
   cancelAnimationFrame(orbRaf);
   orbStartMs = 0;
+  if (orbCrystalBtn) orbCrystalBtn.dataset.orbAuto = '';
   orbCrystalBtn?.classList.remove('is-channeling');
   if (orbReadoutEl) orbReadoutEl.textContent = 'HOLD';
   if (orbMeterFill) orbMeterFill.style.width = '0%';
@@ -7079,17 +7133,20 @@ function cancelOrbChannel() {
 
 orbCrystalBtn?.addEventListener('pointerdown', e => {
   e.preventDefault();
-  startOrbChannel();
+  startOrbChannel({ auto: false });
 });
-window.addEventListener('pointerup', cancelOrbChannel);
+byId('sl-orb-measure-btn')?.addEventListener('click', () => {
+  startOrbChannel({ auto: true });
+});
+window.addEventListener('pointerup', () => cancelOrbChannel({ fromRelease: true }));
 orbDialog?.addEventListener('keydown', e => {
   if (e.code === 'Space' && !e.repeat) {
     e.preventDefault();
-    startOrbChannel();
+    startOrbChannel({ auto: false });
   }
 });
 orbDialog?.addEventListener('keyup', e => {
-  if (e.code === 'Space') cancelOrbChannel();
+  if (e.code === 'Space') cancelOrbChannel({ fromRelease: true });
 });
 
 function openManaOrbDialog() {
@@ -7192,8 +7249,11 @@ function renderGearModal() {
 
       const actions = element('div', '', 'sl-gear-actions');
       if (!check.ok) {
-        const lockedBtn = button(`🔒 ${item.allowedBases.join('/')} Only`, () => showToast(check.reason), 'mini-pill');
-        lockedBtn.disabled = true;
+        const lockedBtn = button(`🔒 ${item.allowedBases.join('/')} Only`, () => {
+          playSystemChime('ping');
+          showToast(check.reason);
+        }, 'mini-pill is-soft-disabled');
+        lockedBtn.setAttribute('aria-disabled', 'true');
         actions.append(lockedBtn);
       } else if (equipped) {
         actions.append(
@@ -7230,7 +7290,12 @@ function renderGearModal() {
             showToast(verify.reason);
             return;
           }
-          if (getCurrentGoldInfo().gold < item.price) return;
+          const curGold = getCurrentGoldInfo().gold;
+          if (curGold < item.price) {
+            playSystemChime('ping');
+            showToast(`Need ${item.price - curGold} more Hunter Gold (have ${curGold} G) — earn Gold from Applying (+4G), Interviews (+15G), Daily Quests (+20G), or Keys!`);
+            return;
+          }
           soloState.goldSpent = (soloState.goldSpent || 0) + item.price;
           soloState.ownedGearIds = [...new Set([...(soloState.ownedGearIds || []), item.id])];
           soloState.equippedGear = { ...(soloState.equippedGear || {}), [item.slot]: item.id };
@@ -7240,8 +7305,8 @@ function renderGearModal() {
           triggerShockwave(item.color);
           showToast(`Forged & equipped ${item.icon} ${item.name}!`);
           renderGearModal();
-        }, canAfford ? 'primary' : 'mini-pill');
-        buyBtn.disabled = !canAfford;
+        }, canAfford ? 'primary' : 'mini-pill is-soft-disabled');
+        if (!canAfford) buyBtn.setAttribute('aria-disabled', 'true');
         actions.append(buyBtn);
       }
 
@@ -7304,30 +7369,48 @@ function renderVaultKeysModal(activeDungeon = null) {
       const actions = element('div', '', 'sl-key-actions');
 
       const openBtn = button(count > 0 ? `🚪 Open ${tier.rank}-Dungeon` : 'No Keys', () => {
-        if ((soloState.dungeonKeys?.[tier.rank] || 0) <= 0) return;
+        if ((soloState.dungeonKeys?.[tier.rank] || 0) <= 0) {
+          playSystemChime('ping');
+          showToast(`No ${tier.name}s owned — earn Keys from Daily Quests & Jeju Island Raids, or forge one for ${tier.price} G!`);
+          return;
+        }
+        const pool = currentMatches.length
+          ? currentMatches
+          : allJobs.map(j => ({ job: j, resumeMatch: profile ? analyzeJobFit(j, profile) : 0 }));
+        if (!pool.length) {
+          if (!loading) refreshJobs();
+          playSystemChime('ping');
+          showToast('⏳ Live Dungeon Gates are still scanning — your key was preserved! Try again in a few seconds.');
+          return;
+        }
         soloState.dungeonKeys = { ...(soloState.dungeonKeys || {}), [tier.rank]: (soloState.dungeonKeys[tier.rank] || 1) - 1 };
         const { xpGain, goldGain } = grantScaledReward({ bonusXp: tier.bonusXp, bonusGold: tier.bonusGold });
         saveSoloState({ sync: true });
         tracker.refreshIdentity?.();
         playSystemChime('levelup');
         triggerShockwave(tier.color);
-        const curated = curateInstantDungeonJobs(currentMatches.length ? currentMatches : allJobs.map(j => ({ job: j, resumeMatch: 0 })), tier.rank, 8);
+        const curated = curateInstantDungeonJobs(pool, tier.rank, 8);
         triggerSystemAlert(`${tier.icon} INSTANT DUNGEON OPENED`, `${tier.name} · +${goldGain} 🪙 G · +${xpGain} XP!`, 'SECRET GATE', { arise: true });
         renderVaultKeysModal({ tier, curated });
-      }, count > 0 ? 'primary' : 'mini-pill');
-      openBtn.disabled = count <= 0;
+      }, count > 0 ? 'primary' : 'mini-pill is-soft-disabled');
+      if (count <= 0) openBtn.setAttribute('aria-disabled', 'true');
 
       const canAfford = goldInfo.gold >= tier.price;
       const buyBtn = button(`Buy · ${tier.price} G`, () => {
-        if (getCurrentGoldInfo().gold < tier.price) return;
+        const curGold = getCurrentGoldInfo().gold;
+        if (curGold < tier.price) {
+          playSystemChime('ping');
+          showToast(`Need ${tier.price - curGold} more Hunter Gold (have ${curGold} G) to forge ${tier.name}!`);
+          return;
+        }
         soloState.goldSpent = (soloState.goldSpent || 0) + tier.price;
         soloState.dungeonKeys = { ...(soloState.dungeonKeys || {}), [tier.rank]: (soloState.dungeonKeys?.[tier.rank] || 0) + 1 };
         saveSoloState({ sync: true });
         playSystemChime('reward');
         showToast(`Forged 1 ${tier.name}!`);
         renderVaultKeysModal(activeDungeon);
-      }, 'mini-pill');
-      buyBtn.disabled = !canAfford;
+      }, canAfford ? 'mini-pill' : 'mini-pill is-soft-disabled');
+      if (!canAfford) buyBtn.setAttribute('aria-disabled', 'true');
 
       actions.append(openBtn, buyBtn);
       card.append(top, desc, actions);
@@ -7438,9 +7521,18 @@ function renderSystemShop() {
       } else {
         const canAfford = goldInfo.gold >= item.price;
         actionBtn = button(canAfford ? `Buy · ${item.price} G` : `Need ${item.price - goldInfo.gold} more G`, () => {
-          if (getCurrentGoldInfo().gold < item.price) return;
+          const curGold = getCurrentGoldInfo().gold;
+          if (curGold < item.price) {
+            playSystemChime('ping');
+            showToast(`Need ${item.price - curGold} more Hunter Gold (have ${curGold} G) — earn Gold from Applying (+4G), Outreach (+5G), Interviews (+15G), Offers (+50G), or Daily Quests (+20G)!`);
+            return;
+          }
           soloState.goldSpent = (soloState.goldSpent || 0) + item.price;
-          if (item.id === 'item-shield') {
+          if (item.id === 'item-mana') {
+            soloState.skillCooldowns = {};
+            soloState.skillActiveUntil = { ...(soloState.skillActiveUntil || {}), 'item-mana-boost': Date.now() + 60 * 60 * 1000 };
+            showToast('🔮 Drank Mana Crystal Vial — +40% MP for 60m & all Skill Cooldowns reset!');
+          } else if (item.id === 'item-shield') {
             soloState.streakShields = Math.min(10, (soloState.streakShields || 0) + 1);
             showToast('🛡 Purchased Streak Shield Scroll!');
           } else if (item.id === 'item-elixir') {
@@ -7458,8 +7550,8 @@ function renderSystemShop() {
           playSystemChime('reward');
           triggerShockwave(item.color);
           renderSystemShop();
-        }, canAfford ? 'primary' : 'mini-pill');
-        actionBtn.disabled = !canAfford;
+        }, canAfford ? 'primary' : 'mini-pill is-soft-disabled');
+        if (!canAfford) actionBtn.setAttribute('aria-disabled', 'true');
       }
       card.append(head, desc, actionBtn);
       return card;
@@ -7497,13 +7589,17 @@ async function loadLeaderboard() {
       return;
     }
     const list = Array.isArray(data.rankings) ? data.rankings : [];
+    const selfId = data.currentUserHunterId || (account?.getUser?.()?.id ? formatPublicHunterId(account.getUser().id) : '');
     if (lbBadgeEl) {
-      lbBadgeEl.textContent = data.currentUserRank ? `YOUR RANK #${data.currentUserRank}` : `${data.totalHunters || list.length} HUNTERS`;
+      lbBadgeEl.textContent = data.currentUserRank
+        ? `YOUR RANK #${data.currentUserRank}${selfId ? ` · ID #${selfId}` : ''}`
+        : `${data.totalHunters || list.length} HUNTERS`;
     }
     if (lbStatusEl) {
+      const idSuffix = selfId ? ` · Your Hunter ID: #${selfId}` : '';
       lbStatusEl.textContent = list.length
-        ? `Showing top ${list.length} opted-in Hunters across GATEWORK.`
-        : 'No public Hunters ranked yet — sign in and complete quests to claim #1!';
+        ? `Showing top ${list.length} opted-in Hunters across GATEWORK${idSuffix}.`
+        : `No public Hunters ranked yet — sign in and complete quests to claim #1${idSuffix}!`;
     }
     lbListEl.replaceChildren(
       ...list.map(h => {
@@ -7513,7 +7609,14 @@ async function loadLeaderboard() {
         left.append(element('span', medal, 'sl-lb-rank'));
         const idCol = element('div', '', 'sl-admin-user-id');
         const nameLine = document.createElement('strong');
-        nameLine.textContent = `${h.crest} ${h.callsign}${h.publicHunterId ? ' · #' + h.publicHunterId : ''}${h.isSelf ? ' (YOU)' : ''}`;
+        const hunterTag = h.publicHunterId || formatPublicHunterId(`${h.callsign}:${h.rank}`);
+        nameLine.append(
+          document.createTextNode(`${h.crest} ${h.callsign}`),
+          element('span', `#${hunterTag}`, 'sl-hunter-id-tag')
+        );
+        if (h.isSelf) {
+          nameLine.append(document.createTextNode(' '), element('span', 'YOU', 'sl-admin-pill'));
+        }
         const classLabel = h.mythicAscended && h.mythicName ? `👑 ${h.mythicName}` : h.hunterClass;
         idCol.append(nameLine, element('span', `${classLabel}${h.guild ? ` · 🛡 ${h.guild}` : ''}`));
         left.append(idCol);

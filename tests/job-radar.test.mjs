@@ -1883,15 +1883,64 @@ test('Real V8 ES module cold boot, warm cache boot, and UI control interactions 
       globalThis.location = { hash: '', href: 'https://gatework-app.vercel.app/', origin: 'https://gatework-app.vercel.app', pathname: '/', search: '' };
       globalThis.history = { replaceState() {}, pushState() {} };
       globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-      globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
-      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ jobs: [], feeds: [], user: null }), text: async () => '' });
+      let rafCb = null;
+      globalThis.requestAnimationFrame = cb => { rafCb = cb; return 1; };
+      globalThis.cancelAnimationFrame = () => {};
+      const jsonHeaders = { get: k => (String(k).toLowerCase() === 'content-type' ? 'application/json' : '') };
+      globalThis.fetch = async url => {
+        const u = String(url);
+        if (u.includes('/api/auth')) {
+          return {
+            ok: true, status: 200, headers: jsonHeaders,
+            json: async () => ({
+              ok: true, configured: { db: true, email: true },
+              authenticated: Boolean(warm),
+              user: warm ? { id: 'usr_admin_edison', email: 'edison@gmail.com', displayName: 'Edison', isAdmin: true } : null,
+            }),
+            text: async () => '',
+          };
+        }
+        if (u.includes('/api/admin')) {
+          return {
+            ok: true, status: 200, headers: jsonHeaders,
+            json: async () => ({
+              ok: true,
+              summary: { totalUsers: 1, active24h: 1, active7d: 1, totalApplications: 1, totalApplied: 1, totalInterviews: 0, totalOffers: 0, usersWithResume: 1, evolvedCount: 0, mythicCount: 0, classBreakdown: { ASSASSIN: 1 } },
+              users: [{ id: 'usr_admin_edison', publicHunterId: '7F3A9', email: 'edison@gmail.com', displayName: 'Edison', isAdmin: true, hunterName: 'EDISON', hunterClass: 'ASSASSIN', baseClass: 'ASSASSIN', level: 3, rankGrade: 'E', xp: 240, applicationsCount: 1, stageCounts: { Applied: 1 }, hasResume: true, resumeChars: 300, activeSessions: 1 }],
+            }),
+            text: async () => '',
+          };
+        }
+        if (u.includes('/api/leaderboard')) {
+          return {
+            ok: true, status: 200, headers: jsonHeaders,
+            json: async () => ({
+              ok: true, configured: true, totalHunters: 2, currentUserRank: 1, currentUserHunterId: '7F3A9',
+              rankings: [
+                { rank: 1, isSelf: true, publicHunterId: '7F3A9', callsign: 'EDISON', hunterClass: 'ASSASSIN', crest: '🗡', level: 3, rankGrade: 'E', xp: 240 },
+                { rank: 2, isSelf: false, publicHunterId: '9C4B2', callsign: 'EDISON', hunterClass: 'MAGE', crest: '🔮', level: 2, rankGrade: 'E', xp: 120 },
+              ],
+            }),
+            text: async () => '',
+          };
+        }
+        return { ok: true, status: 200, headers: jsonHeaders, json: async () => ({ ok: true, jobs: [], feeds: [], user: null }), text: async () => '' };
+      };
       globalThis.Notification = { permission: 'default', requestPermission: async () => 'denied' };
       globalThis.Worker = undefined; globalThis.scrollTo = () => {}; globalThis.innerWidth = 1440; globalThis.innerHeight = 900; globalThis.devicePixelRatio = 1;
 
       await import('./theme.js?t=' + (warm ? 'w' : 'c'));
       await import('./dashboard.js?t=' + (warm ? 'w' : 'c'));
-      for (const id of ['theme-toggle', 'sl-fx-toggle', 'sl-arise-btn', 'sl-skills-btn', 'sl-gear-btn', 'sl-shop-btn', 'sl-ranks-btn', 'sl-console-btn', 'paste-job', 'feed-health-btn']) {
+      await new Promise(r => setTimeout(r, 60));
+      for (const id of ['theme-toggle', 'sl-fx-toggle', 'sl-arise-btn', 'sl-orb-btn', 'sl-orb-measure-btn', 'sl-skills-btn', 'sl-gear-btn', 'sl-vaultkeys-btn', 'sl-shop-btn', 'sl-ranks-btn', 'sl-console-btn', 'paste-job', 'feed-health-btn']) {
         elementsById.get(id)?.click();
+      }
+      if (rafCb) rafCb(performance.now() + 2500);
+      if (warm) {
+        elementsById.get('sl-admin-btn')?.click();
+        if (!elementsById.get('sl-admin-dialog')?.open) throw new Error('Expected #sl-admin-btn to open #sl-admin-dialog for signed-in admin');
+        elementsById.get('sl-admin-tab-sandbox')?.click();
+        elementsById.get('sl-sandbox-xp-apply')?.click();
       }
     }
     await runBoot(false);
@@ -1904,4 +1953,53 @@ test('Real V8 ES module cold boot, warm cache boot, and UI control interactions 
     timeout: 15000,
   });
   assert.equal(res.status, 0, `V8 dashboard boot failed (exit ${res.status}):\n${res.stderr || res.stdout}`);
+});
+
+test('Rankings disambiguates duplicate Hunter names with deterministic #ID tags and Admin button lives exclusively on topbar', async () => {
+  const { GET: lbGet } = await import('../api/leaderboard.js');
+  const { formatPublicHunterId } = await import('../gamify.js');
+  const html = await fs.readFile(path.join(rootDir, 'index.html'), 'utf8');
+
+  assert.ok(!html.includes('id="account-open-admin"'), 'Admin control button should be removed from Account modal');
+  assert.ok(html.includes('id="sl-admin-btn"'), 'Topbar Admin button #sl-admin-btn must remain present');
+
+  const idA = formatPublicHunterId('usr_alpha_1');
+  const idB = formatPublicHunterId('usr_beta_2');
+  assert.equal(idA.length, 5);
+  assert.equal(idB.length, 5);
+  assert.notEqual(idA, idB);
+  assert.equal(idA, formatPublicHunterId('usr_alpha_1'));
+
+  const mockSql = async strings => {
+    const q = strings.join(' ');
+    if (q.includes('FROM jr_users')) {
+      return [
+        {
+          id: 'usr_alpha_1',
+          display_name: 'Edison',
+          last_login_at: new Date().toISOString(),
+          applications: [{ job: { id: 'j1', title: 'Annotator' }, status: 'Applied' }],
+          filters: { hunterProfile: { hunterName: 'EDISON', hunterClass: 'ASSASSIN' } },
+        },
+        {
+          id: 'usr_beta_2',
+          display_name: 'Edison',
+          last_login_at: new Date().toISOString(),
+          applications: [],
+          filters: { hunterProfile: { hunterName: 'EDISON', hunterClass: 'MAGE' } },
+        },
+      ];
+    }
+    return [];
+  };
+
+  const resp = await lbGet(new Request('https://gatework-app.vercel.app/api/leaderboard'), { sqlClient: mockSql });
+  assert.equal(resp.status, 200);
+  const data = await resp.json();
+  assert.equal(data.rankings.length, 2);
+  assert.equal(data.rankings[0].callsign, 'EDISON');
+  assert.equal(data.rankings[1].callsign, 'EDISON');
+  assert.equal(data.rankings[0].publicHunterId, idA);
+  assert.equal(data.rankings[1].publicHunterId, idB);
+  assert.notEqual(data.rankings[0].publicHunterId, data.rankings[1].publicHunterId);
 });

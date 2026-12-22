@@ -2154,3 +2154,31 @@ export function getApplicationProgressStage(entry) {
   }
   return entry.appliedAt ? 'Applied' : '';
 }
+
+/**
+ * Deterministic, privacy-safe 5-character Hunter Registry ID tag (e.g. "7F3A9")
+ * derived from an account/user ID so duplicate Hunter names are always distinguishable
+ * on Rankings and Admin views without exposing emails or raw database IDs.
+ */
+export function formatPublicHunterId(rawId) {
+  const src = `gatework-hunter-id:${String(rawId || 'guest').trim()}`;
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < src.length; i++) {
+    const code = src.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= code + i * 31;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  h1 ^= h1 >>> 16;
+  h2 ^= h2 >>> 13;
+  let tag = '';
+  let mix = (h1 ^ (h2 << 1)) >>> 0;
+  for (let k = 0; k < 5; k++) {
+    const idx = ((mix >>> (k * 5)) ^ ((h2 >>> (k * 3)) & 31)) & 31;
+    tag += alphabet[idx];
+  }
+  return tag;
+}

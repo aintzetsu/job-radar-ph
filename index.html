@@ -535,7 +535,6 @@
           </label>
           <button type="submit">Save name</button>
         </form>
-        <button type="button" id="account-open-admin" class="sl-admin-account-btn" hidden>👑 Open Admin Console &amp; Experiment Lab</button>
         <div class="account-inline-actions">
           <button type="button" id="account-sync-now" class="primary">Sync now</button>
           <button type="button" id="account-logout">Sign out</button>
@@ -753,6 +752,13 @@
           <div class="sl-sandbox-btn-row">
             <button type="button" id="sl-sandbox-class-preview" class="primary">⚡ Switch Class (Local Preview)</button>
             <button type="button" id="sl-sandbox-class-sync">☁ Switch &amp; Sync to Account</button>
+          </div>
+          <div class="sl-sandbox-btn-row" id="sl-sandbox-stage-presets">
+            <button type="button" class="mini-pill" data-sandbox-stage="1">Stg 1 · Base</button>
+            <button type="button" class="mini-pill is-highlight" data-sandbox-stage="2">Stg 2 · 2nd Class</button>
+            <button type="button" class="mini-pill is-highlight" data-sandbox-stage="3">Stg 3 · Stat-Combo</button>
+            <button type="button" class="mini-pill is-gold" data-sandbox-stage="4">Stg 4 · Monarch</button>
+            <button type="button" class="mini-pill is-gold" data-sandbox-stage="5">Stg 5 · Mythic</button>
           </div>
         </section>
 
@@ -978,8 +984,11 @@
         </div>
       </div>
       <div class="sl-console-foot sl-class-foot">
-        <span id="sl-orb-power-meta" class="sl-admin-foot-note">National / Monarch power (≥ 1,650) shatters the crystal!</span>
-        <button type="button" id="sl-orb-close" class="primary">Close</button>
+        <span id="sl-orb-power-meta" class="sl-admin-foot-note">Tap crystal, hold 1.6s, or click Measure · National / Monarch power (≥ 1,650) shatters the crystal!</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" id="sl-orb-measure-btn" class="mini-pill">⚡ Measure Mana</button>
+          <button type="button" id="sl-orb-close" class="primary">Close</button>
+        </div>
       </div>
     </div>
   </dialog>

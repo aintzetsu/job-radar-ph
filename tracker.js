@@ -1300,7 +1300,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const dueNow = countsByStage().due;
     const effectiveDue = Math.max(0, dueNow - bonuses.hpShield);
     const hpPct = Math.max(20, 100 - effectiveDue * 14);
-    const mpPct = Math.min(100, Math.max(15, Math.round((goalStats.thisWeekCount / Math.max(1, weeklyGoal)) * 100) + 15));
+    const mpBase = Math.min(45, 15 + Math.max(0, hunterLevel - 1) * 2 + (statAlloc.INT || 0) * 3);
+    const mpPct = Math.min(100, Math.max(mpBase, Math.round((goalStats.thisWeekCount / Math.max(1, weeklyGoal)) * 85) + mpBase));
     const todayActions = entries.filter(e => e.appliedAt === today() || e.savedAt === today()).length + outreach.filter(o => o.date === today()).length;
     const rawFatigue = todayActions * bonuses.fatiguePerAction;
     const fatiguePct = Math.min(100, Math.max(0, Math.round(rawFatigue * (1 - Math.min(60, gearBonuses.fatigueReductionPct || 0) / 100))));
