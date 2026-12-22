@@ -1337,6 +1337,16 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     if (statsEl) statsEl.textContent = `${wordsCount} words · ~${estPages} ${estPages === 1 ? 'page' : 'pages'} · ${atsText}${dmNote}`;
   }
 
+  let transmutationTimer = 0;
+  function triggerPaperTransmutation() {
+    if (!paper || document.documentElement.dataset.fx === 'calm') return;
+    paper.classList.remove('is-transmuting');
+    void paper.offsetWidth;
+    paper.classList.add('is-transmuting');
+    clearTimeout(transmutationTimer);
+    transmutationTimer = setTimeout(() => paper.classList.remove('is-transmuting'), 580);
+  }
+
   function update() {
     for (const tab of tabs) {
       const active = tab.dataset.applicationTab === kind;
@@ -1604,6 +1614,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       if (editing) editText.value = rewritten;
       if (undoPolishBtn) undoPolishBtn.hidden = false;
       drawPaper();
+      triggerPaperTransmutation();
       renderMissingKeywords();
       aiPolishBtn.textContent = 'Polished ✓';
       setTimeout(() => { aiPolishBtn.textContent = origLabel; }, 1600);
@@ -1615,6 +1626,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
         if (editing) editText.value = localPolished;
         if (undoPolishBtn) undoPolishBtn.hidden = false;
         drawPaper();
+        triggerPaperTransmutation();
         renderMissingKeywords();
         aiPolishBtn.textContent = 'Polished locally ✓';
         aiPolishBtn.title = `Cloud AI skipped (${msg}). Used local polish. Shift+click to set an AIza key from aistudio.google.com/apikey`;
@@ -1682,6 +1694,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       dialog.querySelector('.application-job').textContent = [job.title, job.company].filter(Boolean).join(' · ');
       update();
       if (!dialog.open) dialog.showModal();
+      triggerPaperTransmutation();
       if (!previous) onGenerated?.(job, draft);
       return true;
     },

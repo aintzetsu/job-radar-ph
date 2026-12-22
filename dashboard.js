@@ -1146,6 +1146,35 @@ window.addEventListener('job-radar-theme-change', event => {
   }
 });
 
+const odometerTimers = new WeakMap();
+function animateOdometerText(el, targetNum, formatFn = n => String(n)) {
+  if (!el) return;
+  const target = Math.max(0, Math.round(Number(targetNum) || 0));
+  const prevRaw = Number(el.dataset.odoVal);
+  el.dataset.odoVal = String(target);
+  if (
+    typeof fxCalmMode !== 'undefined' && fxCalmMode ||
+    !Number.isFinite(prevRaw) ||
+    prevRaw === target ||
+    Date.now() < typingUntil
+  ) {
+    cancelAnimationFrame(odometerTimers.get(el) || 0);
+    el.textContent = formatFn(target);
+    return;
+  }
+  cancelAnimationFrame(odometerTimers.get(el) || 0);
+  const start = performance.now();
+  const dur = 240;
+  const step = now => {
+    const t = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const cur = Math.round(prevRaw + (target - prevRaw) * eased);
+    el.textContent = formatFn(cur);
+    if (t < 1) odometerTimers.set(el, requestAnimationFrame(step));
+  };
+  odometerTimers.set(el, requestAnimationFrame(step));
+}
+
 function syncRadarClassAura() {
   const radarEl = byId('sl-mana-radar');
   if (!radarEl || typeof tracker === 'undefined') return;
@@ -1193,12 +1222,12 @@ function updatePipelineStats() {
   const applied = counts.Applied || 0;
   const active = applied + (counts.Interviewing || 0) + (counts.Offer || 0);
   const navCount = byId('nav-tracker-count');
-  if (navCount) navCount.textContent = String(total);
+  if (navCount) animateOdometerText(navCount, total);
   const navApplied = byId('nav-applied-count');
   if (navApplied) navApplied.textContent = String(applied);
   const statPipeline = byId('stat-pipeline');
   const statPipelineSub = byId('stat-pipeline-sub');
-  if (statPipeline) statPipeline.textContent = total === 1 ? '1 saved' : `${total} saved`;
+  if (statPipeline) animateOdometerText(statPipeline, total, n => `${n} saved`);
   if (statPipelineSub) {
     if (active) {
       statPipelineSub.textContent = `${applied} applied · ${counts.Interviewing || 0} interviewing`;
@@ -1279,10 +1308,18 @@ function syncTopbarSearch() {
 
 function setActivePage(page = 'jobs', { fromHistory = false } = {}) {
   const target = ['jobs', 'pipeline', 'boards'].includes(page) ? page : 'jobs';
-  if (target !== activePageName) clearTimeout(topbarSearchTimer);
+  const changedPage = target !== activePageName;
+  if (changedPage) clearTimeout(topbarSearchTimer);
   activePageName = target;
   document.querySelectorAll('[data-page]').forEach(el => {
-    el.hidden = el.dataset.page !== target;
+    const isTarget = el.dataset.page === target;
+    el.hidden = !isTarget;
+    if (isTarget && changedPage && !fxCalmMode) {
+      el.classList.remove('is-page-transition');
+      void el.offsetWidth;
+      el.classList.add('is-page-transition');
+      setTimeout(() => el.classList.remove('is-page-transition'), 250);
+    }
   });
   document.querySelectorAll('[data-nav-page]').forEach(link => {
     if (link.dataset.navPage === target) link.setAttribute('aria-current', 'page');
@@ -2422,8 +2459,12 @@ function getGateRating(match, hasResume) {
   return { tier, percent };
 }
 
-function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floodCompanyKey = '' }) {
+function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floodCompanyKey = '' }, rowIdx = 99) {
   const row = element('div', '', 'job-row');
+  if (typeof rowIdx === 'number' && rowIdx < 8 && !fxCalmMode && Date.now() >= typingUntil) {
+    row.classList.add('is-cascade-in');
+    row.style.setProperty('--stagger-i', String(rowIdx));
+  }
   row.setAttribute('role', 'group');
   row.setAttribute('aria-label', job.title);
   row.addEventListener('pointerenter', () => updateManaRadarSelection.highlight?.(job.id));
@@ -3551,7 +3592,17 @@ function showJob(job) {
     );
     const gTrack = element('div', '', 'sl-gate-gauge-track');
     const gFill = element('div', '', 'sl-gate-gauge-fill');
-    gFill.style.width = `${Math.max(8, pct)}%`;
+    const targetPct = `${Math.max(8, pct)}%`;
+    if (openedNewGate && !fxCalmMode) {
+      gFill.style.width = '0%';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          gFill.style.width = targetPct;
+        });
+      });
+    } else {
+      gFill.style.width = targetPct;
+    }
     gTrack.append(gFill);
     gaugeBox.append(gHead, gTrack);
     if (breakdown) {
@@ -4082,10 +4133,10 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
   const totalText = loading && !allJobs.length ? 'Loading…' : `${matches.length} ${matches.length === 1 ? 'job' : 'jobs'}`;
   byId('result-count').textContent = totalText;
   const navJobsCount = byId('nav-jobs-count');
-  if (navJobsCount) navJobsCount.textContent = String(matches.length);
+  if (navJobsCount) animateOdometerText(navJobsCount, matches.length);
   const statMatches = byId('stat-matches');
   const statMatchesSub = byId('stat-matches-sub');
-  if (statMatches) statMatches.textContent = String(matches.length);
+  if (statMatches) animateOdometerText(statMatches, matches.length);
   if (statMatchesSub) statMatchesSub.textContent = `${allJobs.length} total roles across boards`;
 
   const moreBtn = byId('more-jobs');
@@ -4392,6 +4443,8 @@ async function refreshJobs() {
   const totalSources = feeds.length + remoteBoardNames.length;
   const hadCached = allJobs.length > 0;
   refresh.disabled = true;
+  refresh.classList.add('is-scanning-btn');
+  refresh.textContent = '↻ Scanning…';
   status.textContent = hadCached
     ? `Refreshing ${totalSources} sources in background…`
     : `Checking ${totalSources} live employer & remote sources…`;
@@ -4525,6 +4578,10 @@ async function refreshJobs() {
   loading = false;
   refreshTimer = setTimeout(refreshJobs, refreshInterval);
   refresh.disabled = false;
+  refresh.classList.remove('is-scanning-btn');
+  refresh.textContent = '↻ Scan';
+  refresh.classList.add('is-synced-flash');
+  setTimeout(() => refresh.classList.remove('is-synced-flash'), 950);
   const isFirstScan = !initialScanDone;
   initialScanDone = true;
   const hasDisplayedJobs = allJobs.length > 0;
@@ -4993,7 +5050,9 @@ window.addEventListener('focus', () => {
 
 // Solo Leveling State (declared before initial render/refreshJobs to prevent TDZ)
 let sfxEnabled = readLocal('job-radar-sfx', true) !== false;
-let fxCalmMode = readLocal('gatework-fx-mode', 'max') === 'calm';
+const rawSavedFx = readLocal('gatework-fx-mode', 'max');
+let fxMode = ['max', 'balanced', 'calm'].includes(rawSavedFx) ? rawSavedFx : 'max';
+let fxCalmMode = fxMode === 'calm';
 let sessionXpEarned = 0;
 const lastVisitTs = Number(readLocal('gatework-last-visit', 0)) || 0;
 writeLocal('gatework-last-visit', Date.now());
@@ -5002,6 +5061,7 @@ let activeSurgeColor = '#a855f7';
 let alertTimer;
 const shockwaves = [];
 const cursorTrails = [];
+const slashRipples = [];
 
 applyAccent(currentAccent, { silent: true });
 const initialHash = location.hash.replace('#', '');
@@ -5641,25 +5701,32 @@ licenseDialog?.addEventListener('click', e => {
   if (e.target === licenseDialog) licenseDialog.close();
 });
 
-// FX Intensity Toggle (Max / Calm)
+// FX Intensity Toggle (3-Tier: Max / Balanced / Calm)
 const fxBtn = byId('sl-fx-toggle');
 function syncFxMode() {
-  document.documentElement.dataset.fx = fxCalmMode ? 'calm' : 'max';
-  if (fxCalmMode) {
+  fxCalmMode = fxMode === 'calm';
+  document.documentElement.dataset.fx = fxMode;
+  if (fxMode !== 'max') {
     const c = byId('mana-canvas');
     c?.getContext?.('2d')?.clearRect(0, 0, c.width, c.height);
   }
   if (fxBtn) {
-    fxBtn.setAttribute('aria-pressed', String(!fxCalmMode));
-    fxBtn.textContent = fxCalmMode ? '○ FX: Calm' : '✦ FX: Max';
+    fxBtn.setAttribute('aria-pressed', String(fxMode !== 'calm'));
+    fxBtn.textContent = fxMode === 'max' ? '✦ FX: Max' : fxMode === 'balanced' ? '◈ FX: Balanced' : '○ FX: Calm';
   }
 }
 syncFxMode();
 fxBtn?.addEventListener('click', () => {
-  fxCalmMode = !fxCalmMode;
-  writeLocal('gatework-fx-mode', fxCalmMode ? 'calm' : 'max');
+  fxMode = fxMode === 'max' ? 'balanced' : fxMode === 'balanced' ? 'calm' : 'max';
+  writeLocal('gatework-fx-mode', fxMode);
   syncFxMode();
-  showToast(fxCalmMode ? 'Visual FX set to Calm mode' : 'Visual FX set to Max Overdrive');
+  showToast(
+    fxMode === 'max'
+      ? 'Visual FX: Max Overdrive (particles, portals & mist)'
+      : fxMode === 'balanced'
+        ? 'Visual FX: Balanced (HUD glows on · background particles paused)'
+        : 'Visual FX: Calm (animations paused)'
+  );
 });
 
 // Raid Focus Mode (f)
@@ -5733,9 +5800,11 @@ byId('sl-portal-filters')?.querySelectorAll('[data-portal-cat]').forEach(btn => 
   });
 });
 
-// Topbar Scroll Progress Laser & Live PHT Clock
+// Topbar Scroll Progress Laser, Condenser & Live PHT Clock
 const scrollLaser = byId('sl-scroll-laser');
+const topbarEl = document.querySelector('.topbar');
 window.addEventListener('scroll', () => {
+  topbarEl?.classList.toggle('is-scrolled', window.scrollY > 18);
   if (!scrollLaser) return;
   const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   scrollLaser.style.width = `${Math.min(100, (window.scrollY / max) * 100).toFixed(1)}%`;
@@ -7578,19 +7647,41 @@ try {
   }
 } catch {}
 
+document.addEventListener('pointerdown', event => {
+  if (fxMode !== 'max' || document.documentElement.dataset.theme === 'light' || Date.now() < typingUntil) return;
+  const cta = event.target?.closest?.(
+    'button.primary, .sl-arise-btn, .sl-gen-app-btn, #apply-current-job, .quick-apply-pill, .sl-boss-strike-btn, #theme-toggle, .sl-evo-btn'
+  );
+  if (!cta) return;
+  const clsCol = tracker?.getActiveStageVisual?.()?.color || getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() || '#38bdf8';
+  slashRipples.push({
+    x: event.clientX,
+    y: event.clientY,
+    angle: -0.62 + (Math.random() - 0.5) * 0.42,
+    t: 0,
+    color: clsCol,
+  });
+  if (slashRipples.length > 8) slashRipples.shift();
+}, { passive: true });
+
 document.addEventListener('pointermove', event => {
-  if (Date.now() < manaSurgeUntil && !fxCalmMode) {
+  const now = Date.now();
+  if (now < manaSurgeUntil && fxMode === 'max') {
     cursorTrails.push({ x: event.clientX, y: event.clientY, r: 3.4, a: 0.9 });
     if (cursorTrails.length > 36) cursorTrails.shift();
   }
-  const card = event.target?.closest?.('.job-row, .telemetry-card, .board-card, .tracker-row');
+  if (fxMode === 'max' && now >= typingUntil && heroSection) {
+    const px = ((event.clientX / Math.max(1, window.innerWidth)) - 0.5) * 10;
+    heroSection.style.setProperty('--px', `${px.toFixed(1)}px`);
+  }
+  const card = event.target?.closest?.('.job-row, .telemetry-card, .board-card, .tracker-row, .sl-gear-card, .sl-shop-card');
   if (!card) return;
   const rect = card.getBoundingClientRect();
   card.style.setProperty('--mx', `${Math.round(event.clientX - rect.left)}px`);
   card.style.setProperty('--my', `${Math.round(event.clientY - rect.top)}px`);
 }, { passive: true });
 
-// Floating Shadow Mana / System particles (Zero-lag cached colors, no per-frame shadowBlur, pauses when modals open)
+// Floating Class-Signature Mana Particles & Dagger Slash Ripples (Zero-lag cached colors, no shadowBlur, pauses when modals open)
 (() => {
   const canvas = byId('mana-canvas');
   if (!canvas || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -7600,15 +7691,22 @@ document.addEventListener('pointermove', event => {
   let h = 0;
   let cachedMint = '#38bdf8';
   let cachedMint2 = '#818cf8';
+  let cachedBaseCls = 'ASSASSIN';
   let lastThemeCheck = 0;
   let lastFrameAt = 0;
   let modalOpenCached = false;
   let lastModalCheck = 0;
+  let surgeBodyActive = false;
 
   const refreshPalette = () => {
     const cs = getComputedStyle(document.documentElement);
     cachedMint = cs.getPropertyValue('--mint').trim() || '#38bdf8';
     cachedMint2 = cs.getPropertyValue('--mint-2').trim() || '#818cf8';
+    try {
+      cachedBaseCls = getBaseClass(tracker?.getHunterClass?.() || 'ASSASSIN');
+    } catch {
+      cachedBaseCls = 'ASSASSIN';
+    }
   };
   const resize = () => {
     w = canvas.width = window.innerWidth;
@@ -7624,33 +7722,107 @@ document.addEventListener('pointermove', event => {
     return {
       x: Math.random() * w,
       y: Math.random() * h,
-      r: deep ? (0.8 + Math.random() * 1.1) : (1.3 + Math.random() * 2.1),
+      r: deep ? (0.8 + Math.random() * 1.1) : (1.5 + Math.random() * 2.1),
       vy: deep ? (-0.14 - Math.random() * 0.26) : (-0.42 - Math.random() * 0.72),
       vx: (Math.random() - 0.5) * (deep ? 0.16 : 0.34),
-      a: deep ? (0.16 + Math.random() * 0.28) : (0.3 + Math.random() * 0.58),
+      a: deep ? (0.16 + Math.random() * 0.28) : (0.32 + Math.random() * 0.56),
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.04,
       deep,
     };
   });
 
+  function drawClassParticle(p, r) {
+    const x = p.x;
+    const y = p.y;
+    ctx.beginPath();
+    if (cachedBaseCls === 'ASSASSIN') {
+      // Tapered rising Shadow Monarch / Assassin flame-dagger wisp
+      ctx.moveTo(x, y - r * 2.0);
+      ctx.lineTo(x + r * 0.9, y + r * 0.35);
+      ctx.lineTo(x, y + r * 1.45);
+      ctx.lineTo(x - r * 0.9, y + r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+    } else if (cachedBaseCls === 'MAGE') {
+      // Rotating arcane diamond rune
+      const c = Math.cos(p.rot) * r * 1.45;
+      const s = Math.sin(p.rot) * r * 1.45;
+      ctx.moveTo(x + c, y + s);
+      ctx.lineTo(x - s, y + c);
+      ctx.lineTo(x - c, y - s);
+      ctx.lineTo(x + s, y - c);
+      ctx.closePath();
+      ctx.fill();
+    } else if (cachedBaseCls === 'FIGHTER') {
+      // Molten ember shard
+      ctx.moveTo(x, y - r * 1.7);
+      ctx.lineTo(x + r * 1.25, y + r * 1.1);
+      ctx.lineTo(x - r * 1.05, y + r * 0.9);
+      ctx.closePath();
+      ctx.fill();
+    } else if (cachedBaseCls === 'RANGER') {
+      // Precision star-crosshair mote
+      ctx.moveTo(x - r * 1.6, y);
+      ctx.lineTo(x + r * 1.6, y);
+      ctx.moveTo(x, y - r * 1.6);
+      ctx.lineTo(x, y + r * 1.6);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (cachedBaseCls === 'HEALER') {
+      // 4-point celestial star mote
+      const outer = r * 1.75;
+      const inner = r * 0.55;
+      for (let k = 0; k < 8; k++) {
+        const rad = k % 2 === 0 ? outer : inner;
+        const ang = (k * Math.PI) / 4;
+        const px = x + Math.cos(ang) * rad;
+        const py = y + Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // TANK hexagonal bastion mote
+      for (let k = 0; k < 6; k++) {
+        const ang = p.rot + (k * Math.PI) / 3;
+        const px = x + Math.cos(ang) * r * 1.35;
+        const py = y + Math.sin(ang) * r * 1.35;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   function tick(ts) {
     const now = Date.now();
-    const surging = now < manaSurgeUntil || shockwaves.length > 0 || cursorTrails.length > 0;
-    // Pause background canvas completely when typing inside any open dialog so Chrome never re-blurs behind modals
+    const isSurgingNow = now < manaSurgeUntil;
+    if (isSurgingNow !== surgeBodyActive) {
+      surgeBodyActive = isSurgingNow;
+      document.body.classList.toggle('is-shadow-surge', isSurgingNow);
+    }
+    const surging = isSurgingNow || shockwaves.length > 0 || cursorTrails.length > 0 || slashRipples.length > 0;
     if (ts - lastModalCheck > 200) {
       modalOpenCached = Boolean(document.querySelector('dialog[open]'));
       lastModalCheck = ts;
     }
-    const minInterval = surging ? 16 : 40; // 60fps during surges/shockwaves, featherlight 25fps idle
-    if (!document.hidden && !modalOpenCached && now >= typingUntil && document.documentElement.dataset.theme !== 'light' && !fxCalmMode && ts - lastFrameAt >= minInterval) {
+    const minInterval = surging ? 16 : 40;
+    if (!document.hidden && !modalOpenCached && now >= typingUntil && document.documentElement.dataset.theme !== 'light' && fxMode === 'max' && ts - lastFrameAt >= minInterval) {
       lastFrameAt = ts;
       if (ts - lastThemeCheck > 1500) {
         refreshPalette();
         lastThemeCheck = ts;
       }
       ctx.clearRect(0, 0, w, h);
-      const speedMul = now < manaSurgeUntil ? 4.0 : 1;
-      const accent = now < manaSurgeUntil ? activeSurgeColor : cachedMint;
-      const accent2 = now < manaSurgeUntil ? cachedMint : cachedMint2;
+      const speedMul = isSurgingNow ? 4.0 : 1;
+      const accent = isSurgingNow ? activeSurgeColor : cachedMint;
+      const accent2 = isSurgingNow ? cachedMint : cachedMint2;
 
       for (let t = cursorTrails.length - 1; t >= 0; t--) {
         const tr = cursorTrails[t];
@@ -7669,6 +7841,36 @@ document.addEventListener('pointermove', event => {
         ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
         ctx.globalAlpha = tr.a;
         ctx.fill();
+      }
+
+      // #13 Twin-Arc Mana Dagger Slash Ripples on CTA Clicks
+      for (let k = slashRipples.length - 1; k >= 0; k--) {
+        const sl = slashRipples[k];
+        sl.t += 0.085;
+        if (sl.t >= 1) {
+          slashRipples.splice(k, 1);
+          continue;
+        }
+        const alpha = (1 - sl.t) * 0.9;
+        const len = 18 + sl.t * 34;
+        ctx.save();
+        ctx.translate(sl.x, sl.y);
+        ctx.rotate(sl.angle);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = sl.color;
+        ctx.lineWidth = 2.2 * (1 - sl.t * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(-len, 0);
+        ctx.quadraticCurveTo(0, -7 * (1 - sl.t), len, 0);
+        ctx.stroke();
+        ctx.rotate(Math.PI * 0.44);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4 * (1 - sl.t * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.65, 0);
+        ctx.lineTo(len * 0.65, 0);
+        ctx.stroke();
+        ctx.restore();
       }
 
       for (let s = shockwaves.length - 1; s >= 0; s--) {
@@ -7691,24 +7893,28 @@ document.addEventListener('pointermove', event => {
         const p = particles[i];
         p.x += p.vx * speedMul;
         p.y += p.vy * speedMul;
-        if (p.y < -12) { p.y = h + 12; p.x = Math.random() * w; }
-        if (p.x < -12) p.x = w + 12;
-        if (p.x > w + 12) p.x = -12;
-        const r = now < manaSurgeUntil ? p.r * 1.4 : p.r;
+        p.rot += p.vrot * speedMul;
+        if (p.y < -14) { p.y = h + 14; p.x = Math.random() * w; }
+        if (p.x < -14) p.x = w + 14;
+        if (p.x > w + 14) p.x = -14;
+        const r = isSurgingNow ? p.r * 1.38 : p.r;
         const col = i % 3 === 0 ? accent2 : accent;
-        const alpha = now < manaSurgeUntil ? Math.min(1, p.a + 0.28) : p.a;
+        const alpha = isSurgingNow ? Math.min(1, p.a + 0.28) : p.a;
         ctx.fillStyle = col;
-        // Fast soft outer halo + crisp core (20x faster than ctx.shadowBlur!)
+        ctx.strokeStyle = col;
         if (!p.deep) {
-          ctx.globalAlpha = alpha * 0.24;
+          ctx.globalAlpha = alpha * 0.22;
           ctx.beginPath();
           ctx.arc(p.x, p.y, r * 2.5, 0, Math.PI * 2);
           ctx.fill();
+          ctx.globalAlpha = alpha;
+          drawClassParticle(p, r);
+        } else {
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.globalAlpha = alpha;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
       }
 
       if (now < manaSurgeUntil) {

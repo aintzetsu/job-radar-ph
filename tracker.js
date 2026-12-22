@@ -112,6 +112,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   let lastMythicUnlocked = null;
   let lastReadyStage = null;
   let lastVitals = { hpPct: 100, mpPct: 15, fatiguePct: 0 };
+  let lastRadarPcts = null;
+  let radarMorphRaf = 0;
   let justEvolvedOpenLadder = false;
   let adminSandboxXp = 0;
   try {
@@ -1294,6 +1296,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     // Canonical Solo Leveling HP, MP & Fatigue Bars (real gameplay debuffs at <=40% HP & 100% Fatigue)
     const bonuses = rankStats.statBonuses || computeStatBonuses(statAlloc);
     const vitalsCfg = getVitalsState?.() || { penaltyActive: false, restored: false };
+    rankCard.classList.toggle('is-penalty-active', Boolean(vitalsCfg.penaltyActive));
     const dueNow = countsByStage().due;
     const effectiveDue = Math.max(0, dueNow - bonuses.hpShield);
     const hpPct = Math.max(20, 100 - effectiveDue * 14);
@@ -1482,9 +1485,9 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     statMatrixWrap.append(statPtsBar, statMatrix, statInspector);
     flashStatKey = '';
 
-    // Live 5-axis Interactive Neon Radar Pentagon SVG
+    // Live 5-axis Interactive Neon Radar Pentagon SVG (smoothly morphs when stats change!)
     const radarWrap = element('div', 'sl-radar-wrap');
-    radarWrap.style.setProperty('--class-color', classProfile.color);
+    radarWrap.style.setProperty('--class-color', stageVis.color || classProfile.color);
     const cx = 72;
     const cy = 72;
     const maxR = 46;
@@ -1505,8 +1508,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         return `<line class="sl-radar-axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" />`;
       })
       .join('');
-    const dataPts = statsList.map((s, i) => polar(i, s[3]));
+    const nextPcts = statsList.map(s => s[3]);
+    const prevPcts = Array.isArray(lastRadarPcts) && lastRadarPcts.length === 5 ? lastRadarPcts : nextPcts;
+    const dataPts = nextPcts.map((pct, i) => polar(i, pct));
     const dataPoly = `<polygon class="sl-radar-shape" points="${dataPts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}" />`;
+    const corePulse = `<circle class="sl-radar-core-pulse" cx="${cx}" cy="${cy}" r="3.2" />`;
     const dots = dataPts
       .map(([x, y], i) => {
         const abbr = statsList[i][0];
@@ -1521,7 +1527,33 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         return `<text class="sl-radar-label${active}" data-stat="${s[0]}" x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle">${s[0]}</text>`;
       })
       .join('');
-    radarWrap.innerHTML = `<svg viewBox="0 0 144 144" width="144" height="144" role="img" aria-label="Hunter attribute radar chart">${ringPolys}${axesLines}${dataPoly}${dots}${labels}</svg>`;
+    radarWrap.innerHTML = `<svg viewBox="0 0 144 144" width="144" height="144" role="img" aria-label="Hunter attribute radar chart">${ringPolys}${axesLines}${dataPoly}${corePulse}${dots}${labels}</svg>`;
+    if (
+      prevPcts !== nextPcts &&
+      prevPcts.some((v, idx) => Math.abs(v - nextPcts[idx]) >= 0.5) &&
+      document.documentElement.dataset.fx !== 'calm' &&
+      typeof requestAnimationFrame === 'function'
+    ) {
+      cancelAnimationFrame(radarMorphRaf);
+      const polyEl = radarWrap.querySelector('.sl-radar-shape');
+      const dotEls = [...radarWrap.querySelectorAll('.sl-radar-dot')];
+      const startAt = performance.now();
+      const dur = 310;
+      const morphStep = nowTs => {
+        if (!polyEl?.isConnected) return;
+        const t = Math.min(1, (nowTs - startAt) / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const curPts = nextPcts.map((targetPct, idx) => polar(idx, prevPcts[idx] + (targetPct - prevPcts[idx]) * ease));
+        polyEl.setAttribute('points', curPts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' '));
+        curPts.forEach(([x, y], idx) => {
+          dotEls[idx]?.setAttribute('cx', x.toFixed(1));
+          dotEls[idx]?.setAttribute('cy', y.toFixed(1));
+        });
+        if (t < 1) radarMorphRaf = requestAnimationFrame(morphStep);
+      };
+      radarMorphRaf = requestAnimationFrame(morphStep);
+    }
+    lastRadarPcts = nextPcts;
     radarWrap.querySelectorAll('[data-stat]').forEach(node => {
       node.addEventListener('click', () => {
         const key = node.getAttribute('data-stat');
@@ -1565,6 +1597,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       summons.forEach((s, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.style.setProperty('--unit-i', String(idx));
         const cmd = s.entry.extracted ? getCommanderGrade(hunterClass, s.entry.status, idx) : null;
         btn.className = `sl-summon-pill ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
         const displayTier = cmd ? cmd.title : s.tier;

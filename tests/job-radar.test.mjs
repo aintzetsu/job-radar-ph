@@ -1691,3 +1691,26 @@ test('Find Jobs Batch 5: wildcard search, voice/non-voice classifier, contractor
   assert.equal(evaluateDealBreakers(voiceSeniorJob, { noSenior: true }).include, false);
   assert.equal(evaluateDealBreakers(aiNonVoiceJob, { noSenior: true }).include, true);
 });
+
+test('Solo Leveling 24-Point UI & Animation Overdrive + ARISE/RULER toggle bindings remain intact', async () => {
+  const [html, themeCss, dashCss, trackerCss, appCss] = await Promise.all([
+    fs.readFile(path.join(rootDir, 'index.html'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'theme.css'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'dashboard.css'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'tracker.css'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'application.css'), 'utf8'),
+  ]);
+
+  assert.ok(html.includes('id="sl-abyss-mist"'));
+  assert.ok(html.includes('class="sl-arise-toggle"'));
+  assert.match(html, />ARISE</);
+  assert.match(html, />RULER</);
+  assert.match(themeCss, /\[data-fx="balanced"\]\s+#mana-canvas/);
+  assert.match(dashCss, /@keyframes\s+slAbyssMistDrift/);
+  assert.match(dashCss, /@keyframes\s+slSRankBreath/);
+  assert.match(dashCss, /\.is-cascade-in/);
+  assert.match(trackerCss, /@keyframes\s+slLiquidManaFlow/);
+  assert.match(trackerCss, /\.is-penalty-active/);
+  assert.match(trackerCss, /\.tracker-col\.is-drop-target/);
+  assert.match(appCss, /@keyframes\s+slForgeTransmuteBeam/);
+});

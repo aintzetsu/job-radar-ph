@@ -107,7 +107,10 @@
 
 [data-fx="calm"] .sl-scanbeam,
 [data-fx="calm"] .sl-vignette,
-[data-fx="calm"] #mana-canvas {
+[data-fx="calm"] .sl-abyss-mist,
+[data-fx="calm"] #mana-canvas,
+[data-fx="balanced"] .sl-abyss-mist,
+[data-fx="balanced"] #mana-canvas {
   display: none !important;
 }
 
