@@ -283,6 +283,41 @@ function detectPhShiftMeta(job) {
   return null;
 }
 
+// Module-level state hoisted above all initializers & callbacks to guarantee zero Temporal Dead Zone (TDZ) errors
+let application = null;
+let tracker = null;
+let account = null;
+let jobHunt = null;
+let applyingCloudState = false;
+let typingUntil = 0;
+let activePageName = 'jobs';
+let boardSearchQuery = '';
+let boardCategory = 'all';
+const boardCategoryPatterns = {
+  ph: /(philipp|manila|jobstreet|kalibrr|onlinejobs|mynimo|bossjob|csc|philjobnet|govt|civil|ph\b)/,
+  remote: /(remote|global|we work|remotive|himalayas|wellfound|indeed|linkedin|flex|worldwide|working nomads)/,
+  tech: /(ai|data|tech|annotat|scale|outlier|rws|telus|appen|innodata|dev|engineer|startup|y combinator|wellfound)/,
+};
+let topbarSearchTimer = null;
+let hasPayOnly = false;
+let phExplicitOnly = false;
+let gateRankFilter = 'all';
+const radarRankFilters = new Set(['all', 'S', 'A', 'B', 'C', 'unranked']);
+const heroSection = document.querySelector('.hero-banner');
+let sfxEnabled = readLocal('job-radar-sfx', true) !== false;
+const rawSavedFx = readLocal('gatework-fx-mode', 'max');
+let fxMode = ['max', 'balanced', 'calm'].includes(rawSavedFx) ? rawSavedFx : 'max';
+let fxCalmMode = fxMode === 'calm';
+let sessionXpEarned = 0;
+const lastVisitTs = Number(readLocal('gatework-last-visit', 0)) || 0;
+writeLocal('gatework-last-visit', Date.now());
+let manaSurgeUntil = 0;
+let activeSurgeColor = '#a855f7';
+let alertTimer;
+const shockwaves = [];
+const cursorTrails = [];
+const slashRipples = [];
+
 const findJobsTools = initFindJobsTools({
   controls: byId('find-jobs-view-controls'),
   drawer: byId('find-jobs-compare-dialog'),
@@ -322,9 +357,6 @@ const findJobsTools = initFindJobsTools({
   },
   notify: showToast,
 });
-let applyingCloudState = false;
-let account = null;
-let typingUntil = 0;
 document.addEventListener('input', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
     typingUntil = Date.now() + 650;
@@ -798,17 +830,15 @@ function openResume() {
   byId('resume-status').textContent = 'Upload a PDF or Word résumé, then click Match jobs.';
 }
 
-const application = initApplication({
+application = initApplication({
   getResume: () => resumeText,
-  onGenerated: () => {
-    noteDailyActivity('tailor');
-  },
   onMissingResume: () => {
     openResume();
     showToast('Upload your résumé first to generate a tailored application.');
   },
   onGenerated: (job, draft) => {
-    if (job && draft) tracker.attachSnapshot?.(job, draft);
+    noteDailyActivity('tailor');
+    if (job && draft) tracker?.attachSnapshot?.(job, draft);
   },
   onSaveCleanResume: cleaned => {
     resumeDraft = resumeText = cleaned;
@@ -843,7 +873,7 @@ const application = initApplication({
     account?.scheduleSync();
   },
 });
-const tracker = initTracker({
+tracker = initTracker({
   container: byId('application-tracker'),
   isSignedIn: () => Boolean(account?.isSignedIn?.()),
   getBonusXp: () => soloState?.bonusXp || 0,
@@ -1238,16 +1268,6 @@ function updatePipelineStats() {
     }
   }
 }
-
-let activePageName = 'jobs';
-let boardSearchQuery = '';
-let boardCategory = 'all';
-const boardCategoryPatterns = {
-  ph: /(philipp|manila|jobstreet|kalibrr|onlinejobs|mynimo|bossjob|csc|philjobnet|govt|civil|ph\b)/,
-  remote: /(remote|global|we work|remotive|himalayas|wellfound|indeed|linkedin|flex|worldwide|working nomads)/,
-  tech: /(ai|data|tech|annotat|scale|outlier|rws|telus|appen|innodata|dev|engineer|startup|y combinator|wellfound)/,
-};
-let topbarSearchTimer = null;
 
 function getActivePage() {
   return activePageName;
@@ -1991,9 +2011,6 @@ function updateFilterBadges() {
     dockSum.textContent = `Filters: ${parts.join(' · ')}`;
   }
 }
-
-let hasPayOnly = false;
-let phExplicitOnly = false;
 
 byId('has-pay-btn')?.addEventListener('click', () => {
   hasPayOnly = !hasPayOnly;
@@ -3306,7 +3323,7 @@ function showJob(job) {
 
   const markAppliedBtn = button('Mark Applied', () => {
     const applied = tracker.markApplied(job);
-    if (applied) jobHunt.remember(job);
+    if (applied) jobHunt?.remember?.(job);
     updateSaveButton();
     if (applied) {
       const payInfoNow = parseCompensationPhp(job.description);
@@ -3884,9 +3901,6 @@ function showJob(job) {
   updateSaveButton();
   markSelection();
 }
-
-let gateRankFilter = 'all';
-const radarRankFilters = new Set(['all', 'S', 'A', 'B', 'C', 'unranked']);
 
 function syncGateRankButtons() {
   byId('gate-rank-pills')?.querySelectorAll('[data-gate-rank]').forEach(button => {
@@ -5028,7 +5042,7 @@ window.addEventListener('focus', () => {
     button('✓ Yes, Mark Applied (+XP)', () => {
       const applied = tracker.markApplied(targetJob);
       if (applied) {
-        jobHunt.remember(targetJob);
+        jobHunt?.remember?.(targetJob);
         awardAppliedJobRewards(targetJob);
       }
       pendingApplyJob = null;
@@ -5047,21 +5061,6 @@ window.addEventListener('focus', () => {
     })
   );
 });
-
-// Solo Leveling State (declared before initial render/refreshJobs to prevent TDZ)
-let sfxEnabled = readLocal('job-radar-sfx', true) !== false;
-const rawSavedFx = readLocal('gatework-fx-mode', 'max');
-let fxMode = ['max', 'balanced', 'calm'].includes(rawSavedFx) ? rawSavedFx : 'max';
-let fxCalmMode = fxMode === 'calm';
-let sessionXpEarned = 0;
-const lastVisitTs = Number(readLocal('gatework-last-visit', 0)) || 0;
-writeLocal('gatework-last-visit', Date.now());
-let manaSurgeUntil = 0;
-let activeSurgeColor = '#a855f7';
-let alertTimer;
-const shockwaves = [];
-const cursorTrails = [];
-const slashRipples = [];
 
 applyAccent(currentAccent, { silent: true });
 const initialHash = location.hash.replace('#', '');
@@ -7945,7 +7944,7 @@ document.addEventListener('pointermove', event => {
 function saveFromFindJobs(job) {
   const saved = tracker.save(job);
   if (saved) {
-    jobHunt.remember(job);
+    jobHunt?.remember?.(job);
     const memo = preSaveNotes.get(job.id);
     if (memo) tracker.setNotes?.(job, memo);
   }
@@ -8185,7 +8184,6 @@ setInterval(rotateSystemTicker, 7000);
 
 // #3 Slim Hero HUD Toggle
 const heroSlimBtn = byId('hero-slim-toggle');
-const heroSection = document.querySelector('.hero-banner');
 let heroSlimMode = Boolean(readLocal('gatework-hero-slim', false));
 function syncHeroSlimMode() {
   heroSection?.classList.toggle('is-slim-hud', heroSlimMode);
@@ -8255,7 +8253,7 @@ results?.addEventListener('scroll', () => {
   }
 }, { passive: true });
 
-const jobHunt = initJobHunt({
+jobHunt = initJobHunt({
   huntMount: document.querySelector('#live-jobs .sl-live-actions'),
   outcomesMount: byId('application-tracker')?.querySelector('.tracker-view-switch') || byId('application-tracker'),
   getMatches: () => currentMatches,

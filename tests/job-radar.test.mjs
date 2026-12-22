@@ -1714,3 +1714,31 @@ test('Solo Leveling 24-Point UI & Animation Overdrive + ARISE/RULER toggle bindi
   assert.match(trackerCss, /\.tracker-col\.is-drop-target/);
   assert.match(appCss, /@keyframes\s+slForgeTransmuteBeam/);
 });
+
+test('Zero Temporal Dead Zone (TDZ) pre-declaration references across all 26 frontend JS modules', async () => {
+  const entries = await fs.readdir(rootDir);
+  const jsFiles = entries.filter(f => f.endsWith('.js'));
+  const violations = [];
+
+  for (const file of jsFiles) {
+    const src = await fs.readFile(path.join(rootDir, file), 'utf8');
+    const lines = src.split(/\r?\n/);
+    const topVars = new Map();
+    lines.forEach((l, idx) => {
+      const m = l.match(/^(?:let|const)\s+([A-Za-z_$][\w$]*)/);
+      if (m) topVars.set(m[1], idx + 1);
+    });
+    for (const [name, declLine] of topVars.entries()) {
+      const re = new RegExp(`\\b${name}\\b`);
+      for (let i = 0; i < declLine - 1; i++) {
+        const clean = lines[i].replace(/\/\/.*$/, '');
+        if (/^\s*import\b/.test(clean)) continue;
+        if (re.test(clean)) {
+          violations.push(`${file}: "${name}" declared at L${declLine} but referenced earlier at L${i + 1}`);
+          break;
+        }
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `TDZ pre-declaration violations detected:\n${violations.join('\n')}`);
+});
