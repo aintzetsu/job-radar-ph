@@ -1777,6 +1777,7 @@ test('Real V8 ES module cold boot, warm cache boot, and UI control interactions 
           }],
         }));
         storage.set('job-radar-ph-resume', JSON.stringify('Data Annotator in Quezon City Philippines with 3 years experience in AI annotation, QA, Python, evaluation.'));
+        storage.set('job-radar-ph-saved-searches', JSON.stringify([{ label: 'AI Remote PH', role: 'Annotator', location: 'Philippines', workMode: 'remote', days: '30' }]));
       }
       const makeClassList = () => {
         const set = new Set();
@@ -1932,11 +1933,13 @@ test('Real V8 ES module cold boot, warm cache boot, and UI control interactions 
       await import('./theme.js?t=' + (warm ? 'w' : 'c'));
       await import('./dashboard.js?t=' + (warm ? 'w' : 'c'));
       await new Promise(r => setTimeout(r, 60));
-      for (const id of ['theme-toggle', 'sl-fx-toggle', 'sl-arise-btn', 'sl-orb-btn', 'sl-orb-measure-btn', 'sl-skills-btn', 'sl-gear-btn', 'sl-vaultkeys-btn', 'sl-shop-btn', 'sl-ranks-btn', 'sl-console-btn', 'paste-job', 'feed-health-btn']) {
+      for (const id of ['theme-toggle', 'sl-fx-toggle', 'sl-arise-btn', 'sl-orb-btn', 'sl-orb-measure-btn', 'sl-skills-btn', 'sl-gear-btn', 'sl-vaultkeys-btn', 'sl-shop-btn', 'sl-ranks-btn', 'sl-titles-btn', 'sl-tower-btn', 'sl-anvil-btn', 'sl-patrol-btn', 'sl-diagnostics-btn', 'fj-triage-btn', 'sl-console-btn', 'paste-job', 'feed-health-btn']) {
         elementsById.get(id)?.click();
       }
       if (rafCb) rafCb(performance.now() + 2500);
       if (warm) {
+        if (!elementsById.get('sl-leaderboard-dialog')?.open) throw new Error('Expected #sl-ranks-btn to open #sl-leaderboard-dialog');
+        if (!elementsById.get('sl-vaultkeys-dialog')?.open) throw new Error('Expected #sl-vaultkeys-btn to open #sl-vaultkeys-dialog');
         elementsById.get('sl-admin-btn')?.click();
         if (!elementsById.get('sl-admin-dialog')?.open) throw new Error('Expected #sl-admin-btn to open #sl-admin-dialog for signed-in admin');
         elementsById.get('sl-admin-tab-sandbox')?.click();

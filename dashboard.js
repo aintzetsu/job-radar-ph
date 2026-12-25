@@ -1977,7 +1977,7 @@ function renderSavedSearches() {
       const wrap = element('span', '', 'saved-chip');
       let deltaTxt = '';
       if (allJobs.length) {
-        const sCount = selectJobs(allJobs, {
+        const sMatches = selectJobs(allJobs, {
           keyword: item.role || '',
           exclude: item.exclude || '',
           location: item.location || 'Philippines',
@@ -1987,11 +1987,28 @@ function renderSavedSearches() {
           hasPayOnly: Boolean(item.hasPayOnly),
           phExplicitOnly: Boolean(item.phExplicitOnly),
           hiddenIds,
-        }).length;
-        const delta = getSavedSearchDelta(item.label, sCount);
-        deltaTxt = delta > 0 ? ` (+${delta} new)` : ` (${sCount})`;
+        });
+        const sIds = sMatches.map(m => m.job.id);
+        const delta = getSavedSearchDelta(item.label, sIds);
+        deltaTxt = delta > 0 ? ` (+${delta} new)` : ` (${sIds.length})`;
       }
-      const applyBtn = button(`★ ${item.label}${deltaTxt}`, () => applySearchPreset(item));
+      const applyBtn = button(`★ ${item.label}${deltaTxt}`, () => {
+        if (allJobs.length) {
+          const seenNow = selectJobs(allJobs, {
+            keyword: item.role || '',
+            exclude: item.exclude || '',
+            location: item.location || 'Philippines',
+            workMode: item.workMode || 'all',
+            voiceMode: item.voiceMode || 'all',
+            days: Number(item.days || 0),
+            hasPayOnly: Boolean(item.hasPayOnly),
+            phExplicitOnly: Boolean(item.phExplicitOnly),
+            hiddenIds,
+          }).map(m => m.job.id);
+          getSavedSearchDelta(item.label, seenNow, { markSeen: true });
+        }
+        applySearchPreset(item);
+      });
       const delBtn = button('×', () => {
         savedSearches.splice(idx, 1);
         writeLocal(savedSearchesKey, savedSearches);
@@ -8839,20 +8856,9 @@ jobHunt = initJobHunt({
     playSystemChime('unfold');
     openTriageDeckModal({
       matches: currentMatches,
-      describeJob: job => {
-        const pay = extractCompensation(job.description);
-        const payInfo = parseCompensationPhp(job.description);
-        const fit = profile ? analyzeJobFit(job, profile) : null;
-        const rate = getGateRating(fit, Boolean(profile));
-        const shift = detectPhShiftMeta(job)?.label || 'Hours unstated';
-        return {
-          pay: pay ? formatNormalizedPayBadge(pay, payInfo) : 'Pay not listed',
-          rankLabel: rate.percent !== null ? `${rate.tier.toUpperCase()}-RANK · ${rate.percent}%` : 'Unranked',
-          shift,
-          eligibility: jobEligibility(job).label,
-          location: formatJobLocation(job).short,
-        };
-      },
+      isViewed: id => viewedIds.has(id),
+      onInspect: job => viewListing(job),
+      notify: showToast,
       onSave: job => {
         if (saveFromFindJobs(job)) showToast(`Saved "${job.title}" ✓`);
       },
