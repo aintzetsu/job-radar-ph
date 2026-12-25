@@ -378,7 +378,7 @@ test('buildApplication tailors resume and supports balanced, concise, and techni
   const prep = buildInterviewPrep({ title: 'Audio QA', company: 'Acme', description: 'Audio annotation and QA.' }, '• Executed audio QA.');
   assert.ok(prep.length >= 3);
   const emails = buildFollowUpTemplates({ title: 'Audio QA', company: 'Acme' }, 'Maria');
-  assert.equal(emails.length, 3);
+  assert.equal(emails.length, 4);
   const rss = parseRssItems('<rss><channel><item><title>Collibra: Engineer</title><link>https://example.com/1</link><description>&lt;p&gt;&lt;strong&gt;Headquarters:&lt;/strong&gt; Remote&lt;/p&gt;</description></item></channel></rss>');
   assert.equal(rss.length, 1);
   assert.equal(rss[0].description, 'Headquarters: Remote');
@@ -2002,4 +2002,161 @@ test('Rankings disambiguates duplicate Hunter names with deterministic #ID tags 
   assert.equal(data.rankings[0].publicHunterId, idA);
   assert.equal(data.rankings[1].publicHunterId, idB);
   assert.notEqual(data.rankings[0].publicHunterId, data.rankings[1].publicHunterId);
+});
+
+test('Level & Bonus XP persist across cloud merges and compute identical Level on Leaderboard + Guild Rankings', async () => {
+  const { GET: lbGet } = await import('../api/leaderboard.js');
+  const { xpToLevel } = await import('../gamify.js');
+
+  // 1. mergeUserState never lets stale cloud bonusXp overwrite higher local bonusXp
+  const merged = mergeUserState(
+    {
+      filters: {
+        hunterProfile: { hunterName: 'EDISON', nameLocked: true, hunterClass: 'SHADOW MONARCH', classLocked: true, hunterGuild: 'AHJIN' },
+        soloSystem: { bonusXp: 120, bonusGold: 40, equippedTitle: 'Wolf Slayer', guildCrest: '🐉', guildMotto: 'Arise' },
+      },
+    },
+    {
+      filters: {
+        soloSystem: { bonusXp: 5880, bonusGold: 500, towerClaimedFloor: 40, gearEnhancements: { 'wpn-kamish': 3 }, weaponRunes: { 'wpn-kamish': 'haste' } },
+      },
+    }
+  );
+  assert.equal(merged.filters.soloSystem.bonusXp, 5880);
+  assert.equal(merged.filters.soloSystem.bonusGold, 500);
+  assert.equal(merged.filters.soloSystem.towerClaimedFloor, 40);
+  assert.equal(merged.filters.soloSystem.gearEnhancements['wpn-kamish'], 3);
+  assert.equal(merged.filters.soloSystem.weaponRunes['wpn-kamish'], 'haste');
+
+  // 2. Leaderboard computes exact Level including bonusXp, streak, gear, anvil, title & aggregates Guild Rankings
+  const mockSql = async strings => {
+    const q = strings.join(' ');
+    if (q.includes('FROM jr_users')) {
+      return [
+        {
+          id: 'usr_edison_admin',
+          display_name: 'Edison',
+          last_login_at: new Date().toISOString(),
+          applications: [{ job: { id: 'j1', title: 'AI Evaluator' }, status: 'Applied', appliedAt: '2026-12-22' }],
+          filters: {
+            hunterProfile: { hunterName: 'EDISON', hunterClass: 'SHADOW MONARCH', hunterGuild: 'AHJIN', mythicAscended: true },
+            soloSystem: {
+              bonusXp: 5880,
+              equippedGear: { weapon: 'wpn-kamish' },
+              gearEnhancements: { 'wpn-kamish': 2 },
+              weaponRunes: { 'wpn-kamish': 'haste' },
+              equippedTitle: 'Wolf Slayer',
+              guildCrest: '🐉',
+              guildMotto: 'Solo We Raid',
+            },
+          },
+        },
+      ];
+    }
+    return [];
+  };
+
+  const resp = await lbGet(new Request('https://gatework-app.vercel.app/api/leaderboard'), { sqlClient: mockSql });
+  assert.equal(resp.status, 200);
+  const body = await resp.json();
+  assert.equal(body.rankings.length, 1);
+  assert.ok(body.rankings[0].xp > 5880, 'Leaderboard XP must reflect bonusXp + gear/anvil/title multipliers');
+  assert.equal(body.rankings[0].level, xpToLevel(body.rankings[0].xp));
+  assert.ok(body.rankings[0].level >= 50, 'LV.50+ bonusXp must reflect as LV.50+ on Leaderboard');
+  assert.equal(body.rankings[0].equippedTitle, 'Wolf Slayer');
+  assert.equal(body.guildRankings.length, 1);
+  assert.equal(body.guildRankings[0].name, 'AHJIN');
+  assert.equal(body.guildRankings[0].crest, '🐉');
+  assert.equal(body.guildRankings[0].motto, 'Solo We Raid');
+});
+
+test('105-Upgrade Suite: Portals X-Ray, Recon Signals, PH Offer Calc, Pipeline CRM, Forge Q&A & Hunter Endgame', async () => {
+  const { ATS_XRAY_SITES, buildAtsXrayUrl, countCuratedPortals } = await import('../boards.js');
+  const { computePhtShiftWindow, detectSecretCodeWord, estimateApplyEffort, matchesPhHybridHub, selectJobs: selectCoreJobs } = await import('../jobs.js');
+  const { analyzePipelineAnalytics, computePhOfferComparison } = await import('../ph-comp-engine.js');
+  const {
+    HUNTER_TITLES,
+    computeAnvilBonuses,
+    computeDemonCastleProgress,
+    evaluateHunterTitles,
+    transmuteDungeonKeys,
+  } = await import('../hunter-endgame.js');
+
+  // Track 1: 49 Portals + 11-ATS Google X-Ray Builder + LinkedIn Hiring Posts X-Ray
+  assert.ok(countCuratedPortals() >= 45);
+  assert.equal(ATS_XRAY_SITES.length, 11);
+  const xrayUrl = buildAtsXrayUrl({ atsIds: ['greenhouse'], keyword: 'Data Annotator', phOnly: true, recency: 'w' });
+  assert.match(xrayUrl, /boards\.greenhouse\.io/);
+  assert.match(xrayUrl, /tbs=qdr%3Aw/);
+  assert.match(buildAtsXrayUrl({ keyword: 'RLHF', linkedinPosts: true }), /linkedin\.com%2Fposts/);
+
+  // Track 2 & 3: /regex/ search, PH Hybrid Hub, Secret Code-Word, Apply Effort, 24h PHT Shift Window
+  const sampleJobs = [
+    { id: '1', title: 'RLHF Evaluator', company: 'Scale', location: 'BGC, Taguig, Philippines', url: 'https://acme.myworkdayjobs.com/job/1', description: 'Include the word PINEAPPLE in your cover letter. EST hours (9am-5pm EST).', date: Date.now() },
+    { id: '2', title: 'Backend Rust Engineer', company: 'Linear', location: 'Remote, APAC', url: 'https://jobs.ashbyhq.com/linear/2', description: 'Async flexible hours. Apply on Ashby.', date: Date.now() },
+  ];
+  assert.equal(detectSecretCodeWord(sampleJobs[0])?.codeWord, 'PINEAPPLE');
+  assert.equal(matchesPhHybridHub(sampleJobs[0], 'bgc'), true);
+  assert.equal(matchesPhHybridHub(sampleJobs[1], 'bgc'), false);
+  const regexHits = selectCoreJobs(sampleJobs, { keyword: '/\\b(rust|rlhf)\\b/i', location: 'Anywhere' });
+  assert.equal(regexHits.length, 2);
+  const hubHits = selectCoreJobs(sampleJobs, { keyword: '', location: 'Anywhere', phHub: 'bgc' });
+  assert.equal(hubHits.length, 1);
+  assert.ok(estimateApplyEffort(sampleJobs[0]).minutes >= 10);
+  const phtWin = computePhtShiftWindow(sampleJobs[0]);
+  assert.equal(phtWin.mode, 'us-east');
+  assert.equal(phtWin.sleepSafe, false);
+
+  // Track 4 & 5: PH Offer & Net Take-Home Comparator + Pipeline Funnel Analytics
+  const compContractor = computePhOfferComparison({
+    mode: 'contractor',
+    amount: 1800,
+    currency: 'USD',
+    period: 'monthly',
+    taxRegime: '8pct',
+    fxRail: 'wise',
+  });
+  const compEntity = computePhOfferComparison({
+    mode: 'ph_entity',
+    amount: 75000,
+    currency: 'PHP',
+    period: 'monthly',
+    hmoMonthlyValuePhp: 3500,
+    wfhOverheadPhp: 0,
+  });
+  assert.ok(compContractor.cashTakeHomePhp > 0);
+  assert.ok(compEntity.effectiveTotalValuePhp > compEntity.cashTakeHomePhp);
+  const funnel = analyzePipelineAnalytics([
+    { job: { id: 'a', title: 'QA', company: 'RWS', source: 'Greenhouse', resumeProfileUsed: 'AI Profile' }, status: 'Applied', appliedAt: '2026-11-01' },
+    { job: { id: 'b', title: 'Trainer', company: 'Scale', source: 'Greenhouse', resumeProfileUsed: 'AI Profile' }, status: 'Interviewing', appliedAt: '2026-12-20' },
+  ], Date.parse('2026-12-25T00:00:00Z'));
+  assert.equal(funnel.ghosted.length, 1);
+  assert.equal(funnel.resumeAb[0].name, 'AI Profile');
+
+  // Track 6: Application Forge ATS Q&A + 3-Step Outreach + Secret Code-Word Auto-Embed
+  const appDraft = buildApplication(
+    'Edison Gaudicos\nedison@example.com\nhttps://ejg-portfolio.vercel.app\nSummary\n• Reviewed 12,000+ AI prompts with 99% QA precision.',
+    sampleJobs[0],
+    { tone: 'balanced' }
+  );
+  assert.match(appDraft.cover, /PINEAPPLE/);
+  assert.match(appDraft.qa, /WHY ARE YOU A STRONG FIT FOR THIS ROLE/i);
+  assert.match(appDraft.followup, /STEP 2 \(DAY 4\)/i);
+
+  // Track 8: 25 Hunter Titles, Demon Castle 100F Tower, Blacksmith Anvil & Key Alchemy
+  assert.equal(HUNTER_TITLES.length, 25);
+  const titles = evaluateHunterTitles({ level: 55, hasResume: true, totalEntries: 10, appliedTotal: 10, outreachCount: 2, guildName: 'AHJIN', bossClears: 2, interviewsTotal: 1, offersTotal: 1 });
+  assert.ok(titles.filter(t => t.unlocked).length >= 10);
+  const tower = computeDemonCastleProgress({ level: 55, hasResume: true, appliedTotal: 10, offersTotal: 1 }, 20);
+  assert.equal(tower.highestCleared, 100);
+  assert.ok(tower.floors.some(f => f.floor === 100 && f.claimable));
+  const anvil = computeAnvilBonuses(
+    { gearEnhancements: { 'wpn-kamish': 4 }, weaponRunes: { 'wpn-kamish': 'precision' } },
+    { weapon: 'wpn-kamish' }
+  );
+  assert.equal(anvil.xpBonusPct, 4 * 2 + 3);
+  assert.equal(anvil.powerScore, 4 * 45 + 85);
+  const transmuted = transmuteDungeonKeys({ C: 4, B: 0, A: 0, S: 0 }, 'C');
+  assert.equal(transmuted.ok, true);
+  assert.deepEqual(transmuted.keys, { C: 1, B: 1, A: 0, S: 0 });
 });

@@ -9,6 +9,7 @@ import {
 import {
   CLASS_PROFILES,
   computeRankProgress,
+  computeWeeklyGoalAndStreak,
   formatPublicHunterId,
   getBaseClass,
   getClassRanks,
@@ -17,10 +18,12 @@ import {
   RANKS,
   xpToLevel,
 } from '../gamify.js';
+import { computeGearBonuses } from '../hunter-arsenal.js';
+import { computeAnvilBonuses, computeEquippedTitleBonuses } from '../hunter-endgame.js';
 
 export async function GET(request, { sqlClient = null } = {}) {
   if (!getDatabaseUrl() && !sqlClient) {
-    return jsonResponse({ ok: true, configured: false, rankings: [], totalHunters: 0, currentUserRank: null, currentUserHunterId: null });
+    return jsonResponse({ ok: true, configured: false, rankings: [], guildRankings: [], totalHunters: 0, currentUserRank: null, currentUserHunterId: null });
   }
 
   try {
@@ -66,14 +69,30 @@ export async function GET(request, { sqlClient = null } = {}) {
         (stageNum === 2 && hist.stage2) ||
         (mythicForm?.name || hunterClass);
       const outreach = Array.isArray(clean.filters?.outreach) ? clean.filters.outreach : [];
-
-      const rankStats = computeRankProgress({
+      const weeklyGoal = Number(clean.filters?.weeklyGoal) || 15;
+      const goalStats = computeWeeklyGoalAndStreak({ entries: clean.applications, outreach, weeklyGoal });
+      const gearBonuses = computeGearBonuses(ss?.equippedGear, hunterClass);
+      const anvilBonuses = computeAnvilBonuses(ss, gearBonuses.equipped);
+      const titleBonuses = computeEquippedTitleBonuses(ss?.equippedTitle);
+      const totalXpPct = (gearBonuses.xpBonusPct || 0) + (anvilBonuses.xpBonusPct || 0) + (titleBonuses.xpBonusPct || 0);
+      const baseBonusXp = Number(ss?.bonusXp) || 0;
+      const preGearStats = computeRankProgress({
         entries: clean.applications,
         outreach,
-        streakDays: 0,
+        streakDays: goalStats.streakDays,
         statAlloc: hp.statAlloc || null,
-        bonusXp: ss?.bonusXp || 0,
+        bonusXp: baseBonusXp,
       });
+      const gearXpBonus = totalXpPct > 0 ? Math.round(preGearStats.xp * (totalXpPct / 100)) : 0;
+      const rankStats = gearXpBonus > 0
+        ? computeRankProgress({
+            entries: clean.applications,
+            outreach,
+            streakDays: goalStats.streakDays,
+            statAlloc: hp.statAlloc || null,
+            bonusXp: baseBonusXp + gearXpBonus,
+          })
+        : preGearStats;
       const classRanks = getClassRanks(hunterClass);
       const curIdx = Math.max(0, RANKS.findIndex(r => r.name === rankStats.rank.name));
       const classRank = classRanks[curIdx] || rankStats.rank;
@@ -97,6 +116,9 @@ export async function GET(request, { sqlClient = null } = {}) {
         mythicAscended: mythicAscended || stageNum >= 5,
         mythicName: stageNum >= 5 ? activeClassTitle : (mythicForm?.name || ''),
         guild: hp.hunterGuild || '',
+        guildMotto: ss?.guildMotto || '',
+        guildCrest: ss?.guildCrest || '🛡',
+        equippedTitle: ss?.equippedTitle || '',
         xp: rankStats.xp,
         level,
         rankGrade: classRank.grade || 'E',
@@ -120,6 +142,42 @@ export async function GET(request, { sqlClient = null } = {}) {
       if (fullIdx >= 0) currentUserRank = fullIdx + 1;
     }
 
+    const guildMap = new Map();
+    for (const item of entries) {
+      const gRaw = String(item.guild || '').trim();
+      if (!gRaw) continue;
+      const gKey = gRaw.toUpperCase();
+      const existing = guildMap.get(gKey) || {
+        name: gRaw,
+        crest: item.guildCrest || '🛡',
+        motto: item.guildMotto || '',
+        members: 0,
+        totalXp: 0,
+        totalOffers: 0,
+        totalBossClears: 0,
+        topHunter: item.callsign,
+        topHunterId: item.publicHunterId,
+        topXp: -1,
+        hasSelf: false,
+      };
+      existing.members += 1;
+      existing.totalXp += item.xp;
+      existing.totalOffers += item.offersCount;
+      existing.totalBossClears += item.bossClears;
+      if (item.isSelf) existing.hasSelf = true;
+      if (!existing.motto && item.guildMotto) existing.motto = item.guildMotto;
+      if (item.xp > existing.topXp) {
+        existing.topXp = item.xp;
+        existing.topHunter = item.callsign;
+        existing.topHunterId = item.publicHunterId;
+      }
+      guildMap.set(gKey, existing);
+    }
+    const guildRankings = [...guildMap.values()]
+      .sort((a, b) => b.totalXp - a.totalXp || b.totalOffers - a.totalOffers || b.members - a.members)
+      .slice(0, 30)
+      .map((g, idx) => ({ rank: idx + 1, ...g, avgLevel: xpToLevel(Math.round(g.totalXp / Math.max(1, g.members))) }));
+
     return jsonResponse({
       ok: true,
       configured: true,
@@ -127,6 +185,7 @@ export async function GET(request, { sqlClient = null } = {}) {
       currentUserRank,
       currentUserHunterId,
       rankings,
+      guildRankings,
     });
   } catch (error) {
     console.error('[api/leaderboard GET]', error);

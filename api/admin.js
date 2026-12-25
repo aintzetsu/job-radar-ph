@@ -8,7 +8,9 @@ import {
   resolveAuthenticatedUser,
   sanitizeUserState,
 } from '../lib/server/auth-core.js';
-import { computeRankProgress, formatPublicHunterId, getBaseClass, getMythicEvolution, isEvolvedClass, xpToLevel } from '../gamify.js';
+import { computeRankProgress, computeWeeklyGoalAndStreak, formatPublicHunterId, getBaseClass, getMythicEvolution, isEvolvedClass, xpToLevel } from '../gamify.js';
+import { computeGearBonuses } from '../hunter-arsenal.js';
+import { computeAnvilBonuses, computeEquippedTitleBonuses } from '../hunter-endgame.js';
 
 function toIsoOrNull(value) {
   if (!value) return null;
@@ -32,13 +34,34 @@ function summarizeUserRow(row, adminEmails) {
   const mythicAscended = Boolean(hp.mythicAscended && evolved);
   const mythicForm = mythicAscended ? getMythicEvolution(hunterClass) : null;
 
-  const rankStats = computeRankProgress({
+  const ss = cleanState.filters?.soloSystem || {};
+  const goalStats = computeWeeklyGoalAndStreak({
     entries: apps,
     outreach,
-    streakDays: 0,
-    statAlloc: hp.statAlloc || null,
-    bonusXp: cleanState.filters?.soloSystem?.bonusXp || 0,
+    weeklyGoal: Number(cleanState.filters?.weeklyGoal) || 15,
   });
+  const gearBonuses = computeGearBonuses(ss.equippedGear, hunterClass);
+  const anvilBonuses = computeAnvilBonuses(ss, gearBonuses.equipped);
+  const titleBonuses = computeEquippedTitleBonuses(ss.equippedTitle);
+  const totalXpPct = (gearBonuses.xpBonusPct || 0) + (anvilBonuses.xpBonusPct || 0) + (titleBonuses.xpBonusPct || 0);
+  const baseBonusXp = Number(ss.bonusXp) || 0;
+  const preGear = computeRankProgress({
+    entries: apps,
+    outreach,
+    streakDays: goalStats.streakDays,
+    statAlloc: hp.statAlloc || null,
+    bonusXp: baseBonusXp,
+  });
+  const gearXp = totalXpPct > 0 ? Math.round(preGear.xp * (totalXpPct / 100)) : 0;
+  const rankStats = gearXp > 0
+    ? computeRankProgress({
+        entries: apps,
+        outreach,
+        streakDays: goalStats.streakDays,
+        statAlloc: hp.statAlloc || null,
+        bonusXp: baseBonusXp + gearXp,
+      })
+    : preGear;
   const hunterLevel = xpToLevel(rankStats.xp);
 
   const stageCounts = { Saved: 0, Applied: 0, Interviewing: 0, Offer: 0, Closed: 0 };
@@ -198,6 +221,24 @@ export async function POST(request, { sqlClient = null, adminEmails = process.en
     }
 
     const action = typeof body?.action === 'string' ? body.action.trim() : '';
+    if (action === 'set-broadcast') {
+      const broadcastText = typeof body?.message === 'string' ? body.message.trim().slice(0, 280) : '';
+      await sql`
+        CREATE TABLE IF NOT EXISTS jr_system_meta (
+          meta_key TEXT PRIMARY KEY,
+          meta_value TEXT NOT NULL DEFAULT '',
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        INSERT INTO jr_system_meta (meta_key, meta_value, updated_at)
+        VALUES ('system_broadcast', ${broadcastText}, NOW())
+        ON CONFLICT (meta_key)
+        DO UPDATE SET meta_value = EXCLUDED.meta_value, updated_at = NOW()
+      `;
+      return jsonResponse({ ok: true, broadcast: broadcastText });
+    }
+
     const targetUserId = typeof body?.targetUserId === 'string' ? body.targetUserId.trim() : '';
     if (!targetUserId || targetUserId.length > 100) {
       return jsonResponse({ ok: false, error: 'Valid targetUserId is required.' }, 400);

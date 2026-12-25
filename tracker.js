@@ -2,6 +2,7 @@ import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp 
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
 import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META, xpToLevel } from './gamify.js';
+import { getQuestCrmMeta, INTERVIEW_SUBROUNDS, openPhOfferComparatorModal, openWeeklyRetroAndFunnelModal, REJECTION_REASONS, saveQuestCrmMeta } from './ph-comp-engine.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
 const OUTREACH_KEY = 'job-radar-ph-outreach';
@@ -147,8 +148,19 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   const compareBtn = element('button', 'tracker-pill', 'Compare (0)');
   compareBtn.type = 'button';
   compareBtn.disabled = true;
-  const offerCalcBtn = element('button', 'tracker-pill', 'Offer Calc');
+  const offerCalcBtn = element('button', 'tracker-pill', '⚖ PH Offer Calc');
   offerCalcBtn.type = 'button';
+  const funnelRetroBtn = element('button', 'tracker-pill', '📊 Funnel & Retro');
+  funnelRetroBtn.type = 'button';
+  let hideOldClosed = false;
+  const archiveVaultBtn = element('button', 'tracker-pill', '📦 Hide 30d+ Closed');
+  archiveVaultBtn.type = 'button';
+  archiveVaultBtn.addEventListener('click', () => {
+    hideOldClosed = !hideOldClosed;
+    archiveVaultBtn.setAttribute('aria-pressed', String(hideOldClosed));
+    archiveVaultBtn.textContent = hideOldClosed ? '📦 Showing Active (<30d)' : '📦 Hide 30d+ Closed';
+    render();
+  });
   const exportBtn = element('button', 'tracker-pill', 'Export CSV');
   exportBtn.type = 'button';
   const backupBtn = element('button', 'tracker-pill', 'Backup JSON');
@@ -176,7 +188,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       feedback.textContent = 'Could not read that JSON backup file.';
     }
   });
-  viewToggle.append(listBtn, boardBtn, outreachBtn, compareBtn, offerCalcBtn, exportBtn, backupBtn, restoreBtn, restoreInput);
+  viewToggle.append(listBtn, boardBtn, outreachBtn, compareBtn, offerCalcBtn, funnelRetroBtn, archiveVaultBtn, exportBtn, backupBtn, restoreBtn, restoreInput);
 
   const bar = element('div', 'tracker-heading');
   const barLeft = element('div', 'tracker-heading-left');
@@ -681,8 +693,18 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   }
   offerDialog.addEventListener('input', updateOffers);
   offerCalcBtn.addEventListener('click', () => {
-    updateOffers();
-    offerDialog.showModal();
+    openPhOfferComparatorModal({ notify: msg => { feedback.textContent = msg; } });
+  });
+  funnelRetroBtn.addEventListener('click', () => {
+    const goalStats = computeWeeklyGoalAndStreak({ entries, outreach, weeklyGoal, todayStr: today() });
+    const rk = computeRankProgress({ entries, outreach, streakDays: goalStats.streakDays, statAlloc, bonusXp: totalBonusXp() });
+    openWeeklyRetroAndFunnelModal({
+      entries,
+      xp: rk.xp,
+      gold: 0,
+      notify: msg => { feedback.textContent = msg; },
+      onFollowUp: job => onFollowUp?.(job),
+    });
   });
 
   const draftDialog = document.createElement('dialog');
@@ -1102,6 +1124,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const guildInfo = getEffectiveGuild();
 
     const baseClass = getBaseClass(hunterClass);
+    rankCard.dataset.baseClass = baseClass;
     const evolvedNow = stageVis.isEvolved;
     const mythicForm = stageVis.isMythic ? { name: stageVis.name, crest: stageVis.crest, color: stageVis.color } : null;
     const crestColor = stageVis.color || classProfile.color || rankStats.rank.color || '#38bdf8';
@@ -2439,6 +2462,55 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       feedback.textContent = `Downloaded calendar reminder for ${job.title}.`;
     });
     utilActs.append(icsBtn);
+
+    // #37 Multi-Round Interview Stepper, #38 Recruiter Contact CRM & #39 Rejection Reason
+    const crmMeta = getQuestCrmMeta(job.id);
+    if (entry.status === 'Interviewing') {
+      const roundSel = document.createElement('select');
+      roundSel.className = 'tracker-subround-select';
+      roundSel.title = 'Interview Round Sub-Stage';
+      for (const r of INTERVIEW_SUBROUNDS) {
+        const opt = new Option(`🎯 ${r}`, r);
+        opt.selected = crmMeta.subRound === r;
+        roundSel.append(opt);
+      }
+      roundSel.addEventListener('change', () => {
+        saveQuestCrmMeta(job.id, { subRound: roundSel.value });
+        feedback.textContent = `Updated interview sub-stage to ${roundSel.value}.`;
+      });
+      utilActs.append(roundSel);
+    } else if (entry.status === 'Closed') {
+      const rejSel = document.createElement('select');
+      rejSel.className = 'tracker-subround-select';
+      rejSel.append(new Option('Tag outcome…', ''));
+      for (const r of REJECTION_REASONS) {
+        const opt = new Option(r, r);
+        opt.selected = crmMeta.rejectionReason === r;
+        rejSel.append(opt);
+      }
+      rejSel.addEventListener('change', () => {
+        saveQuestCrmMeta(job.id, { rejectionReason: rejSel.value });
+        feedback.textContent = `Logged outcome reason: ${rejSel.value || 'Cleared'}.`;
+      });
+      utilActs.append(rejSel);
+    }
+    const contactBtn = element('button', 'tracker-button', crmMeta.recruiterName ? `👤 ${crmMeta.recruiterName.slice(0, 12)}` : '+ Contact');
+    contactBtn.type = 'button';
+    contactBtn.title = crmMeta.recruiterName ? `Recruiter: ${crmMeta.recruiterName} (${crmMeta.recruiterContact || 'Click to edit'})` : 'Save recruiter name / email / LinkedIn for this quest';
+    contactBtn.addEventListener('click', async () => {
+      const val = await slPrompt({
+        tag: 'QUEST RECRUITER CRM',
+        title: `Recruiter / Hiring Contact for ${job.company || job.title}`,
+        message: 'Enter recruiter name & email/LinkedIn (e.g. "Maria Santos · maria@company.com"):',
+        defaultValue: [crmMeta.recruiterName, crmMeta.recruiterContact].filter(Boolean).join(' · '),
+        placeholder: 'Name · email or LinkedIn URL',
+      });
+      if (val === null) return;
+      const [nm = '', ct = ''] = String(val).split(/\s*·\s*/);
+      saveQuestCrmMeta(job.id, { recruiterName: nm.trim(), recruiterContact: ct.trim(), contactedAt: today() });
+      render();
+    });
+    utilActs.append(contactBtn);
     if (job.url) {
       const link = element('a', 'tracker-button', 'Open ↗');
       link.href = job.url;
@@ -2523,6 +2595,10 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   function getFilteredEntries({ ignoreStage = false } = {}) {
     const currentDay = today();
     const out = entries.filter(e => {
+      if (hideOldClosed && e.status === 'Closed') {
+        const refTs = Date.parse(e.appliedAt || e.savedAt || '') || 0;
+        if (refTs && Date.now() - refTs >= 30 * 86400000) return false;
+      }
       if (!ignoreStage && stageFilter !== 'All' && e.status !== stageFilter) return false;
       if (starredOnly && !e.starred) return false;
       if (dueOnly && !(e.status !== 'Closed' && e.followUp && e.followUp <= currentDay)) return false;
@@ -2590,7 +2666,10 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
               e.dataTransfer?.setData('text/plain', entry.job.id);
             });
             card.addEventListener('dragend', () => card.classList.remove('is-dragging'));
-            card.append(element('strong', '', `${entry.starred ? '★ ' : ''}${entry.job.title}`), element('small', '', entry.job.company));
+            const ageTs = Date.parse(entry.appliedAt || entry.savedAt || '') || Date.now();
+            const ageDays = Math.max(0, Math.floor((Date.now() - ageTs) / 86400000));
+            const ageDot = entry.status === 'Closed' ? '' : ageDays >= 14 && entry.status === 'Applied' ? '👻 ' : ageDays > 10 ? '🔴 ' : ageDays >= 4 ? '🟡 ' : '🟢 ';
+            card.append(element('strong', '', `${ageDot}${entry.starred ? '★ ' : ''}${entry.job.title}`), element('small', '', `${entry.job.company || ''}${ageDays > 0 ? ` · ${ageDays}d` : ''}`));
             if (entry.followUp) card.append(element('span', `tracker-mini-date${isDue ? ' is-due' : ''}`, `${isDue ? '⚠ Due: ' : 'Follow-up: '}${entry.followUp}`));
             const row = element('div', 'tracker-mini-actions');
             const moveSel = document.createElement('select');

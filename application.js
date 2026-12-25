@@ -1,8 +1,32 @@
 import { slPrompt } from './system-dialog.js';
+import { detectSecretCodeWord } from './jobs.js';
 
 const standardHeadings =
   /^(summary|professional summary|profile|objective|relevant experience highlights|work experience|professional experience|employment history|experience|education|education and awards|skills|additional skills|technical skills|certifications?|awards?|projects?|languages)$/i;
 const bullet = /^(?:[•●▪◦‣*–—-]|\d+[.)])\s+/u;
+const TONE_MEMORY_KEY = 'gatework-tone-by-role-v1';
+const BULLET_BANK_KEY = 'gatework-master-bullet-bank-v1';
+
+function detectRoleFamily(job) {
+  const t = `${job?.title || ''} ${job?.description || ''}`;
+  if (/\b(?:annotat|rlhf|ai\s+trainer|transcri|data\s+quality|evaluator)\b/i.test(t)) return 'ai';
+  if (/\b(?:engineer|developer|devops|software|python|typescript|frontend|backend|qa\s+automation)\b/i.test(t)) return 'tech';
+  if (/\b(?:support|customer|virtual\s+assistant|executive\s+assistant|operations|moderator)\b/i.test(t)) return 'ops';
+  return 'general';
+}
+
+function readMasterBullets() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BULLET_BANK_KEY) || 'null');
+    if (Array.isArray(raw) && raw.length) return raw.slice(0, 12);
+  } catch {}
+  return [
+    '• Maintained 98.5%+ QA accuracy across high-volume daily annotation & evaluation tasks under strict rubric SLAs.',
+    '• Streamlined asynchronous documentation and triage workflows across distributed remote teams, cutting turnaround time by 25%.',
+    '• Resolved 50+ daily technical and operational tickets with 96%+ CSAT while maintaining zero missed deadlines.',
+  ];
+}
+
 const stopWords = new Set(
   (
     'a an and are as at be been being by can could did do does for from had has have if in into is it its may must of on or our ' +
@@ -422,6 +446,15 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
     );
   }
 
+  // #64 Auto-embed Secret Code-Word if detected in job description
+  const secretTrap = detectSecretCodeWord(job);
+  if (secretTrap?.codeWord) {
+    cover.splice(2, 0, `[Verification Code: ${secretTrap.codeWord}]`);
+  }
+
+  // #58 Smart Portfolio URL extractor from résumé
+  const portfolioUrl = (resume.match(/https?:\/\/[^\s,;)]+/i) || [])[0] || '';
+
   const dmHighlight = evidence[0]
     ? /^(?:annotated|performed|managed|supported|built|developed|led|created|delivered|executed|analyzed|designed|reviewed|evaluated|operated|organized|identified|completed|generated|documented|assembled|diagnosed|assisted|streamlined|validated)\b/i.test(evidence[0])
       ? `In my recent work, I ${evidence[0].charAt(0).toLowerCase()}${evidence[0].slice(1).replace(/\.$/, '')}.`
@@ -430,6 +463,7 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
   const dm = [
     `Hi ${company ? company + ' team' : 'there'} — I just applied for the ${title} role and wanted to share a quick note.`,
     dmHighlight,
+    ...(portfolioUrl ? [`Portfolio / proof of work: ${portfolioUrl}`] : []),
     `Happy to share work samples or jump on a quick call anytime. Best, ${applicant || '[Your Name]'}`,
   ].join('\n\n');
 
@@ -447,11 +481,54 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
     ...(evidence.length ? ['', 'Key highlights:', ...evidence.slice(0, 3).map(formatBulletLine)] : []),
   ].join('\n');
 
+  // #55 ATS Screening Form Q&A Speed-Fill Vault
+  const qa = [
+    `ATS SCREENING Q&A VAULT — ${title.toUpperCase()}${company ? ` (${company.toUpperCase()})` : ''}`,
+    ...(secretTrap ? ['', `🔑 SECRET ATTENTION-CHECK CODE WORD: "${secretTrap.codeWord}" (Include verbatim where requested)`] : []),
+    '',
+    '1. WHY ARE YOU A STRONG FIT FOR THIS ROLE?',
+    `I bring hands-on experience in ${focus || 'remote execution, quality assurance, and structured guidelines'} aligned directly with ${company || 'your team'}'s workflow. ${evidence[0] ? evidence[0] : 'I consistently meet high accuracy and turnaround SLAs in asynchronous remote environments.'}`,
+    '',
+    '2. WFH HARDWARE, FIBER ISP & BROWNOUT BACKUP SETUP (PH REMOTE)',
+    '• Primary Workstation: Modern multi-core PC/Laptop (16GB+ RAM, SSD, dual-screen capable, noise-canceling headset)',
+    '• Primary Internet: High-speed Fiber connection (100+ Mbps symmetrical, low latency)',
+    '• Redundancy: Dedicated 5G/LTE mobile data backup + UPS / power station backup for uninterrupted uptime',
+    '',
+    '3. AVAILABILITY, NOTICE PERIOD & MANILA (PHT / UTC+8) TIMEZONE OVERLAP',
+    '• Notice Period: Available immediately / flexible transition',
+    '• Schedule: Comfortable with asynchronous delivery as well as US, UK/EU, AU, or APAC overlap hours from Manila (UTC+8).',
+    '',
+    '4. EXPECTED COMPENSATION RANGE',
+    'Open to discussing a fair market rate aligned with the full scope and responsibilities of the role (flexible for long-term remote stability).',
+    ...(portfolioUrl ? ['', '5. PORTFOLIO / WORK SAMPLES', portfolioUrl] : []),
+  ].join('\n');
+
+  // #56 Post-Interview Thank-You & #57 3-Step Cold Outreach Sequence
+  const followup = [
+    `POST-INTERVIEW THANK-YOU & 3-STEP OUTREACH — ${title.toUpperCase()}`,
+    '',
+    '=== POST-INTERVIEW THANK-YOU EMAIL ===',
+    `Subject: Thank you — ${title} Interview (${applicant || '[Your Name]'})`,
+    `Hi [Interviewer Name],\n\nThank you for speaking with me today about the ${title} opening${company ? ` at ${company}` : ''}. Discussing your team's priorities around ${focus || 'quality and execution'} made me even more excited about contributing from day one.${portfolioUrl ? `\n\nAs mentioned, here is my portfolio/work link for quick reference: ${portfolioUrl}` : ''}\n\nPlease let me know if I can share anything else.\n\nBest regards,\n${applicant || '[Your Name]'}`,
+    '',
+    '=== STEP 1 (DAY 0) · COLD HIRING-MANAGER INTRO ===',
+    `Subject: ${title} Candidate — ${applicant || '[Your Name]'}`,
+    `Hi [Hiring Manager], I just submitted my application for ${title}${company ? ` at ${company}` : ''}. ${dmHighlight} Would love to be on your radar!`,
+    '',
+    '=== STEP 2 (DAY 4) · POLITE VALUE BUMP ===',
+    `Hi [Hiring Manager], circling back briefly on my ${title} application — I am ready to complete any trial rubric or practical assessment whenever helpful. Thanks again!`,
+    '',
+    '=== STEP 3 (DAY 10) · GRACEFUL CLOSE ===',
+    `Hi [Hiring Manager], one final check-in regarding the ${title} role${company ? ` at ${company}` : ''}. If timing has shifted, I would still love to stay connected for future openings. Wishing your team a great week!`,
+  ].join('\n');
+
   return {
     resume: prioritized.join('\n').trim().replace(/\n{3,}/g, '\n\n'),
     cover: cover.join('\n'),
     dm,
     linkedin,
+    qa,
+    followup,
   };
 }
 
@@ -903,6 +980,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
             <button type="button" id="application-cover-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="cover" tabindex="-1">Cover Letter</button>
             <button type="button" id="application-dm-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="dm" tabindex="-1">Recruiter DM</button>
             <button type="button" id="application-linkedin-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="linkedin" tabindex="-1">LinkedIn Bio</button>
+            <button type="button" id="application-qa-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="qa" tabindex="-1">ATS Q&amp;A</button>
+            <button type="button" id="application-followup-tab" role="tab" aria-selected="false" aria-controls="application-panel" data-application-tab="followup" tabindex="-1">3-Step Outreach</button>
           </div>
           <div class="application-tones" role="group" aria-label="Draft tone">
             <button type="button" data-tone="balanced" aria-pressed="true">Balanced</button>
@@ -943,6 +1022,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
         <div class="application-section-toggles">
           <label><input type="checkbox" class="application-opt-target"> Show Target Role banner</label>
           <label><input type="checkbox" class="application-opt-portfolio" checked> Include Portfolio URL</label>
+          <button type="button" class="mini-pill application-add-bullet-bank">+ Insert Quantified Bullet</button>
+          <button type="button" class="mini-pill application-add-pivot">+ BPO→AI Career Pivot Line</button>
         </div>
       </details>
       <div class="application-cover-custom" hidden>
@@ -985,11 +1066,13 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
             <button type="button" class="application-undo-polish" hidden>Undo polish</button>
             <button type="button" class="application-compare">Before / After</button>
             <button type="button" class="application-diff">Diff</button>
+            <button type="button" class="application-plain-ats" aria-pressed="false" title="Preview raw stripped plain-text as Workday / Taleo / Greenhouse ATS parsers read it">Plain ATS</button>
             <button type="button" class="application-edit">Edit</button>
             <button type="button" class="application-print">Print</button>
           </div>
           <div class="application-footer-actions application-footer-exports">
             <button type="button" class="application-copy">Copy</button>
+            <button type="button" class="application-packet" title="Download all tailored drafts (Résumé + Cover + DM + ATS Q&A) in one clean packet">⬇ Packet</button>
             <button type="button" class="application-docx">DOCX</button>
             <button type="button" class="application-download">PDF</button>
             <button type="button" class="application-apply-save">🚀 Apply &amp; Save</button>
@@ -1354,7 +1437,7 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       tab.tabIndex = active ? 0 : -1;
       if (active) panel.setAttribute('aria-labelledby', tab.id);
     }
-    if (tonesWrap) tonesWrap.hidden = !['cover', 'dm', 'linkedin'].includes(kind);
+    if (tonesWrap) tonesWrap.hidden = !['cover', 'dm', 'linkedin', 'followup'].includes(kind);
     if (coverCustomWrap) coverCustomWrap.hidden = kind !== 'cover' || editing;
     if (saveCleanBtn) {
       const cleaned = normalizeResumeLines(sourceResume.split(/\r?\n/).map(l => l.trim())).join('\n');
@@ -1568,11 +1651,11 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       apiKey = entered.trim().replace(/^["']|["']$/g, '');
       if (!apiKey) {
         try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
-        onGeminiKeyChange?.('');
+        if (localStorage.getItem('gatework-device-only-gemini') !== '1') onGeminiKeyChange?.('');
         return;
       }
       try { localStorage.setItem('job-radar-gemini-key', apiKey); } catch {}
-      onGeminiKeyChange?.(apiKey);
+      if (localStorage.getItem('gatework-device-only-gemini') !== '1') onGeminiKeyChange?.(apiKey);
     }
     const mode = polishModeSelect?.value || 'ats';
     const modeInstruction = {
@@ -1594,7 +1677,9 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
           ? `Rewrite this 3-sentence recruiter outreach DM to sound natural, direct, and tailored to the job below. ${modeInstruction}${extraRule} Never invent facts. Plain text only.\n\nJob: ${job.title} at ${job.company}\nDraft:\n${currentDocText()}`
           : kind === 'linkedin'
             ? `Polish this LinkedIn Headline and About summary to align with the job below. ${modeInstruction}${extraRule} Never invent experience. Plain text only.\n\nJob: ${job.title} at ${job.company}\nDraft:\n${currentDocText()}`
-            : `Polish ONLY the existing SUMMARY and bullet phrasing of the résumé below to align with the job. ${modeInstruction}${extraRule} CRITICAL: NEVER invent new job titles, companies, summaries, or experience that are not already in the résumé text. Preserve the exact Name, Contact/URL header lines, uppercase SECTION headings, dates, and '• ' bullet format. Return plain text only with no markdown code fences.\n\nJob: ${job.title} at ${job.company}\nMissing ATS keywords (use only if truthful): ${missingKws.join(', ') || 'none'}\nDescription: ${(job.description || '').slice(0, 1800)}\n\nRésumé:\n${currentDocText()}`;
+            : kind === 'qa' || kind === 'followup'
+              ? `Polish and sharpen these application answers / follow-up messages for the job below while keeping every fact strictly truthful to the applicant. ${modeInstruction}${extraRule} Plain text only.\n\nJob: ${job.title} at ${job.company}\nDraft:\n${currentDocText()}`
+              : `Polish ONLY the existing SUMMARY and bullet phrasing of the résumé below to align with the job. ${modeInstruction}${extraRule} CRITICAL: NEVER invent new job titles, companies, summaries, or experience that are not already in the résumé text. Preserve the exact Name, Contact/URL header lines, uppercase SECTION headings, dates, and '• ' bullet format. Return plain text only with no markdown code fences.\n\nJob: ${job.title} at ${job.company}\nMissing ATS keywords (use only if truthful): ${missingKws.join(', ') || 'none'}\nDescription: ${(job.description || '').slice(0, 1800)}\n\nRésumé:\n${currentDocText()}`;
       const res = await fetch('/api/polish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1654,6 +1739,68 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
   });
   dialog.querySelector('.application-docx').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'docx', template, { margins, customName: filenameInput?.value }));
   dialog.querySelector('.application-download').addEventListener('click', () => downloadDraft(currentDocText(), job.title || '', kind, 'pdf', template, { margins, customName: filenameInput?.value }));
+  let plainAtsMode = false;
+  const plainAtsBtn = dialog.querySelector('.application-plain-ats');
+  plainAtsBtn?.addEventListener('click', () => {
+    plainAtsMode = !plainAtsMode;
+    plainAtsBtn.setAttribute('aria-pressed', String(plainAtsMode));
+    if (plainAtsMode) {
+      const stripped = currentDocText()
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/[•●▪◦‣]/g, '-')
+        .split('\n')
+        .map((l, idx) => `${String(idx + 1).padStart(2, '0')} | ${l}`)
+        .join('\n');
+      paper.innerHTML = `<pre style="white-space:pre-wrap;font-family:monospace;font-size:12px;line-height:1.5;margin:0;">=== RAW ATS PARSER VIEW (WORKDAY / TALEO / GREENHOUSE) ===\n\n${stripped.replace(/</g, '&lt;')}</pre>`;
+    } else {
+      drawPaper();
+    }
+  });
+  dialog.querySelector('.application-packet')?.addEventListener('click', () => {
+    if (!draft || !job) return;
+    const bundle = [
+      `============================================================`,
+      `GATEWORK COMPLETE APPLICATION PACKET — ${job.title || 'Role'} @ ${job.company || 'Employer'}`,
+      `============================================================`,
+      `\n--- 1. TAILORED RÉSUMÉ ---\n${draft.resume || ''}`,
+      `\n--- 2. COVER LETTER ---\n${draft.cover || ''}`,
+      `\n--- 3. RECRUITER DM ---\n${draft.dm || ''}`,
+      `\n--- 4. ATS SCREENING Q&A VAULT ---\n${draft.qa || ''}`,
+      `\n--- 5. THANK-YOU & 3-STEP OUTREACH ---\n${draft.followup || ''}`,
+    ].join('\n\n');
+    const blob = new Blob([bundle], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(filenameInput?.value || 'gatework_application_packet').replace(/[^a-z0-9_-]+/gi, '_')}_PACKET.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  dialog.querySelector('.application-add-bullet-bank')?.addEventListener('click', () => {
+    if (!draft) return;
+    const bullets = readMasterBullets();
+    const pick = bullets[Math.floor(Math.random() * bullets.length)];
+    draft[kind] = `${(draft[kind] || '').trim()}\n${pick}`;
+    if (editing) editText.value = draft[kind];
+    drawPaper();
+  });
+  dialog.querySelector('.application-add-pivot')?.addEventListener('click', () => {
+    if (!draft) return;
+    const pivotLine = '• Transitioned high-volume operations & QA rigor into asynchronous non-voice AI evaluation, maintaining 98%+ rubric adherence and zero SLA breaches.';
+    draft[kind] = `${(draft[kind] || '').trim()}\n${pivotLine}`;
+    if (editing) editText.value = draft[kind];
+    drawPaper();
+  });
+  tonesWrap?.addEventListener('click', e => {
+    const tBtn = e.target?.closest?.('[data-tone]');
+    if (tBtn && job) {
+      try {
+        const map = JSON.parse(localStorage.getItem(TONE_MEMORY_KEY) || '{}') || {};
+        map[detectRoleFamily(job)] = tBtn.dataset.tone;
+        localStorage.setItem(TONE_MEMORY_KEY, JSON.stringify(map));
+      } catch {}
+    }
+  });
   dialog.querySelector('.application-print').addEventListener('click', () => {
     drawPaper();
     document.body.classList.add('application-printing');
@@ -1675,12 +1822,22 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
         cache.clear();
         sourceResume = resume;
       }
+      const roleFam = detectRoleFamily(selection);
+      try {
+        const savedToneMap = JSON.parse(localStorage.getItem(TONE_MEMORY_KEY) || '{}') || {};
+        if (savedToneMap[roleFam]) {
+          tone = savedToneMap[roleFam];
+          tonesWrap?.querySelectorAll('[data-tone]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tone === tone)));
+        }
+      } catch {}
       const key = (selection.id || selection.url || selection.title + ' ' + selection.company) + '::' + tone;
       const previous = cache.get(key);
       job = selection;
       draft = previous || buildApplication(resume, job, { tone });
       cache.set(key, draft);
-      prePolish = { resume: null, cover: null, dm: null, linkedin: null };
+      prePolish = { resume: null, cover: null, dm: null, linkedin: null, qa: null, followup: null };
+      plainAtsMode = false;
+      plainAtsBtn?.setAttribute('aria-pressed', 'false');
       kind = 'resume';
       editing = false;
       showCompare = false;

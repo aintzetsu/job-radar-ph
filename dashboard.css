@@ -8788,3 +8788,311 @@ body.is-shadow-surge .sl-abyss-mist {
     transparent 70%
   );
 }
+
+
+/* ===== 105-UPGRADE SUITE: PORTALS, RECON, ENDGAME, IMMERSION & MOBILE PWA ===== */
+
+/* Track 1: Job Boards Command Center & ATS X-Ray Builder */
+.boards-command-center {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background: linear-gradient(155deg, rgba(8, 17, 36, 0.92), rgba(5, 11, 24, 0.88));
+  display: grid;
+  gap: 10px;
+}
+
+[data-theme="light"] .boards-command-center {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.boards-cc-top,
+.boards-cc-actions,
+.boards-xray-row,
+.boards-xray-links,
+.boards-bookmark-form,
+.boards-skill-aim,
+.board-card-top,
+.board-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.boards-cc-top {
+  justify-content: space-between;
+}
+
+.boards-xray-panel {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+}
+
+[data-theme="light"] .boards-xray-panel {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+.boards-xray-row select,
+.boards-xray-row input,
+.boards-bookmark-form input {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(4, 10, 22, 0.75);
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+
+[data-theme="light"] .boards-xray-row select,
+[data-theme="light"] .boards-xray-row input,
+[data-theme="light"] .boards-bookmark-form input {
+  background: #ffffff;
+}
+
+.boards-xray-row input {
+  flex: 1 1 200px;
+}
+
+.board-card-top {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.board-pin-btn {
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+  border-radius: 8px;
+  padding: 3px 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.board-pin-btn.is-pinned {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.board-intel-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 6px;
+  padding: 2px 7px;
+  margin: 4px 0;
+}
+
+[data-theme="light"] .board-intel-tag {
+  color: #0369a1;
+}
+
+.board-swept-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: #34d399;
+}
+
+.board-card.is-pinned {
+  border-color: rgba(251, 191, 36, 0.52);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.08);
+}
+
+/* Track 2 & 3: Secret Code-Word Banner & Red Gate / Double Dungeon Detail Atmosphere */
+.sl-codeword-banner {
+  border-color: rgba(251, 191, 36, 0.65) !important;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(244, 63, 94, 0.12)) !important;
+}
+
+.sl-detail-hero[data-gate-mod="red"] {
+  border-color: rgba(244, 63, 94, 0.62) !important;
+  box-shadow: 0 0 28px rgba(244, 63, 94, 0.16), inset 0 0 22px rgba(244, 63, 94, 0.08);
+}
+
+.sl-detail-hero[data-gate-mod="double"] {
+  border-color: rgba(192, 132, 252, 0.72) !important;
+  box-shadow: 0 0 32px rgba(168, 85, 247, 0.22), inset 0 0 26px rgba(56, 189, 248, 0.1);
+}
+
+/* Track 8: Key Alchemy, Chronicle & Broadcast / Emergency Banners */
+.sl-key-alchemy-bar {
+  grid-column: 1 / -1;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(56, 189, 248, 0.36);
+  background: rgba(8, 17, 36, 0.62);
+  display: grid;
+  gap: 8px;
+}
+
+[data-theme="light"] .sl-key-alchemy-bar {
+  background: #f8fafc;
+}
+
+.sl-key-alchemy-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.sl-key-alchemy-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sl-chronicle-list {
+  display: grid;
+  gap: 6px;
+}
+
+.sl-chronicle-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.45);
+  font-size: 0.79rem;
+}
+
+[data-theme="light"] .sl-chronicle-row {
+  background: #f8fafc;
+}
+
+.sl-broadcast-banner,
+.sl-emergency-banner {
+  max-width: 1360px;
+  margin: 10px auto 0;
+  padding: 9px 14px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+
+.sl-broadcast-banner {
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  background: linear-gradient(90deg, rgba(14, 116, 144, 0.24), rgba(15, 23, 42, 0.86));
+}
+
+.sl-emergency-banner {
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  background: linear-gradient(90deg, rgba(159, 18, 57, 0.26), rgba(15, 23, 42, 0.88));
+}
+
+[data-theme="light"] .sl-broadcast-banner,
+[data-theme="light"] .sl-emergency-banner {
+  background: #ffffff;
+}
+
+.sl-broadcast-banner span,
+.sl-emergency-banner span {
+  flex: 1 1 240px;
+}
+
+/* Track 9 #88: Class-Family Arcane Watermarks in Status Window */
+.tracker-rank-card[data-base-class]::before {
+  position: absolute;
+  right: 18px;
+  top: 12px;
+  font-size: 3.6rem;
+  opacity: 0.07;
+  pointer-events: none;
+  line-height: 1;
+}
+.tracker-rank-card[data-base-class="ASSASSIN"]::before { content: "🗡"; }
+.tracker-rank-card[data-base-class="MAGE"]::before { content: "🔮"; }
+.tracker-rank-card[data-base-class="FIGHTER"]::before { content: "⚔"; }
+.tracker-rank-card[data-base-class="TANK"]::before { content: "🛡"; }
+.tracker-rank-card[data-base-class="HEALER"]::before { content: "✨"; }
+.tracker-rank-card[data-base-class="RANGER"]::before { content: "🏹"; }
+
+/* Track 9 #93: Progressive Mana Crystal Orb Crack Tiers */
+.sl-orb-crystal.is-crack-tier-1 .sl-orb-cracks {
+  opacity: 0.42;
+}
+.sl-orb-crystal.is-crack-tier-2 .sl-orb-cracks {
+  opacity: 0.78;
+  filter: drop-shadow(0 0 6px var(--orb-color, #fbbf24));
+}
+
+/* Track 9 #96: Streamer / Share Mode Privacy Blur */
+html.is-privacy-blur #account-user-email,
+html.is-privacy-blur #account-display-name,
+html.is-privacy-blur #resume-paste-input,
+html.is-privacy-blur .fj-detail-memo input,
+html.is-privacy-blur .tracker-notes,
+html.is-privacy-blur .sl-admin-user-id span {
+  filter: blur(5px);
+  transition: filter 160ms ease;
+}
+html.is-privacy-blur #account-user-email:hover,
+html.is-privacy-blur .fj-detail-memo input:focus,
+html.is-privacy-blur .tracker-notes:focus {
+  filter: none;
+}
+
+/* Track 10 #102: Mobile Sticky Bottom HUD Navigation Bar */
+.sl-mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  body {
+    padding-bottom: 64px;
+  }
+  .sl-mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 260;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: rgba(5, 11, 24, 0.96);
+    border-top: 1px solid rgba(56, 189, 248, 0.26);
+    backdrop-filter: blur(12px);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-theme="light"] .sl-mobile-bottom-nav {
+    background: rgba(255, 255, 255, 0.96);
+    border-top-color: rgba(15, 23, 42, 0.14);
+  }
+  .sl-mobile-bottom-nav button {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 5px 4px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sl-mobile-bottom-nav button[aria-current="page"] {
+    color: var(--mint, #38bdf8);
+  }
+  .mobile-detail-bar {
+    bottom: 56px !important;
+  }
+}

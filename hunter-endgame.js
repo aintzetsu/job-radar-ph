@@ -1,0 +1,687 @@
+/**
+ * GATEWORK — Tracks 8, 9 & 10 Endgame RPG, Immersion & Diagnostics Engine (hunter-endgame.js)
+ * Covers:
+ * - #78 Hunter Titles & Achievements Codex (25 unlockable titles with passive XP/Gold perks)
+ * - #79 Shadow Patrol Offline 4h+ Recon Briefing
+ * - #80 Demon Castle 100-Floor Career Tower + Loot Chests
+ * - #81 Blacksmith Rune Anvil (+1..+5 Gear Enhancement)
+ * - #82 Weapon Elemental Rune Stone Sockets
+ * - #84 Emergency Quest Flash Challenge
+ * - #85 Key Alchemy Transmutation (3 Lower Keys -> 1 Higher Key)
+ * - #86 Hunter Awakening Chronicle Logbook
+ * - #87 Web Speech System Voice Announcer
+ * - #92 Custom HUD Sound Pack Selector (Classic / Monarch Bass / Minimal)
+ * - #95 Interactive 5-Stage Evolution Tree Map Preview
+ * - #96 Streamer / Share Privacy Blur Mode
+ * - #99 & #103 System Diagnostics, Storage Quota & 5-Point Restore Vault
+ */
+
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, MYTHIC_EVOLUTIONS, getBaseClass } from './gamify.js';
+import { GEAR_BY_ID } from './hunter-arsenal.js';
+
+export const VOICE_KEY = 'gatework-voice-announcer';
+export const SOUND_PACK_KEY = 'gatework-sound-pack';
+export const PRIVACY_BLUR_KEY = 'gatework-privacy-blur';
+
+// ===== #78 25 Unlockable Hunter Titles & Achievements Codex =====
+export const HUNTER_TITLES = [
+  { id: 'awakened-one', name: 'The Awakened One', icon: '⚡', xpPct: 1, goldPct: 1, reqText: 'Begin your Hunter Awakening (LV.1+)', check: s => s.level >= 1 },
+  { id: 'resume-forged', name: 'Mana Signature Inscribed', icon: '📜', xpPct: 2, goldPct: 1, reqText: 'Upload or paste your Résumé in the Vault', check: s => s.hasResume },
+  { id: 'wolf-slayer', name: 'Wolf Slayer', icon: '🐺', xpPct: 2, goldPct: 2, reqText: 'Submit your first job application (1+ Applied)', check: s => s.appliedTotal >= 1 },
+  { id: 'first-vanguard', name: 'Raid Vanguard', icon: '⚔️', xpPct: 2, goldPct: 3, reqText: 'Submit 5+ job applications', check: s => s.appliedTotal >= 5 },
+  { id: 'relentless-raider', name: 'Relentless Gate Raider', icon: '🔥', xpPct: 3, goldPct: 3, reqText: 'Submit 15+ job applications', check: s => s.appliedTotal >= 15 },
+  { id: 'centurion-hunter', name: 'Dungeon Centurion', icon: '🛡️', xpPct: 4, goldPct: 4, reqText: 'Submit 30+ job applications', check: s => s.appliedTotal >= 30 },
+  { id: 'portal-scout', name: 'Association Portal Scout', icon: '🌐', xpPct: 1, goldPct: 3, reqText: 'Save 5+ quests into your Pipeline', check: s => s.totalEntries >= 5 },
+  { id: 'vault-archivist', name: 'Grand Vault Archivist', icon: '🗂️', xpPct: 2, goldPct: 2, reqText: 'Store 2+ tailored résumés in your Résumé Vault', check: s => s.vaultCount >= 2 },
+  { id: 'outreach-phantom', name: 'Outreach Phantom', icon: '📡', xpPct: 2, goldPct: 3, reqText: 'Log 1+ recruiter outreach touchpoints', check: s => s.outreachCount >= 1 },
+  { id: 'network-diplomat', name: 'Silver-Tongued Envoy', icon: '🤝', xpPct: 3, goldPct: 4, reqText: 'Log 5+ recruiter outreach touchpoints', check: s => s.outreachCount >= 5 },
+  { id: 'boss-challenger', name: 'Boss Arena Challenger', icon: '👹', xpPct: 2, goldPct: 3, reqText: 'Defeat 1+ Mock Interview Bosses', check: s => s.bossClears >= 1 },
+  { id: 'boss-breaker', name: 'Red Gate Boss Breaker', icon: '💥', xpPct: 3, goldPct: 4, reqText: 'Defeat 5+ Mock Interview Bosses', check: s => s.bossClears >= 5 },
+  { id: 'red-gate-survivor', name: 'Red Gate Finalist', icon: '🎯', xpPct: 4, goldPct: 4, reqText: 'Reach the Interviewing stage on 1+ quests', check: s => s.interviewsTotal >= 1 },
+  { id: 'elite-finalist', name: 'S-Rank Raid Leader', icon: '🦅', xpPct: 4, goldPct: 5, reqText: 'Reach the Interviewing stage on 3+ quests', check: s => s.interviewsTotal >= 3 },
+  { id: 'offer-sovereign', name: 'First Offer Sovereign', icon: '👑', xpPct: 5, goldPct: 5, reqText: 'Unlock an Offer in your Pipeline', check: s => s.offersTotal >= 1 },
+  { id: 'streak-spark', name: 'Iron Routine', icon: '📅', xpPct: 2, goldPct: 2, reqText: 'Maintain a 3+ day active hunting streak', check: s => s.streakDays >= 3 },
+  { id: 'streak-immortal', name: 'Streak Immortal', icon: '♾️', xpPct: 4, goldPct: 4, reqText: 'Maintain a 7+ day active hunting streak', check: s => s.streakDays >= 7 },
+  { id: 'guild-founder', name: 'Guild Founder', icon: '🏰', xpPct: 2, goldPct: 2, reqText: 'Inscribe a Hunter Guild name on your Status Window', check: s => Boolean(s.guildName) },
+  { id: 'arsenal-bearer', name: 'Armed & Awakened', icon: '🗡️', xpPct: 2, goldPct: 3, reqText: 'Forge or equip 1+ class weapon, armor, or relic', check: s => s.ownedGearCount >= 1 },
+  { id: 'rune-forgemaster', name: 'Blacksmith Forgemaster', icon: '🔨', xpPct: 3, goldPct: 4, reqText: 'Enhance any gear to +1 or socket a Weapon Rune', check: s => s.maxEnhance >= 1 || s.hasRune },
+  { id: 'demon-climber', name: 'Demon Castle Climber', icon: '🗼', xpPct: 3, goldPct: 3, reqText: 'Claim Floor 20+ rewards in Demon Castle Tower', check: s => s.towerClaimedFloor >= 20 },
+  { id: 'demon-conqueror', name: 'Demon Castle Conqueror', icon: '🔱', xpPct: 5, goldPct: 5, reqText: 'Conquer Floor 100 of Demon Castle Tower', check: s => s.towerClaimedFloor >= 100 },
+  { id: 'second-awakening', name: 'Double Awakened (LV.25)', icon: '✦', xpPct: 3, goldPct: 3, reqText: 'Reach Hunter LV.25 (Stage 2 Class Evolution)', check: s => s.level >= 25 },
+  { id: 'monarch-heir', name: "Monarch's Heir (LV.75)", icon: '🌌', xpPct: 4, goldPct: 5, reqText: 'Reach Hunter LV.75 (Monarch Ascension)', check: s => s.level >= 75 },
+  { id: 'shadow-sovereign', name: 'Sovereign of the Abyss (LV.100)', icon: '🖤', xpPct: 5, goldPct: 5, reqText: 'Reach Hunter LV.100 Mythic Apex', check: s => s.level >= 100 },
+];
+
+export function evaluateHunterTitles(stats = {}) {
+  return HUNTER_TITLES.map(t => ({
+    ...t,
+    unlocked: Boolean(t.check(stats)),
+  }));
+}
+
+export function computeEquippedTitleBonuses(equippedTitleName = '', stats = null) {
+  if (!equippedTitleName) return { xpBonusPct: 0, goldBonusPct: 0, title: null };
+  const found = HUNTER_TITLES.find(t => t.name === equippedTitleName || t.id === equippedTitleName);
+  if (!found) return { xpBonusPct: 0, goldBonusPct: 0, title: null };
+  if (stats && !found.check(stats)) return { xpBonusPct: 0, goldBonusPct: 0, title: null };
+  return { xpBonusPct: found.xpPct, goldBonusPct: found.goldPct, title: found };
+}
+
+// ===== #80 Demon Castle 100-Floor Career Tower =====
+export const DEMON_CASTLE_FLOORS = [
+  { floor: 1, boss: 'Cerberus, Gatekeeper of Hell', icon: '🐕‍🦺', reqText: 'Upload or paste your Résumé', gold: 25, keyRank: 'C', check: s => s.hasResume || s.level >= 2 },
+  { floor: 10, boss: 'Lower Demon Patrol', icon: '👺', reqText: 'Track 2+ roles in Pipeline or reach LV.3', gold: 40, keyRank: '', check: s => s.totalEntries >= 2 || s.level >= 3 },
+  { floor: 20, boss: 'Vulcan, Lord of Avidity', icon: '🔥', reqText: 'Submit 1+ job application or reach LV.6', gold: 65, keyRank: 'C', check: s => s.appliedTotal >= 1 || s.level >= 6 },
+  { floor: 30, boss: 'Metus, Guide of Souls', icon: '💀', reqText: 'Log 1+ Outreach or submit 3+ applications', gold: 80, keyRank: '', check: s => s.outreachCount >= 1 || s.appliedTotal >= 3 || s.level >= 10 },
+  { floor: 40, boss: 'Esil Radiru Noble Spire', icon: '⚔️', reqText: 'Submit 5+ applications or reach LV.14', gold: 100, keyRank: 'B', check: s => s.appliedTotal >= 5 || s.level >= 14 },
+  { floor: 50, boss: 'Halfway Spire Guardian', icon: '🛡️', reqText: 'Defeat 1+ Mock Boss or reach LV.18', gold: 130, keyRank: 'B', check: s => s.bossClears >= 1 || s.level >= 18 },
+  { floor: 60, boss: 'Kargalgan High Shaman', icon: '🔮', reqText: 'Submit 10+ applications or reach LV.25', gold: 160, keyRank: '', check: s => s.appliedTotal >= 10 || s.level >= 25 },
+  { floor: 75, boss: 'Archdemon Nobles Council', icon: '🩸', reqText: 'Maintain 3d+ streak or reach LV.35', gold: 210, keyRank: 'A', check: s => s.streakDays >= 3 || s.level >= 35 },
+  { floor: 85, boss: 'Kaisel Sky Wyvern', icon: '🐉', reqText: 'Reach 1+ Interview stage or LV.45', gold: 260, keyRank: 'A', check: s => s.interviewsTotal >= 1 || s.level >= 45 },
+  { floor: 100, boss: 'Demon King Baran, Monarch of White Flames', icon: '⚡', reqText: 'Unlock 1+ Job Offer or reach LV.50', gold: 450, keyRank: 'S', check: s => s.offersTotal >= 1 || s.level >= 50 },
+];
+
+export function computeDemonCastleProgress(stats = {}, claimedFloor = 0) {
+  let highestCleared = 0;
+  const floors = DEMON_CASTLE_FLOORS.map(f => {
+    const cleared = Boolean(f.check(stats));
+    if (cleared && f.floor > highestCleared) highestCleared = f.floor;
+    const claimed = Number(claimedFloor || 0) >= f.floor;
+    return {
+      ...f,
+      cleared,
+      claimed,
+      claimable: cleared && !claimed,
+    };
+  });
+  return { highestCleared, claimedFloor: Number(claimedFloor || 0), floors };
+}
+
+// ===== #81 & #82 Blacksmith Rune Anvil (+1..+5 Gear & Weapon Runes) =====
+export const WEAPON_RUNES = [
+  { id: 'haste', name: 'Rune of Haste', icon: '⚡', xpPct: 5, goldPct: 0, power: 40, fatiguePct: 0, price: 180, desc: '+5% Bonus XP & +40 Gear Power' },
+  { id: 'wealth', name: 'Rune of Avarice', icon: '🪙', xpPct: 0, goldPct: 8, power: 40, fatiguePct: 0, price: 180, desc: '+8% Bonus Gold & +40 Gear Power' },
+  { id: 'precision', name: 'Rune of Precision', icon: '🎯', xpPct: 3, goldPct: 3, power: 85, fatiguePct: 0, price: 220, desc: '+3% XP, +3% Gold & +85 Gear Power' },
+  { id: 'ironwill', name: 'Rune of Iron Will', icon: '🛡️', xpPct: 2, goldPct: 2, power: 50, fatiguePct: 10, price: 200, desc: '-10% Daily Fatigue, +2% XP/Gold & +50 Power' },
+];
+
+export function getEnhanceCost(nextLevel) {
+  return Math.max(90, nextLevel * 120);
+}
+
+export function computeAnvilBonuses(soloState = {}, equipped = {}) {
+  const enhMap = soloState?.gearEnhancements && typeof soloState.gearEnhancements === 'object' ? soloState.gearEnhancements : {};
+  const runeMap = soloState?.weaponRunes && typeof soloState.weaponRunes === 'object' ? soloState.weaponRunes : {};
+  let xpBonusPct = 0;
+  let goldBonusPct = 0;
+  let fatigueReductionPct = 0;
+  let powerScore = 0;
+  for (const slot of ['weapon', 'armor', 'accessory']) {
+    const id = equipped?.[slot];
+    if (!id || !GEAR_BY_ID[id]) continue;
+    const lvl = Math.max(0, Math.min(5, Number(enhMap[id]) || 0));
+    if (lvl > 0) {
+      xpBonusPct += lvl * 2;
+      goldBonusPct += lvl * 2;
+      powerScore += lvl * 45;
+    }
+    if (slot === 'weapon' && runeMap[id]) {
+      const rune = WEAPON_RUNES.find(r => r.id === runeMap[id]);
+      if (rune) {
+        xpBonusPct += rune.xpPct;
+        goldBonusPct += rune.goldPct;
+        fatigueReductionPct += rune.fatiguePct;
+        powerScore += rune.power;
+      }
+    }
+  }
+  return { xpBonusPct, goldBonusPct, fatigueReductionPct, powerScore };
+}
+
+// ===== #85 Key Alchemy (3 Lower Keys -> 1 Higher Key) =====
+export const KEY_TRANSMUTE_RECIPES = [
+  { from: 'C', to: 'B', cost: 3, label: '3× C-Keys → 1× B-Key', icon: '⚗️' },
+  { from: 'B', to: 'A', cost: 3, label: '3× B-Keys → 1× A-Key', icon: '🔮' },
+  { from: 'A', to: 'S', cost: 3, label: '3× A-Keys → 1× S-Key', icon: '👑' },
+];
+
+export function transmuteDungeonKeys(dungeonKeys = {}, fromRank = 'C') {
+  const recipe = KEY_TRANSMUTE_RECIPES.find(r => r.from === fromRank);
+  if (!recipe) return { ok: false, reason: 'Invalid key alchemy recipe.' };
+  const cur = {
+    C: Math.max(0, Number(dungeonKeys.C) || 0),
+    B: Math.max(0, Number(dungeonKeys.B) || 0),
+    A: Math.max(0, Number(dungeonKeys.A) || 0),
+    S: Math.max(0, Number(dungeonKeys.S) || 0),
+  };
+  if (cur[recipe.from] < recipe.cost) {
+    return { ok: false, reason: `Need ${recipe.cost} ${recipe.from}-Rank Keys to transmute 1 ${recipe.to}-Rank Key (you have ${cur[recipe.from]}).` };
+  }
+  cur[recipe.from] -= recipe.cost;
+  cur[recipe.to] += 1;
+  return { ok: true, keys: cur, recipe };
+}
+
+export function createKeyAlchemyBar({ soloState, onTransmute }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sl-key-alchemy-bar';
+  const head = document.createElement('div');
+  head.className = 'sl-key-alchemy-head';
+  head.innerHTML = `<strong>⚗️ KEY ALCHEMY TRANSMUTATION</strong><small>Fuse 3 lower-rank keys into 1 higher-rank Instant Dungeon key</small>`;
+  const row = document.createElement('div');
+  row.className = 'sl-key-alchemy-btns';
+  const keys = soloState?.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+  for (const r of KEY_TRANSMUTE_RECIPES) {
+    const canFuse = (Number(keys[r.from]) || 0) >= r.cost;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = canFuse ? 'mini-pill primary' : 'mini-pill is-soft-disabled';
+    btn.textContent = `${r.icon} ${r.label} (${keys[r.from] || 0}/${r.cost})`;
+    btn.addEventListener('click', () => onTransmute?.(r.from));
+    row.append(btn);
+  }
+  wrap.append(head, row);
+  return wrap;
+}
+
+// ===== #87 Web Speech Voice Announcer & #92 Sound Pack & #96 Streamer Privacy Blur =====
+export function isVoiceAnnouncerEnabled() {
+  try { return localStorage.getItem(VOICE_KEY) === '1'; } catch { return false; }
+}
+
+export function setVoiceAnnouncerEnabled(val) {
+  try { localStorage.setItem(VOICE_KEY, val ? '1' : '0'); } catch {}
+  return Boolean(val);
+}
+
+export function announceSystemVoice(text) {
+  if (!isVoiceAnnouncerEnabled() || !text) return;
+  try {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(String(text).replace(/[^\w\s.,!:-]/g, ' ').replace(/\s+/g, ' ').trim());
+    utter.rate = 1.04;
+    utter.pitch = 0.88;
+    utter.volume = 0.72;
+    window.speechSynthesis.speak(utter);
+  } catch {}
+}
+
+export const SOUND_PACKS = ['classic', 'monarch', 'minimal'];
+export function getSoundPack() {
+  try {
+    const v = localStorage.getItem(SOUND_PACK_KEY) || 'classic';
+    return SOUND_PACKS.includes(v) ? v : 'classic';
+  } catch {
+    return 'classic';
+  }
+}
+
+export function cycleSoundPack() {
+  const cur = getSoundPack();
+  const next = SOUND_PACKS[(SOUND_PACKS.indexOf(cur) + 1) % SOUND_PACKS.length];
+  try { localStorage.setItem(SOUND_PACK_KEY, next); } catch {}
+  return next;
+}
+
+export function isPrivacyBlurEnabled() {
+  try { return localStorage.getItem(PRIVACY_BLUR_KEY) === '1'; } catch { return false; }
+}
+
+export function setPrivacyBlurEnabled(enabled) {
+  const next = Boolean(enabled);
+  try { localStorage.setItem(PRIVACY_BLUR_KEY, next ? '1' : '0'); } catch {}
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('is-privacy-blur', next);
+  }
+  return next;
+}
+
+// ===== #86 Hunter Chronicle Logbook =====
+export function buildHunterChronicleEntries({ entries = [], soloState = {}, hunterState = {}, level = 1 } = {}) {
+  const logs = [];
+  logs.push({ date: 'AWAKENING', icon: '⚡', text: `Inscribed as ${hunterState.hunterName || 'HUNTER'} (${hunterState.hunterClass || 'ASSASSIN'}) — Current Level LV.${level}.` });
+  if (soloState.equippedTitle) {
+    logs.push({ date: 'TITLE', icon: '🏅', text: `Bearing Association Title: "${soloState.equippedTitle}".` });
+  }
+  if (soloState.towerClaimedFloor > 0) {
+    logs.push({ date: 'TOWER', icon: '🏰', text: `Conquered Floor ${soloState.towerClaimedFloor} of the Demon Castle Career Tower.` });
+  }
+  if (soloState.bossClears > 0) {
+    logs.push({ date: 'ARENA', icon: '👹', text: `Defeated ${soloState.bossClears} Interview Boss${soloState.bossClears === 1 ? '' : 'es'} in STAR Arena.` });
+  }
+  const sorted = [...entries]
+    .filter(e => e && e.job)
+    .sort((a, b) => String(b.appliedAt || b.savedAt || '').localeCompare(String(a.appliedAt || a.savedAt || '')))
+    .slice(0, 10);
+  for (const e of sorted) {
+    const icon = e.status === 'Offer' ? '👑' : e.status === 'Interviewing' ? '🎯' : e.status === 'Applied' ? '⚔️' : '📌';
+    logs.push({
+      date: e.appliedAt || e.savedAt || 'RECENT',
+      icon,
+      text: `[${e.status}] ${e.job.title || 'Role'} at ${e.job.company || 'Employer'}`,
+    });
+  }
+  return logs;
+}
+
+// ===== Modal Helpers for Endgame Systems =====
+function ensureEndgameModal(id, titleText) {
+  let dlg = document.getElementById(id);
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = id;
+    dlg.className = 'sl-console-dialog sl-endgame-dialog';
+    dlg.setAttribute('aria-label', titleText);
+    dlg.addEventListener('click', e => {
+      if (e.target === dlg) dlg.close();
+    });
+    document.body.append(dlg);
+  }
+  return dlg;
+}
+
+// #78 Titles & Chronicle Modal (+ #95 5-Stage Evolution Map button)
+export function openHunterTitlesModal({ stats, soloState, hunterState, onEquipTitle, onOpenEvoMap }) {
+  const dlg = ensureEndgameModal('sl-titles-dialog', 'Hunter Titles & Awakening Chronicle');
+  const evaluated = evaluateHunterTitles(stats);
+  const unlockedCount = evaluated.filter(t => t.unlocked).length;
+  const chronicle = buildHunterChronicleEntries({
+    entries: stats.entries || [],
+    soloState,
+    hunterState,
+    level: stats.level || 1,
+  });
+
+  const render = () => {
+    const activeTitle = soloState?.equippedTitle || '';
+    dlg.innerHTML = `
+      <div class="sl-console-shell" style="max-width:860px;">
+        <div class="sl-console-head">
+          <span class="sl-diamond" aria-hidden="true"><span>🏅</span></span>
+          <strong>HUNTER TITLES CODEX &amp; AWAKENING CHRONICLE</strong>
+          <kbd>${unlockedCount} / ${evaluated.length} UNLOCKED</kbd>
+        </div>
+        <div class="sl-shop-body" style="max-height:70vh;overflow:auto;padding:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <p class="sl-class-intro" style="margin:0;">Equip any unlocked Hunter Title for passive <strong>+XP%</strong> &amp; <strong>+Gold%</strong> bonuses and display it on Global Rankings &amp; your Hunter License.</p>
+            <button type="button" class="mini-pill" id="sl-open-evo-tree-btn">🌳 View 5-Stage Class Evolution Tree</button>
+          </div>
+          <div class="sl-shop-grid" id="sl-titles-codex-grid"></div>
+          <h3 style="margin:18px 0 8px;font-size:.86rem;letter-spacing:.08em;color:#7dd3fc;">📜 HUNTER AWAKENING CHRONICLE</h3>
+          <div class="sl-chronicle-list">
+            ${chronicle.map(c => `<div class="sl-chronicle-row"><span>${c.icon} <strong>${c.date}</strong></span><span>${c.text.replace(/</g, '&lt;')}</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="sl-console-foot sl-class-foot">
+          <span class="sl-admin-foot-note">Equipped Title: ${activeTitle ? `🏅 ${activeTitle}` : 'None (select an unlocked title above)'}</span>
+          <button type="button" class="primary" data-close-dlg>Close</button>
+        </div>
+      </div>`;
+
+    const grid = dlg.querySelector('#sl-titles-codex-grid');
+    for (const t of evaluated) {
+      const isEq = activeTitle === t.name;
+      const card = document.createElement('div');
+      card.className = `sl-shop-card${t.unlocked ? ' is-owned' : ' is-locked-title'}`;
+      card.style.opacity = t.unlocked ? '1' : '0.62';
+      card.innerHTML = `
+        <div class="sl-shop-card-head">
+          <strong>${t.icon} ${t.name}</strong>
+          <span class="sl-shop-price">+${t.xpPct}% XP · +${t.goldPct}% G</span>
+        </div>
+        <p>${t.reqText}</p>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (!t.unlocked) {
+        btn.className = 'mini-pill is-soft-disabled';
+        btn.textContent = '🔒 Locked';
+        btn.disabled = true;
+      } else if (isEq) {
+        btn.className = 'mini-pill';
+        btn.textContent = '✓ Equipped (Unequip)';
+        btn.addEventListener('click', () => {
+          onEquipTitle?.('');
+          render();
+        });
+      } else {
+        btn.className = 'primary';
+        btn.textContent = '⚡ Equip Title';
+        btn.addEventListener('click', () => {
+          onEquipTitle?.(t.name);
+          render();
+        });
+      }
+      card.append(btn);
+      grid.append(card);
+    }
+    dlg.querySelector('#sl-open-evo-tree-btn')?.addEventListener('click', () => {
+      onOpenEvoMap?.();
+    });
+    dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
+  };
+
+  render();
+  if (!dlg.open) dlg.showModal();
+}
+
+// #95 Interactive 5-Stage Evolution Tree Map Preview
+export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN' } = {}) {
+  const dlg = ensureEndgameModal('sl-evotree-dialog', '5-Stage Secret Class Evolution Tree');
+  let selectedBase = getBaseClass(currentClass) || 'ASSASSIN';
+
+  const render = () => {
+    const branches = CLASS_EVOLUTIONS[selectedBase] || [];
+    const baseMeta = CLASS_PROFILES[selectedBase] || {};
+    dlg.innerHTML = `
+      <div class="sl-console-shell" style="max-width:860px;">
+        <div class="sl-console-head">
+          <span class="sl-diamond" aria-hidden="true"><span>🌳</span></span>
+          <strong>5-STAGE SECRET CLASS EVOLUTION TREE</strong>
+          <kbd>${selectedBase}</kbd>
+        </div>
+        <div class="sl-shop-body" style="max-height:70vh;overflow:auto;padding:16px;">
+          <div class="gate-rank-pills" style="margin-bottom:12px;">
+            ${BASE_CLASSES.map(b => `<button type="button" data-tree-base="${b}" aria-pressed="${b === selectedBase}">${CLASS_PROFILES[b]?.crest || '⚔'} ${b}</button>`).join('')}
+          </div>
+          <p class="sl-class-intro">${baseMeta.tagline || ''} — Allocate Ability Points into a dominant stat to steer your LV.25, LV.50, LV.75 &amp; LV.100 Mythic destiny:</p>
+          <div style="display:grid;gap:10px;">
+            ${branches.map(br => {
+              const mythic = MYTHIC_EVOLUTIONS[br.target] || {};
+              return `
+                <div class="sl-shop-card" style="padding:12px;">
+                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                    <strong>[${br.stat} PATH] Stage 1 ${selectedBase} ▸ Stage 2 ${br.target} (LV.25)</strong>
+                    <span class="sl-admin-pill is-mythic">LV.75–100: 👑 ${mythic.name || 'Mythic Form'}</span>
+                  </div>
+                  <p style="margin:6px 0 0;font-size:.8rem;opacity:.86;">Stage 3 LV.50 Hybrid/Pure Stat-Combo ▸ Stage 4 LV.75 Monarch Ascension ▸ Stage 5 LV.100 ${mythic.title || 'Mythic Sovereign'}</p>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="sl-console-foot sl-class-foot">
+          <span class="sl-admin-foot-note">Active Hunter Class: ${currentClass}</span>
+          <button type="button" class="primary" data-close-dlg>Close</button>
+        </div>
+      </div>`;
+    dlg.querySelectorAll('[data-tree-base]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedBase = btn.dataset.treeBase;
+        render();
+      });
+    });
+    dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
+  };
+
+  render();
+  if (!dlg.open) dlg.showModal();
+}
+
+// #80 Demon Castle 100-Floor Career Tower Modal
+export function openDemonCastleModal({ stats, soloState, onClaimFloor }) {
+  const dlg = ensureEndgameModal('sl-tower-dialog', 'Demon Castle 100-Floor Career Tower');
+  const render = () => {
+    const prog = computeDemonCastleProgress(stats, soloState?.towerClaimedFloor || 0);
+    dlg.innerHTML = `
+      <div class="sl-console-shell" style="max-width:820px;">
+        <div class="sl-console-head">
+          <span class="sl-diamond" aria-hidden="true"><span>🏰</span></span>
+          <strong>DEMON CASTLE · 100-FLOOR CAREER TOWER</strong>
+          <kbd>FLOOR ${prog.highestCleared} / 100</kbd>
+        </div>
+        <div class="sl-shop-body" style="max-height:68vh;overflow:auto;padding:16px;">
+          <p class="sl-class-intro">Ascend the 100-Floor Demon Castle by hitting real career &amp; Awakening milestones. Claim every cleared floor chest in order for massive Hunter Gold &amp; Dungeon Keys!</p>
+          <div style="display:grid;gap:9px;" id="sl-tower-floors"></div>
+        </div>
+        <div class="sl-console-foot sl-class-foot">
+          <span class="sl-admin-foot-note">Highest Claimed Chest: Floor ${prog.claimedFloor} · Defeat Baran at Floor 100 for +450 G &amp; 1 S-Key!</span>
+          <button type="button" class="primary" data-close-dlg>Close</button>
+        </div>
+      </div>`;
+    const list = dlg.querySelector('#sl-tower-floors');
+    for (const f of prog.floors) {
+      const row = document.createElement('div');
+      row.className = `sl-shop-card${f.claimed ? ' is-owned' : ''}`;
+      row.style.display = 'flex';
+      row.style.justifyContent = 'space-between';
+      row.style.alignItems = 'center';
+      row.style.gap = '12px';
+      row.style.flexWrap = 'wrap';
+      const rewardLabel = `🪙 +${f.gold} G${f.keyRank ? ` · 🔑 +1 ${f.keyRank}-Key` : ''}`;
+      row.innerHTML = `
+        <div>
+          <strong>FLOOR ${f.floor} · ${f.icon} ${f.boss}</strong>
+          <p style="margin:3px 0 0;font-size:.8rem;opacity:.85;">Requirement: ${f.reqText} · Reward: <strong>${rewardLabel}</strong></p>
+        </div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (f.claimed) {
+        btn.className = 'mini-pill';
+        btn.textContent = '✓ Chest Claimed';
+        btn.disabled = true;
+      } else if (f.claimable) {
+        btn.className = 'primary';
+        btn.textContent = `🎁 Claim ${rewardLabel}`;
+        btn.addEventListener('click', () => {
+          onClaimFloor?.(f);
+          render();
+        });
+      } else {
+        btn.className = 'mini-pill is-soft-disabled';
+        btn.textContent = '🔒 Floor Locked';
+        btn.disabled = true;
+      }
+      row.append(btn);
+      list.append(row);
+    }
+    dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
+  };
+  render();
+  if (!dlg.open) dlg.showModal();
+}
+
+// #81 & #82 Blacksmith Rune Anvil Modal
+export function openBlacksmithAnvilModal({ soloState, getGold, onEnhanceGear, onSocketRune }) {
+  const dlg = ensureEndgameModal('sl-anvil-dialog', 'Blacksmith Rune Anvil');
+  const render = () => {
+    const ownedIds = Array.isArray(soloState?.ownedGearIds) ? soloState.ownedGearIds : [];
+    const enhMap = soloState?.gearEnhancements || {};
+    const runeMap = soloState?.weaponRunes || {};
+    const gold = Number(getGold?.() || 0);
+    const ownedItems = ownedIds.map(id => GEAR_BY_ID[id]).filter(Boolean);
+
+    dlg.innerHTML = `
+      <div class="sl-console-shell" style="max-width:840px;">
+        <div class="sl-console-head">
+          <span class="sl-diamond" aria-hidden="true"><span>🔨</span></span>
+          <strong>HUNTER BLACKSMITH · RUNE ANVIL &amp; ENHANCEMENT</strong>
+          <kbd>🪙 ${gold.toLocaleString()} G</kbd>
+        </div>
+        <div class="sl-shop-body" style="max-height:68vh;overflow:auto;padding:16px;">
+          <p class="sl-class-intro">Temper owned weapons, armor &amp; relics up to <strong>+5</strong> (+2% XP, +2% Gold &amp; +45 Power per tier) and socket an Elemental Rune Stone onto your Weapons!</p>
+          <div id="sl-anvil-items" style="display:grid;gap:12px;"></div>
+        </div>
+        <div class="sl-console-foot sl-class-foot">
+          <span class="sl-admin-foot-note">Enhancements &amp; socketed Runes persist to Cloud Sync automatically.</span>
+          <button type="button" class="primary" data-close-dlg>Close</button>
+        </div>
+      </div>`;
+
+    const wrap = dlg.querySelector('#sl-anvil-items');
+    if (!ownedItems.length) {
+      wrap.innerHTML = `<div class="sl-shop-card"><p style="margin:0;">You haven't forged any gear yet. Open <strong>🗡️ Gear</strong> first to acquire a class weapon, armor, or relic, then temper it here!</p></div>`;
+    } else {
+      for (const item of ownedItems) {
+        const lvl = Math.max(0, Math.min(5, Number(enhMap[item.id]) || 0));
+        const nextCost = getEnhanceCost(lvl + 1);
+        const curRune = runeMap[item.id] || '';
+        const card = document.createElement('div');
+        card.className = 'sl-shop-card';
+        card.innerHTML = `
+          <div class="sl-shop-card-head">
+            <strong>${item.icon} ${item.name} ${lvl > 0 ? `<span style="color:#fbbf24;">+${lvl}</span>` : ''}</strong>
+            <span class="sl-shop-price">${item.slot.toUpperCase()} · Base +${item.xpPct}% XP / +${item.goldPct}% G</span>
+          </div>
+          <p style="margin:4px 0 8px;">Anvil Bonus: +${lvl * 2}% XP · +${lvl * 2}% Gold · +${lvl * 45} Power</p>`;
+        const actRow = document.createElement('div');
+        actRow.style.display = 'flex';
+        actRow.style.flexWrap = 'wrap';
+        actRow.style.gap = '8px';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        if (lvl >= 5) {
+          upBtn.className = 'mini-pill';
+          upBtn.textContent = '★ MAX +5 TEMPERED';
+          upBtn.disabled = true;
+        } else {
+          upBtn.className = gold >= nextCost ? 'primary' : 'mini-pill is-soft-disabled';
+          upBtn.textContent = `🔨 Temper to +${lvl + 1} (🪙 ${nextCost} G)`;
+          upBtn.addEventListener('click', () => {
+            onEnhanceGear?.(item.id, lvl + 1, nextCost);
+            render();
+          });
+        }
+        actRow.append(upBtn);
+
+        if (item.slot === 'weapon') {
+          for (const rune of WEAPON_RUNES) {
+            const isSocketed = curRune === rune.id;
+            const rBtn = document.createElement('button');
+            rBtn.type = 'button';
+            rBtn.className = isSocketed ? 'mini-pill is-highlight' : 'mini-pill';
+            rBtn.title = rune.desc;
+            rBtn.textContent = isSocketed ? `✓ ${rune.icon} ${rune.name}` : `${rune.icon} Socket ${rune.name} (${rune.price} G)`;
+            rBtn.disabled = isSocketed;
+            rBtn.addEventListener('click', () => {
+              onSocketRune?.(item.id, rune);
+              render();
+            });
+            actRow.append(rBtn);
+          }
+        }
+        card.append(actRow);
+        wrap.append(card);
+      }
+    }
+    dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
+  };
+  render();
+  if (!dlg.open) dlg.showModal();
+}
+
+// #79 Shadow Patrol Offline 4h+ Recon Modal
+export function openShadowPatrolModal({ freshJobs = [], hoursAway = 4, onOpenJob, onClaimPatrol }) {
+  const dlg = ensureEndgameModal('sl-patrol-dialog', 'Shadow Patrol Recon Briefing');
+  const picks = freshJobs.slice(0, 3);
+  dlg.innerHTML = `
+    <div class="sl-console-shell" style="max-width:660px;">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>🌑</span></span>
+        <strong>SHADOW PATROL · OFFLINE RECON REPORT</strong>
+        <kbd>${Math.max(1, Math.round(hoursAway))}H PATROL</kbd>
+      </div>
+      <div class="sl-shop-body" style="padding:16px;">
+        <p class="sl-class-intro">Your Shadow Soldiers patrolled live Philippine &amp; Remote employer gates while you were offline and isolated ${picks.length || 'the latest'} high-priority targets:</p>
+        <div id="sl-patrol-list" style="display:grid;gap:8px;margin-bottom:12px;"></div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <button type="button" class="mini-pill" id="sl-patrol-claim">🪙 Claim +8 G Patrol Bounty</button>
+        <button type="button" class="primary" data-close-dlg>Dismiss Patrol</button>
+      </div>
+    </div>`;
+  const list = dlg.querySelector('#sl-patrol-list');
+  if (!picks.length) {
+    list.innerHTML = `<p style="opacity:.8;font-size:.85rem;">Live gates are currently synchronizing — click Scan in Find jobs to deploy a fresh Shadow sweep.</p>`;
+  } else {
+    for (const job of picks) {
+      const row = document.createElement('div');
+      row.className = 'sl-inst-job-row';
+      row.innerHTML = `<div class="sl-inst-job-meta"><strong>${(job.title || 'Role').replace(/</g, '&lt;')}</strong><small>${(job.company || 'Employer').replace(/</g, '&lt;')} · ${(job.location || 'Remote').replace(/</g, '&lt;')}</small></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'primary';
+      btn.textContent = 'Inspect →';
+      btn.addEventListener('click', () => {
+        dlg.close();
+        onOpenJob?.(job);
+      });
+      row.append(btn);
+      list.append(row);
+    }
+  }
+  const claimBtn = dlg.querySelector('#sl-patrol-claim');
+  claimBtn?.addEventListener('click', () => {
+    claimBtn.disabled = true;
+    claimBtn.textContent = '✓ +8 G Claimed';
+    onClaimPatrol?.();
+  });
+  dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
+  if (!dlg.open) dlg.showModal();
+}
+
+// #99 & #103 System Diagnostics, Storage Health & 5-Point Restore Vault
+export function openDiagnosticsAndRestoreModal({ account, feedsCount = 0, jobsCount = 0, workerActive = false, onRestoreSnapshot }) {
+  const dlg = ensureEndgameModal('sl-diagnostics-dialog', 'System Diagnostics & Restore Vault');
+  let usedBytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      usedBytes += (k.length + (localStorage.getItem(k) || '').length) * 2;
+    }
+  } catch {}
+  const usedKb = Math.round(usedBytes / 1024);
+  const pctQuota = Math.min(100, Math.round((usedKb / 5120) * 100));
+  const swActive = Boolean(typeof navigator !== 'undefined' && navigator.serviceWorker?.controller);
+  const snapshots = account?.getSnapshots?.() || [];
+  const signedIn = Boolean(account?.isSignedIn?.());
+
+  dlg.innerHTML = `
+    <div class="sl-console-shell" style="max-width:760px;">
+      <div class="sl-console-head">
+        <span class="sl-diamond" aria-hidden="true"><span>🩺</span></span>
+        <strong>SYSTEM DIAGNOSTICS, STORAGE HEALTH &amp; 5-POINT RESTORE</strong>
+        <kbd>${usedKb} KB (${pctQuota}%)</kbd>
+      </div>
+      <div class="sl-shop-body" style="max-height:68vh;overflow:auto;padding:16px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px;">
+          <div class="sl-shop-card"><strong>Storage Quota</strong><p style="margin:4px 0 0;">${usedKb} KB / ~5,120 KB (${pctQuota}%)</p></div>
+          <div class="sl-shop-card"><strong>Live Gate Feeds</strong><p style="margin:4px 0 0;">${feedsCount} sources · ${jobsCount} roles</p></div>
+          <div class="sl-shop-card"><strong>Search Worker</strong><p style="margin:4px 0 0;">${workerActive ? '✓ Off-Thread Active' : 'Main-Thread Fallback'}</p></div>
+          <div class="sl-shop-card"><strong>Cloud &amp; PWA Shell</strong><p style="margin:4px 0 0;">${signedIn ? '✓ Cloud Synced' : 'Local Guest'} · ${swActive ? 'PWA Ready' : 'Web Live'}</p></div>
+        </div>
+        <h3 style="margin:12px 0 8px;font-size:.86rem;letter-spacing:.08em;color:#7dd3fc;">⏪ 5-POINT AUTO-SNAPSHOT RESTORE HISTORY</h3>
+        <div id="sl-restore-points-list" style="display:grid;gap:8px;"></div>
+      </div>
+      <div class="sl-console-foot sl-class-foot">
+        <span class="sl-admin-foot-note">Snapshots auto-record before cloud merges and major syncs.</span>
+        <button type="button" class="primary" data-close-dlg>Close</button>
+      </div>
+    </div>`;
+
+  const list = dlg.querySelector('#sl-restore-points-list');
+  if (!snapshots.length) {
+    list.innerHTML = `<div class="sl-shop-card"><p style="margin:0;">No local snapshots recorded yet — make any pipeline or profile update to auto-capture restore points.</p></div>`;
+  } else {
+    snapshots.forEach((snap, idx) => {
+      const row = document.createElement('div');
+      row.className = 'sl-inst-job-row';
+      const ts = snap.savedAt ? new Date(snap.savedAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) : `Point #${idx + 1}`;
+      const qCount = Array.isArray(snap.state?.applications) ? snap.state.applications.length : 0;
+      const bXp = Number(snap.state?.filters?.soloSystem?.bonusXp) || 0;
+      row.innerHTML = `<div class="sl-inst-job-meta"><strong>Snapshot #${idx + 1} · ${ts} PHT</strong><small>${qCount} Pipeline quests · +${bXp} Bonus XP · ${(snap.state?.resumeText || '').length} résumé chars</small></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mini-pill primary';
+      btn.textContent = '↺ Restore';
+      btn.addEventListener('click', () => {
+        onRestoreSnapshot?.(snap.state);
+        dlg.close();
+      });
+      row.append(btn);
+      list.append(row);
+    });
+  }
+  dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
+  if (!dlg.open) dlg.showModal();
+}

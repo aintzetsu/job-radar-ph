@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="GATEWORK — Hunter Job System. Scan live Philippine and remote employer dungeon gates, match your résumé, forge tailored applications, and level up your career pipeline.">
+  <meta name="theme-color" content="#040812">
+  <link rel="manifest" href="./manifest.webmanifest">
   <title>GATEWORK — Hunter Job System &amp; Remote Career Workbench</title>
   <script src="./theme.js"></script>
   <style>html{background:#040812;color:#f3f8ff}html[data-theme="light"]{background:#f4f7f5;color:#11191d}</style>
@@ -65,16 +67,24 @@
             <div class="sl-hud-pop-toggles">
               <button type="button" id="sl-fx-toggle" class="mini-pill" aria-pressed="true" title="Cycle System Visual FX (Max / Balanced / Calm)">✦ FX: Max</button>
               <button type="button" id="sfx-toggle" class="mini-pill" aria-pressed="true" title="Toggle System HUD sound effects">🔊 SFX</button>
+              <button type="button" id="sl-soundpack-btn" class="mini-pill" title="Cycle HUD Sound Pack (Classic / Monarch Bass / Minimal)">🎹 Classic</button>
               <button type="button" id="sl-ambience-toggle" class="mini-pill" aria-pressed="false" title="Toggle Dungeon Ambient Synth Drone">🎵 Drone: Off</button>
+              <button type="button" id="sl-voice-toggle" class="mini-pill" aria-pressed="false" title="Toggle System Voice Announcer">🗣 Voice: Off</button>
+              <button type="button" id="sl-privacy-blur-btn" class="mini-pill" aria-pressed="false" title="Streamer / Share Privacy Blur (blurs email, notes &amp; résumé)">👁 Blur: Off</button>
             </div>
             <span class="sl-hud-pop-label">HUNTER MODULES</span>
             <div class="sl-hud-pop-toggles">
               <button type="button" id="sl-orb-btn" class="mini-pill" title="Hunter Association Mana Measurement Crystal Orb">🔮 Orb</button>
               <button type="button" id="sl-gear-btn" class="mini-pill" title="Class-Restricted Weapons, Armor &amp; Relics Arsenal">🗡️ Gear</button>
+              <button type="button" id="sl-anvil-btn" class="mini-pill" title="Blacksmith Rune Anvil (+1..+5 Gear &amp; Weapon Runes)">🔨 Anvil</button>
               <button type="button" id="sl-skills-btn" class="mini-pill" title="Castable Active Skills &amp; Class Abilities">⚡ Skills</button>
-              <button type="button" id="sl-vaultkeys-btn" class="mini-pill" title="Dungeon Keys &amp; Secret Instant Dungeons">🔑 Keys</button>
+              <button type="button" id="sl-vaultkeys-btn" class="mini-pill" title="Dungeon Keys, Key Alchemy &amp; Secret Instant Dungeons">🔑 Keys</button>
               <button type="button" id="sl-shop-btn" class="mini-pill" title="Open System Shop &amp; spend Hunter Gold">🪙 Shop</button>
-              <button type="button" id="sl-ranks-btn" class="mini-pill" title="Open Hunters Association Global Leaderboard">🏆 Rankings</button>
+              <button type="button" id="sl-titles-btn" class="mini-pill" title="25 Hunter Titles Codex, Chronicle &amp; 5-Stage Evolution Tree">🏅 Titles</button>
+              <button type="button" id="sl-tower-btn" class="mini-pill" title="Demon Castle 100-Floor Career Tower">🏰 Tower</button>
+              <button type="button" id="sl-patrol-btn" class="mini-pill" title="Shadow Patrol Offline Recon Report">🌑 Patrol</button>
+              <button type="button" id="sl-ranks-btn" class="mini-pill" title="Open Hunters Association Global &amp; Guild Leaderboard">🏆 Rankings</button>
+              <button type="button" id="sl-diagnostics-btn" class="mini-pill" title="System Diagnostics, Storage Health &amp; 5-Point Restore">🩺 Health</button>
             </div>
           </div>
         </details>
@@ -101,6 +111,8 @@
   </header>
 
   <main>
+    <div id="sl-broadcast-banner" class="sl-broadcast-banner" hidden role="status"></div>
+    <div id="sl-emergency-banner" class="sl-emergency-banner" hidden role="region" aria-label="Emergency Quest"></div>
     <div id="sl-active-buffs" class="sl-active-buffs" hidden aria-live="polite"></div>
     <div data-page="jobs">
     <section class="hero hero-banner sl-window">
@@ -294,6 +306,24 @@
               <option value="100000">₱100,000+ / mo</option>
             </select>
           </label>
+          <label class="filter-field">
+            <span>PH Hybrid / Metro Hub</span>
+            <select id="ph-hub-filter">
+              <option value="all">All PH locations</option>
+              <option value="bgc">BGC / Taguig</option>
+              <option value="makati">Makati CBD</option>
+              <option value="ortigas">Ortigas / Pasig / Mandaluyong</option>
+              <option value="qc">Quezon City / Eastwood / UP Ayala</option>
+              <option value="alabang">Alabang / Muntinlupa</option>
+              <option value="cebu">Cebu IT Park / Business Park</option>
+              <option value="clark">Clark / Pampanga</option>
+              <option value="davao">Davao</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Must-see keyword watchlist</span>
+            <input id="watchlist-input" maxlength="120" placeholder="e.g. RLHF, Deel, 13th month, non-voice">
+          </label>
         </div>
       </details>
       <div class="filter-subrow">
@@ -338,6 +368,7 @@
           <button type="button" id="feed-health-btn" class="mini-pill" title="Inspect synced and failed job sources">⚡ Feed Health</button>
         </div>
         <div class="actions sl-live-actions sl-live-actions-bar">
+          <button type="button" id="fj-triage-btn" class="mini-pill" title="Rapid Flashcard Triage Deck (S=Save, A=Apply, X=Hide, Z=Snooze)">⚡ Triage</button>
           <button type="button" id="sl-instant-dungeon" class="sl-icon-btn" aria-label="Random Quest" title="Random Quest (d)">🎲</button>
           <button type="button" id="sl-focus-toggle" class="sl-icon-btn" aria-pressed="false" aria-label="Raid Focus Mode" title="Focus Mode (f)">⛶</button>
           <button type="button" id="refresh-jobs">↻ Scan</button>
@@ -379,7 +410,17 @@
               <div class="fj-more-view-options fj-tools-menu-list">
                 <button type="button" id="fj-batch-toggle" aria-pressed="false">☑ Batch select</button>
                 <button type="button" id="fj-show-tracked-toggle" aria-pressed="false">👁 Show applied/tracked</button>
+                <button type="button" id="fj-open-top5">🚀 Open Top 5 &amp; Save</button>
+                <button type="button" id="fj-export-study">📚 Export Top 5 Study Packet</button>
                 <button type="button" id="fj-export-csv">⬇ Export CSV</button>
+                <div class="fj-split-presets" role="group" aria-label="Workbench split width presets">
+                  <small class="fj-recent-label">📐 Layout split</small>
+                  <div style="display:flex;gap:4px;padding:2px 6px 6px;">
+                    <button type="button" class="mini-pill" data-split-preset="38">38/62</button>
+                    <button type="button" class="mini-pill" data-split-preset="46">46/54</button>
+                    <button type="button" class="mini-pill" data-split-preset="32">Reading</button>
+                  </div>
+                </div>
                 <div id="fj-recent-dropdown" class="fj-recent-sub" hidden>
                   <small class="fj-recent-label">🕘 Recent gates</small>
                   <div id="fj-recent-list" class="fj-recent-sublist"></div>
@@ -535,8 +576,13 @@
           </label>
           <button type="submit">Save name</button>
         </form>
+        <label class="sl-sandbox-check" style="font-size:.8rem;margin:2px 0;">
+          <input type="checkbox" id="account-device-only-gemini">
+          <span>🔒 Keep Gemini API key on this device only (exclude from cloud sync)</span>
+        </label>
         <div class="account-inline-actions">
           <button type="button" id="account-sync-now" class="primary">Sync now</button>
+          <button type="button" id="account-open-diagnostics">🩺 Restore &amp; Health</button>
           <button type="button" id="account-logout">Sign out</button>
         </div>
       </div>
@@ -726,8 +772,8 @@
         <div id="sl-sandbox-banner" class="sl-sandbox-banner"></div>
 
         <section class="sl-sandbox-section">
-          <h3>⚡ Instant Level &amp; XP Simulator (Session-Only Override)</h3>
-          <p class="sl-sandbox-note">Temporarily boosts your XP for this browser tab so you can test every Rank, Title, Ability Point pool, LV.20 Hidden Evolution, and LV.50 Strongest Mythic popup without creating fake job applications.</p>
+          <h3>⚡ Instant Level &amp; XP Simulator (Cloud-Synced &amp; Leaderboard Live)</h3>
+          <p class="sl-sandbox-note">Boosts your Hunter Bonus XP and syncs directly to your cloud account so your Level persists across browser refreshes and updates live on Global &amp; Guild Rankings.</p>
           <div class="sl-sandbox-btn-row" id="sl-sandbox-xp-presets">
             <button type="button" class="mini-pill" data-sandbox-xp="0">LV.1 · 0 XP</button>
             <button type="button" class="mini-pill is-highlight" data-sandbox-xp="2880">⚡ LV.25 · 2,880 XP (Stg 2)</button>
@@ -775,6 +821,16 @@
             <button type="button" id="sl-sandbox-replay-intro" class="mini-pill">🎬 Replay Awakening Intro</button>
             <button type="button" id="sl-sandbox-test-cutscene" class="mini-pill">⚡ Test Awakening Cutscene</button>
             <button type="button" id="sl-sandbox-toggle-penalty" class="mini-pill">⚠ Toggle Penalty Zone</button>
+          </div>
+        </section>
+
+        <section class="sl-sandbox-section">
+          <h3>📡 Global System Broadcast Banner (All Hunters)</h3>
+          <p class="sl-sandbox-note">Publish a live Association notice banner across the top of GATEWORK for all visitors (leave blank or click Clear to dismiss).</p>
+          <div class="sl-sandbox-custom-row">
+            <input id="sl-admin-broadcast-input" type="text" maxlength="240" placeholder="e.g. ⚡ Weekend Double Dungeon Event Active — 49 PH &amp; AI Remote Portals Live!" style="flex:1;min-width:220px;">
+            <button type="button" id="sl-admin-broadcast-save" class="primary">📡 Publish Banner</button>
+            <button type="button" id="sl-admin-broadcast-clear">Clear</button>
           </div>
         </section>
 
@@ -921,9 +977,28 @@
         <kbd id="sl-lb-badge">TOP 50</kbd>
       </div>
       <div class="sl-lb-body">
-        <div class="sl-lb-toolbar">
-          <label class="sl-sandbox-check"><input type="checkbox" id="sl-lb-optin" checked> <span>Display my Hunter Callsign &amp; Rank publicly (never shows email)</span></label>
+        <div class="sl-lb-toolbar" style="flex-wrap:wrap;gap:8px;">
+          <div class="gate-rank-pills" id="sl-lb-tabs" role="tablist" aria-label="Rankings view">
+            <button type="button" role="tab" data-lb-tab="hunters" aria-selected="true" aria-pressed="true">🏆 Individual Hunters</button>
+            <button type="button" role="tab" data-lb-tab="guilds" aria-selected="false" aria-pressed="false">🛡 Guild Rankings</button>
+          </div>
+          <label class="sl-sandbox-check"><input type="checkbox" id="sl-lb-optin" checked> <span>Public Callsign &amp; Rank (never shows email)</span></label>
           <button type="button" id="sl-lb-refresh" class="mini-pill">↻ Refresh</button>
+        </div>
+        <div class="sl-guild-customizer" id="sl-guild-customizer" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0;padding:8px 10px;border:1px solid rgba(56,189,248,.2);border-radius:10px;background:rgba(15,23,42,.55);">
+          <small style="color:#7dd3fc;font-weight:700;">🛡 GUILD BANNER:</small>
+          <select id="sl-guild-crest-select" aria-label="Guild crest" style="max-width:80px;">
+            <option value="⚔">⚔</option>
+            <option value="🐉">🐉</option>
+            <option value="🦅">🦅</option>
+            <option value="👑">👑</option>
+            <option value="🌑">🌑</option>
+            <option value="🔥">🔥</option>
+            <option value="⚡">⚡</option>
+            <option value="🛡️">🛡️</option>
+          </select>
+          <input id="sl-guild-motto-input" type="text" maxlength="80" placeholder="Guild motto (e.g. Solo We Raid, Together We Clear)" style="flex:1;min-width:180px;">
+          <button type="button" id="sl-guild-meta-save" class="mini-pill primary">Save Banner</button>
         </div>
         <p id="sl-lb-status" class="sl-admin-status" role="status"></p>
         <div id="sl-lb-list" class="sl-lb-list"></div>
@@ -1086,6 +1161,12 @@
       <div class="sl-sys-rail sl-sys-rail-bot" aria-hidden="true"><span></span></div>
     </div>
   </div>
+  <nav id="sl-mobile-bottom-nav" class="sl-mobile-bottom-nav" aria-label="Mobile quick navigation">
+    <button type="button" data-mobile-nav="jobs" aria-current="page">⚔️<span>Gates</span></button>
+    <button type="button" data-mobile-nav="pipeline">📊<span>Pipeline</span></button>
+    <button type="button" data-mobile-nav="boards">🌐<span>Portals</span></button>
+    <button type="button" data-mobile-nav="modules">🔮<span>Modules</span></button>
+  </nav>
   <div id="mobile-detail-bar" class="mobile-detail-bar" hidden></div>
   <div id="jr-toast" class="jr-toast" role="status" aria-live="polite" hidden></div>
 

@@ -30,7 +30,36 @@ import {
   SOLO_STATE_KEY,
   typewriteText,
 } from './solo-system.js';
-import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets } from './prep.js';
+import { buildFollowUpTemplates, buildInterviewPrep, enhanceResumeBullets, mountBossArenaExtras } from './prep.js';
+import {
+  createJdSectionJumpBar,
+  createPhtOverlapBar,
+  createSimilarGatesSection,
+  findWatchlistHits,
+  getKeywordWatchlist,
+  getSavedSearchDelta,
+  openTriageDeckModal,
+  saveKeywordWatchlist,
+} from './recon-workbench.js';
+import {
+  announceSystemVoice,
+  computeAnvilBonuses,
+  computeEquippedTitleBonuses,
+  createKeyAlchemyBar,
+  cycleSoundPack,
+  getSoundPack,
+  isPrivacyBlurEnabled,
+  isVoiceAnnouncerEnabled,
+  openBlacksmithAnvilModal,
+  openDemonCastleModal,
+  openDiagnosticsAndRestoreModal,
+  openEvolutionTreePreviewModal,
+  openHunterTitlesModal,
+  openShadowPatrolModal,
+  setPrivacyBlurEnabled,
+  setVoiceAnnouncerEnabled,
+  transmuteDungeonKeys,
+} from './hunter-endgame.js';
 import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, xpToLevel } from './gamify.js';
 import {
   ACTIVE_SKILLS,
@@ -52,13 +81,19 @@ import {
   annotateInlinePhpAmounts,
   auditResume,
   autoParsePastedPosting,
+  classifyCompanyStage,
   classifyVoiceSetup,
+  computeEmployerVelocity,
   computeHiringSignal,
   computeMarketMedianPhp,
+  computePhtShiftWindow,
   dedupeJobs,
   decodePostingText,
   detectAtsPlatformTip,
   detectEmploymentArrangement,
+  detectRelocationVsPhRemote,
+  detectSecretCodeWord,
+  estimateApplyEffort,
   estimatePhTakeHome,
   explainJobFitBreakdown,
   extractApplicationDeadline,
@@ -66,6 +101,7 @@ import {
   extractExperienceYears,
   extractHardwareSpecs,
   extractHiringFriction,
+  extractHoursAndDuration,
   extractJobPerks,
   extractLanguageBadge,
   extractPayoutInfo,
@@ -74,6 +110,7 @@ import {
   extractTopSkills,
   externalUrl,
   feeds,
+  findSimilarOpenJobs,
   formatJobLocation,
   isAtsNoiseLine,
   isRemoteJob,
@@ -97,6 +134,8 @@ const timezoneInput = byId('timezone-filter');
 const levelInput = byId('level-filter');
 const typeInput = byId('type-filter');
 const minPayInput = byId('min-pay-filter');
+const phHubInput = byId('ph-hub-filter');
+const watchlistInput = byId('watchlist-input');
 const sort = byId('sort-jobs');
 const results = byId('job-results');
 const detail = byId('job-detail');
@@ -117,7 +156,6 @@ const recentJobsKey = 'job-radar-ph-recent-jobs';
 const feedHealthKey = 'job-radar-ph-feed-health';
 const notifyKey = 'job-radar-ph-notify';
 const pageSize = 8;
-const renderBoards = initBoards();
 
 function readLocal(key, fallback) {
   try {
@@ -180,6 +218,8 @@ if (timezoneInput && [...timezoneInput.options].some(o => o.value === savedFilte
 if (levelInput && [...levelInput.options].some(o => o.value === savedFilters.level)) levelInput.value = savedFilters.level;
 if (typeInput && [...typeInput.options].some(o => o.value === savedFilters.contractType)) typeInput.value = savedFilters.contractType;
 if (minPayInput && [...minPayInput.options].some(o => o.value === String(savedFilters.minPayPhp))) minPayInput.value = String(savedFilters.minPayPhp);
+if (phHubInput && [...phHubInput.options].some(o => o.value === savedFilters.phHub)) phHubInput.value = savedFilters.phHub;
+if (watchlistInput) watchlistInput.value = getKeywordWatchlist().join(', ');
 const preferredAge = savedFilters.liveAge ?? '0';
 age.value = [...age.options].some(option => option.value === preferredAge) ? preferredAge : '0';
 let workMode = ['all', 'remote', 'onsite'].includes(savedFilters.workMode) ? savedFilters.workMode : 'all';
@@ -334,6 +374,43 @@ let findJobsTools = null;
 let resumeImport = null;
 let soloState = normalizeSoloState(readLocal(SOLO_STATE_KEY, null));
 const soloAudio = createSoloAudio({ isSfxEnabled: () => sfxEnabled });
+const renderBoards = initBoards({
+  onQuickLogPortal: ({ portalName, portalUrl, url, keyword }) => {
+    const targetHref = portalUrl || url || '';
+    const fakeJob = {
+      id: `portal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: `${keyword ? `${keyword} — ` : ''}Portal Sweep (${portalName})`,
+      company: portalName,
+      location: locationInput?.value || 'Philippines / Remote',
+      source: portalName,
+      url: targetHref,
+      applyUrl: targetHref,
+      date: Date.now(),
+      description: `External portal quest logged from Hunter Association Job Boards (${portalName}).`,
+    };
+    if (tracker?.save?.(fakeJob)) {
+      playSystemChime('quest');
+      showToast(`Logged "${fakeJob.title}" to Pipeline ✓`);
+    }
+  },
+  onPortalSwept: ({ justHit3 }) => {
+    if (justHit3) {
+      const { xpGain, goldGain } = grantScaledReward({ bonusXp: 5, bonusGold: 10 });
+      saveSoloState({ sync: true });
+      tracker?.refreshIdentity?.();
+      playSystemChime('reward');
+      spawnXpPopup(`🌐 PORTAL SWEEP 3/3 · +${xpGain} XP · +${goldGain} G`, { gold: true });
+      showToast(`🌐 Daily Portal Sweep Complete! Awarded +${goldGain} Gold & +${xpGain} XP!`);
+    }
+  },
+  getResumeSkills: () => (profile?.terms || []).slice(0, 8),
+  onSelectSkillKeyword: kw => {
+    if (role) role.value = kw;
+    updateFilterBadges();
+    resetResults({ sync: false });
+    showToast(`Targeted boards for "${kw}"`);
+  },
+});
 const preSaveNotes = new Map();
 const expandedCompanies = new Set();
 let batchMode = false;
@@ -588,6 +665,9 @@ let tickerStep = 0;
 const heroSlimBtn = byId('hero-slim-toggle');
 let heroSlimMode = Boolean(readLocal('gatework-hero-slim', false));
 const resumePasteInput = byId('resume-paste-input');
+let activeLeaderboardTab = 'hunters';
+let latestLeaderboardData = null;
+let shadowPatrolShown = false;
 
 findJobsTools = initFindJobsTools({
   controls: byId('find-jobs-view-controls'),
@@ -910,7 +990,16 @@ function saveSoloState({ sync = true, rerender = true } = {}) {
 function getActiveGearBonuses() {
   try {
     const cls = typeof tracker !== 'undefined' ? (tracker?.getHunterClass?.() || 'ASSASSIN') : 'ASSASSIN';
-    return computeGearBonuses(soloState?.equippedGear, cls);
+    const base = computeGearBonuses(soloState?.equippedGear, cls);
+    const anvil = computeAnvilBonuses(soloState, base.equipped);
+    const titleB = computeEquippedTitleBonuses(soloState?.equippedTitle);
+    return {
+      ...base,
+      xpBonusPct: (base.xpBonusPct || 0) + (anvil.xpBonusPct || 0) + (titleB.xpBonusPct || 0),
+      goldBonusPct: (base.goldBonusPct || 0) + (anvil.goldBonusPct || 0) + (titleB.goldBonusPct || 0),
+      fatigueReductionPct: (base.fatigueReductionPct || 0) + (anvil.fatigueReductionPct || 0),
+      powerScore: (base.powerScore || 0) + (anvil.powerScore || 0),
+    };
   } catch {
     return { xpBonusPct: 0, goldBonusPct: 0, fatigueReductionPct: 0, powerScore: 0, items: [] };
   }
@@ -1194,10 +1283,12 @@ tracker = initTracker({
       spawnXpPopup('+8 XP · BOSS');
       triggerShockwave('#a855f7');
     } else if (status === 'Offer') {
-      triggerSystemAlert('S-RANK REWARD', `${job.title} Offer · +20 XP · +50 G`, 'DUNGEON CLEARED', { arise: true });
+      triggerSystemAlert('S-RANK VICTORY!', `${job.title} @ ${job.company || 'Employer'} · +20 XP · +50 G`, 'DUNGEON GATE CLEARED', { arise: true });
       addSessionXp(20);
-      spawnXpPopup('+20 XP · S-RANK', { gold: true });
+      spawnXpPopup('👑 S-RANK OFFER CLEARED · +20 XP · +50 G', { gold: true });
       triggerShockwave('#fbbf24');
+      setTimeout(() => triggerShockwave('#38bdf8'), 220);
+      setTimeout(() => triggerShockwave('#c084fc'), 440);
     }
     if ((status === 'Interviewing' || status === 'Offer') && !entry?.extracted) {
       setTimeout(() => {
@@ -1269,6 +1360,7 @@ function getLocalStateSnapshot() {
       level: levelInput?.value || 'all',
       contractType: typeInput?.value || 'all',
       minPayPhp: Number(minPayInput?.value || 0),
+      phHub: phHubInput?.value || 'all',
       resumeProfiles,
       resumeVault,
       accent: currentAccent,
@@ -1278,7 +1370,14 @@ function getLocalStateSnapshot() {
       weeklyGoal: tracker.getWeeklyGoal?.() || 15,
       hunterProfile: tracker.getHunterState?.() || null,
       soloSystem: soloState,
-      geminiKey: (() => { try { return localStorage.getItem('job-radar-gemini-key') || ''; } catch { return ''; } })(),
+      geminiKey: (() => {
+        try {
+          if (localStorage.getItem('gatework-device-only-gemini') === '1') return '';
+          return localStorage.getItem('job-radar-gemini-key') || '';
+        } catch {
+          return '';
+        }
+      })(),
     },
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
   };
@@ -1389,7 +1488,7 @@ account = initAccount({
     const isAdminNow = Boolean(status?.user?.isAdmin);
     const adminBtn = byId('sl-admin-btn');
     if (adminBtn) adminBtn.hidden = !isAdminNow;
-    if (!isAdminNow && tracker.adminGetSandboxXp?.() > 0) {
+    if (status?.sessionChecked && !isAdminNow && tracker.adminGetSandboxXp?.() > 0) {
       tracker.adminResetSandbox?.();
     }
     if (status?.explicitLogout) {
@@ -1465,7 +1564,11 @@ function updatePipelineStats() {
   const rankPill = byId('nav-rank-pill');
   if (rankPill && g) {
     rankPill.style.setProperty('--rank-color', g.rank.color);
-    rankPill.innerHTML = `<span class="rank-pill-ico" aria-hidden="true">${g.rank.icon}</span><span class="rank-pill-name">[${g.rank.grade || 'E'}] ${g.rank.slTitle || g.rank.name}</span><span class="rank-pill-xp">${g.xp} XP</span>`;
+    const uid = account?.getUser?.()?.id ? ` · #${formatPublicHunterId(account.getUser().id)}` : '';
+    const eqTitle = soloState?.equippedTitle ? ` · 🏅 ${soloState.equippedTitle}` : '';
+    const lvlNow = xpToLevel(g.xp);
+    rankPill.title = `LV.${lvlNow} [${g.rank.grade || 'E'}] ${g.rank.slTitle || g.rank.name} · ${g.xp} XP${uid}${eqTitle}`;
+    rankPill.innerHTML = `<span class="rank-pill-ico" aria-hidden="true">${g.rank.icon}</span><span class="rank-pill-name">LV.${lvlNow} [${g.rank.grade || 'E'}] ${g.rank.slTitle || g.rank.name}</span><span class="rank-pill-xp">${g.xp} XP</span>`;
   }
   const ariseBtn = byId('sl-arise-btn');
   if (ariseBtn) {
@@ -1872,7 +1975,23 @@ function renderSavedSearches() {
     }),
     ...savedSearches.map((item, idx) => {
       const wrap = element('span', '', 'saved-chip');
-      const applyBtn = button(`★ ${item.label}`, () => applySearchPreset(item));
+      let deltaTxt = '';
+      if (allJobs.length) {
+        const sCount = selectJobs(allJobs, {
+          keyword: item.role || '',
+          exclude: item.exclude || '',
+          location: item.location || 'Philippines',
+          workMode: item.workMode || 'all',
+          voiceMode: item.voiceMode || 'all',
+          days: Number(item.days || 0),
+          hasPayOnly: Boolean(item.hasPayOnly),
+          phExplicitOnly: Boolean(item.phExplicitOnly),
+          hiddenIds,
+        }).length;
+        const delta = getSavedSearchDelta(item.label, sCount);
+        deltaTxt = delta > 0 ? ` (+${delta} new)` : ` (${sCount})`;
+      }
+      const applyBtn = button(`★ ${item.label}${deltaTxt}`, () => applySearchPreset(item));
       const delBtn = button('×', () => {
         savedSearches.splice(idx, 1);
         writeLocal(savedSearchesKey, savedSearches);
@@ -1986,7 +2105,13 @@ function hideListing(job) {
   if (selectedJob?.id === job.id) selectedJob = null;
   renderResults();
   if (!applyingCloudState) account?.scheduleSync();
-  showToast('Listing hidden', () => restoreHidden(job.id));
+  const stop = new Set(['remote', 'junior', 'associate', 'specialist', 'analyst', 'assistant', 'philippines', 'manila', 'hybrid']);
+  const candidateWord = (String(job.title || '').toLowerCase().match(/\b[a-z]{5,14}\b/g) || []).find(w => !stop.has(w));
+  if (candidateWord && excludeInput && !excludeInput.value.toLowerCase().includes(candidateWord)) {
+    showToast(`Hidden · Undo or click in More Filters to exclude "${candidateWord}"`, () => restoreHidden(job.id));
+  } else {
+    showToast('Listing hidden', () => restoreHidden(job.id));
+  }
 }
 
 function undoSave(job) {
@@ -2304,6 +2429,7 @@ byId('reset-filters-btn')?.addEventListener('click', () => {
   if (byId('level-filter')) byId('level-filter').value = 'all';
   if (byId('type-filter')) byId('type-filter').value = 'all';
   if (byId('min-pay-filter')) byId('min-pay-filter').value = '0';
+  if (phHubInput) phHubInput.value = 'all';
   workMode = 'all';
   gateRankFilter = 'all';
   syncGateRankButtons();
@@ -2315,10 +2441,17 @@ byId('reset-filters-btn')?.addEventListener('click', () => {
   showToast('Filters reset');
 });
 
-for (const fid of ['role', 'exclude-role', 'location', 'source-filter', 'age', 'voice-filter', 'timezone-filter', 'level-filter', 'type-filter', 'min-pay-filter']) {
+for (const fid of ['role', 'exclude-role', 'location', 'source-filter', 'age', 'voice-filter', 'timezone-filter', 'level-filter', 'type-filter', 'min-pay-filter', 'ph-hub-filter']) {
   byId(fid)?.addEventListener('input', updateFilterBadges);
   byId(fid)?.addEventListener('change', updateFilterBadges);
 }
+phHubInput?.addEventListener('change', () => resetResults({ sync: true }));
+watchlistInput?.addEventListener('change', () => {
+  const savedWl = saveKeywordWatchlist(watchlistInput.value);
+  watchlistInput.value = savedWl.join(', ');
+  renderResults();
+  showToast(savedWl.length ? `👁 Watchlist active: ${savedWl.join(', ')}` : 'Watchlist cleared');
+});
 
 role.addEventListener('input', () => {
   if (activePageName === 'jobs' && byId('topbar-search') && byId('topbar-search').value !== role.value) {
@@ -2746,6 +2879,32 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
   }
   const expBadge = extractExperienceYears(job);
   if (expBadge) badges.append(element('span', expBadge, 'job-tag'));
+  const wlHits = findWatchlistHits(job);
+  if (wlHits.length) {
+    badges.append(element('span', `👁 ${wlHits.slice(0, 2).join(', ')}`, 'job-tag match'));
+  }
+  const secretCode = detectSecretCodeWord(job);
+  if (secretCode?.codeWord) {
+    badges.append(element('span', `🔑 Code: "${secretCode.codeWord}"`, 'job-tag warn'));
+  }
+  const effort = estimateApplyEffort(job);
+  if (effort?.label) {
+    const efEl = element('span', effort.label, 'job-tag');
+    efEl.title = effort.detail || '';
+    badges.append(efEl);
+  }
+  const coStage = classifyCompanyStage(job);
+  if (coStage?.label && coStage.kind !== 'enterprise') {
+    badges.append(element('span', coStage.label, 'job-tag'));
+  }
+  const hrsDur = extractHoursAndDuration(job);
+  if (Array.isArray(hrsDur) && hrsDur.length) {
+    for (const pillTxt of hrsDur.slice(0, 2)) badges.append(element('span', pillTxt, 'job-tag'));
+  }
+  const relocVsPh = detectRelocationVsPhRemote(job);
+  if (relocVsPh?.label) {
+    badges.append(element('span', relocVsPh.label, relocVsPh.kind === 'relocate' ? 'job-tag fj-job-hint' : 'job-tag match'));
+  }
   const friction = extractHiringFriction(job);
   if (friction && friction.label !== '⚡ Direct Apply') {
     const fricEl = element('span', friction.label, 'job-tag fj-job-hint');
@@ -3420,8 +3579,36 @@ function showJob(job) {
   message.id = 'detail-save-status';
   message.setAttribute('role', 'status');
 
-  const markAppliedBtn = button('Mark Applied', () => {
-    const applied = tracker.markApplied(job);
+  const markAppliedBtn = button('Mark Applied', async () => {
+    // #40 60-Day Duplicate Application Shield
+    const cutoff60 = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+    const coClean = (job.company || '').trim().toLowerCase();
+    const titleClean = (job.title || '').trim().toLowerCase();
+    const priorDup = coClean
+      ? tracker.list().find(
+          e =>
+            e.job.id !== job.id &&
+            (e.job.company || '').trim().toLowerCase() === coClean &&
+            (e.job.title || '').trim().toLowerCase() === titleClean &&
+            e.status !== 'Saved' &&
+            (!e.appliedAt || e.appliedAt >= cutoff60)
+        )
+      : null;
+    if (priorDup) {
+      const proceed = await slConfirm({
+        tag: '60-DAY DUPLICATE SHIELD',
+        title: `Already Applied at ${job.company}?`,
+        message: `You already logged "${priorDup.job.title}" at ${job.company} (${priorDup.status}${priorDup.appliedAt ? ` on ${priorDup.appliedAt}` : ''}).`,
+        detail: 'Submitting duplicate applications to the same ATS within 60 days can flag your profile. Mark this new listing as Applied anyway?',
+        confirmText: '✓ Mark Applied Anyway',
+        cancelText: 'Cancel',
+        tone: 'warn',
+      });
+      if (!proceed) return;
+    }
+    const activeResumeSlotName = resumeProfiles?.slots?.[resumeProfiles.active]?.name || 'Primary Résumé';
+    const jobWithProfile = { ...job, resumeProfileUsed: activeResumeSlotName };
+    const applied = tracker.markApplied(jobWithProfile);
     if (applied) jobHunt?.remember?.(job);
     updateSaveButton();
     if (applied) {
@@ -3566,6 +3753,20 @@ function showJob(job) {
     moreList.append(intelLink, peopleLink);
   }
   moreList.append(
+    button(findJobsTools.isSnoozed?.(job) ? '⏰ Unsnooze listing' : '⏰ Snooze 3 days', () => {
+      moreMenu.open = false;
+      if (findJobsTools.isSnoozed?.(job)) {
+        findJobsTools.unsnoozeJob?.(job);
+        showToast('Listing unsnoozed ✓');
+      } else {
+        findJobsTools.snoozeJob?.(job, 72);
+        showToast('Snoozed for 72h (find anytime in ⏰ Snoozed view)', () => {
+          findJobsTools.unsnoozeJob?.(job);
+          renderResults();
+        });
+      }
+      renderResults();
+    }),
     button('Hide listing', () => hideListing(job)),
     button('🚫 Mark dead / 404 link', () => {
       moreMenu.open = false;
@@ -3612,6 +3813,10 @@ function showJob(job) {
   }
   const detailHero = element('section', '', 'sl-detail-hero');
   detailHero.dataset.rankTier = rankTier;
+  const detailGateMod = getGateModifier(job, pct ?? 0, { phpMonthly: detailPayInfo?.phpMonthly || 0 });
+  if (detailGateMod?.kind) {
+    detailHero.dataset.gateMod = detailGateMod.kind;
+  }
   detailHero.classList.toggle('quest-gate-reveal', openedNewGate);
   const heroGate = element('div', '', 'quest-gate-art');
   heroGate.setAttribute('aria-hidden', 'true');
@@ -3635,6 +3840,36 @@ function showJob(job) {
 
   const children = [backBar, detailHero];
   const supportingDetails = [];
+
+  // #17 Secret Code-Word / Attention-Check Detector Banner
+  const detectedCodeWord = detectSecretCodeWord(job);
+  if (detectedCodeWord?.codeWord) {
+    const cw = detectedCodeWord.codeWord;
+    const cwBanner = element('div', '', 'fj-vault-nudge sl-codeword-banner');
+    cwBanner.append(
+      element('span', `🔑 ATTENTION CHECK DETECTED: Employer hid code phrase "${cw}" in this description! (Auto-embedded in Application Forge)`),
+      button('Copy Code', async () => {
+        await navigator.clipboard.writeText(cw).catch(() => {});
+        showToast(`Copied "${cw}" ✓`);
+      }, 'mini-pill primary')
+    );
+    children.push(cwBanner);
+  }
+
+  // #12 Employer Velocity + #24 24-Hour PHT Overlap Visual Timeline Bar
+  const openForCo = companyOpenCounts.get(String(job.company || '').trim().toLowerCase()) || 1;
+  const velocityInfo = computeEmployerVelocity(job, openForCo);
+  const phtShiftWin = computePhtShiftWindow(job);
+  if (phtShiftWin) {
+    const phtBar = createPhtOverlapBar(phtShiftWin);
+    if (phtBar) {
+      if (velocityInfo?.label) {
+        const velNote = element('small', ` · ${velocityInfo.label}`, 'fj-velocity-note');
+        phtBar.querySelector('div')?.append(velNote);
+      }
+      supportingDetails.push(phtBar);
+    }
+  }
 
   // #7 Better Vault Résumé Smart Nudge
   if (resumeVault.length || resumeProfiles?.slots?.filter(s => s?.text?.trim()).length > 1) {
@@ -3844,48 +4079,14 @@ function showJob(job) {
     supportingDetails.push(taxBox);
   }
 
-  // #1 Similar Quests Strip (3 related live roles from other companies)
-  const curCo = (job.company || '').trim().toLowerCase();
-  const titleWords = new Set(
-    String(job.title || '')
-      .toLowerCase()
-      .match(/[a-z0-9+#]{3,}/g) || []
-  );
-  if (titleWords.size && allJobs.length > 1) {
-    const similar = [];
-    for (const candidate of allJobs) {
-      if (candidate.id === job.id) continue;
-      if (curCo && (candidate.company || '').trim().toLowerCase() === curCo) continue;
-      if (hiddenIds.has(candidate.id)) continue;
-      const cWords = String(candidate.title || '').toLowerCase().match(/[a-z0-9+#]{3,}/g) || [];
-      let overlap = 0;
-      for (const w of cWords) if (titleWords.has(w)) overlap++;
-      if (overlap > 0) similar.push({ job: candidate, overlap });
-    }
-    similar.sort((a, b) => b.overlap - a.overlap || (b.job.date || 0) - (a.job.date || 0));
-    const topSim = similar.slice(0, 3);
-    if (topSim.length) {
-      const simSec = element('section', '', 'detail-section fj-similar-quests');
-      simSec.append(element('h4', 'Similar Live Quests'));
-      const simGrid = element('div', '', 'fj-similar-grid');
-      for (const { job: sJob } of topSim) {
-        const sPay = extractCompensation(sJob.description);
-        const sPayInfo = parseCompensationPhp(sJob.description);
-        const sFit = profile ? analyzeJobFit(sJob, profile) : null;
-        const sRate = getGateRating(sFit, Boolean(profile));
-        const cardBtn = button('', () => {
-          viewListing(sJob);
-          detail.scrollTo({ top: 0, behavior: 'smooth' });
-        }, 'fj-similar-card');
-        cardBtn.append(
-          element('strong', sJob.title),
-          element('small', [sJob.company, sRate.percent !== null ? `${sRate.tier.toUpperCase()} · ${sRate.percent}%` : '', sPay ? formatNormalizedPayBadge(sPay, sPayInfo) : ''].filter(Boolean).join(' · '))
-        );
-        simGrid.append(cardBtn);
-      }
-      simSec.append(simGrid);
-      supportingDetails.push(simSec);
-    }
+  // #18 "3 More Gates Like This" Recommender
+  if (allJobs.length > 1) {
+    const simList = findSimilarOpenJobs(job, allJobs.filter(j => !hiddenIds.has(j.id)), 3);
+    const simSec = createSimilarGatesSection(simList, sJob => {
+      viewListing(sJob);
+      detail.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    if (simSec) supportingDetails.push(simSec);
   }
 
   if (job.company) {
@@ -3956,6 +4157,8 @@ function showJob(job) {
   } else {
     reading.append(element('p', 'The source did not include a full description. Open the employer link above for complete details.'));
   }
+  const tocBar = createJdSectionJumpBar(reading);
+  if (tocBar) reading.prepend(tocBar);
 
   const progressWrap = element('div', '', 'fj-reading-progress');
   const progressFill = element('span', '', 'fj-reading-progress-fill');
@@ -4192,7 +4395,7 @@ function filterListingView(rawMatches) {
     if (keys.some(id => deadJobIds.has(id))) return false;
     if (pipelineIds && keys.some(id => pipelineIds.has(id))) return false;
     if (view === 'pools') return isTalentPool(job);
-    if (view === 'recheck') return true;
+    if (view === 'recheck' || view === 'snoozed') return true;
     return !isTalentPool(job);
   });
 }
@@ -4245,6 +4448,15 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
 
   const totalText = loading && !allJobs.length ? 'Loading…' : `${matches.length} ${matches.length === 1 ? 'job' : 'jobs'}`;
   byId('result-count').textContent = totalText;
+  if (profile && matches.length) {
+    const unreadSRank = matches.filter(m => {
+      const { tier } = getGateRating(m.resumeMatch, true);
+      return tier === 's' && !postingKeys(m.job).some(id => viewedIds.has(id));
+    }).length;
+    document.title = unreadSRank > 0
+      ? `(${unreadSRank} S-Rank) GATEWORK — Hunter Job System`
+      : 'GATEWORK — Hunter Job System & Remote Career Workbench';
+  }
   const navJobsCount = byId('nav-jobs-count');
   if (navJobsCount) animateOdometerText(navJobsCount, matches.length);
   const statMatches = byId('stat-matches');
@@ -4346,9 +4558,10 @@ function renderResults() {
   const level = levelInput?.value || 'all';
   const contractType = typeInput?.value || 'all';
   const minPayPhp = Number(minPayInput?.value || 0);
+  const phHub = phHubInput?.value || 'all';
   const days = Number(age.value);
   const boardQuery = keyword || profile?.groups[0]?.label || '';
-  writeLocal(filtersKey, { role: keyword, searchScope: searchScope.value, exclude, location, source, liveAge: age.value, workMode, voiceMode, timezone, level, contractType, minPayPhp });
+  writeLocal(filtersKey, { role: keyword, searchScope: searchScope.value, exclude, location, source, liveAge: age.value, workMode, voiceMode, timezone, level, contractType, minPayPhp, phHub });
 
   byId('summary').textContent = [boardQuery || 'All roles', location, age.selectedOptions?.[0]?.text || 'Any time'].join(' · ');
   renderBoards(boardQuery, location, days);
@@ -4366,6 +4579,7 @@ function renderResults() {
     level,
     contractType,
     minPayPhp,
+    phHub,
     hasPayOnly,
     phExplicitOnly,
     hiddenIds: [...hiddenIds],
@@ -5046,6 +5260,10 @@ function openPrepDialog(job, { focusBoss = false } = {}) {
       triggerShockwave('#fbbf24');
     },
   });
+  mountBossArenaExtras(body, {
+    job,
+    onDealBossHit: label => bossCtrl?.dealHit(label || 'COMBO STRIKE!'),
+  });
   const aiPrepBtn = prepDialog.querySelector('.prep-ai-btn');
   if (aiPrepBtn) {
     aiPrepBtn.onclick = async () => {
@@ -5572,10 +5790,12 @@ function exportLicensePng(data) {
 
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '700 18px monospace';
-  ctx.fillText(`LV.${data.level} · ${Number(data.xp || 0).toLocaleString()} XP · STREAK ${data.streak}d`, 48, 396);
+  const titleSuffix = soloState?.equippedTitle ? ` · 🏅 ${soloState.equippedTitle}` : '';
+  ctx.fillText(`LV.${data.level} · ${Number(data.xp || 0).toLocaleString()} XP · STREAK ${data.streak}d${titleSuffix}`.slice(0, 62), 48, 396);
   ctx.fillStyle = accent;
   ctx.font = '700 16px monospace';
-  const sealText = `${data.bound ? 'ACCOUNT BOUND' : 'GUEST PREVIEW'} · ${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0}`;
+  const sealId = data.publicHunterId ? ` · VERIFIED #${data.publicHunterId}` : '';
+  const sealText = `${data.bound ? 'ACCOUNT BOUND' : 'GUEST PREVIEW'} · ${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0}${sealId}`;
   ctx.fillText(sealText, 48, 434);
 
   const link = document.createElement('a');
@@ -5590,9 +5810,10 @@ function openHunterLicense(profileData) {
   const data = profileData || tracker.getHunterProfile?.();
   if (!data) return;
   const signedIn = Boolean(account?.isSignedIn?.());
-  const record = { ...data, publicHunterId: null };
+  const immediateId = signedIn && account?.getUser?.()?.id ? formatPublicHunterId(account.getUser().id) : null;
+  const record = { ...data, publicHunterId: immediateId };
   lastLicenseData = record;
-  byId('sl-lic-id').textContent = signedIn ? 'LOADING HUNTER ID…' : 'GUEST PREVIEW';
+  byId('sl-lic-id').textContent = immediateId ? `ID #${immediateId}` : signedIn ? 'LOADING HUNTER ID…' : 'GUEST PREVIEW';
   const gradeEl = byId('sl-lic-grade');
   gradeEl.textContent = data.grade;
   gradeEl.style.setProperty('--lic-color', data.color || '#38bdf8');
@@ -5604,7 +5825,7 @@ function openHunterLicense(profileData) {
     }
   }
   byId('sl-lic-name').textContent = data.name;
-  byId('sl-lic-rank').textContent = data.title;
+  byId('sl-lic-rank').textContent = soloState?.equippedTitle ? `${data.title} · 🏅 ${soloState.equippedTitle}` : data.title;
   byId('sl-lic-guild').textContent = `GUILD: ${data.guild} · CLASS: ${data.hunterClass}${data.classLocked ? ' 🔒' : ''}`;
   byId('sl-lic-xp').textContent = `LV.${data.level} · ${data.xp.toLocaleString()} XP · 🔥 ${data.streak}d`;
   const sealEl = byId('sl-lic-seal');
@@ -5621,7 +5842,7 @@ function openHunterLicense(profileData) {
   );
   const updateLicenseText = () => { lastLicenseText = `HUNTERS ASSOCIATION · GATEWORK LICENSE${record.publicHunterId ? ' #' + record.publicHunterId : ''}\nHUNTER: ${data.name} [${data.grade}] ${data.title}\nGUILD: ${data.guild} · CLASS: ${data.hunterClass}\nLV.${data.level} · ${data.xp} XP · ${data.stats.map(([k, v]) => `${k}:${v}`).join(' ')}\n${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0} · ${data.bound ? 'ACCOUNT BOUND' : 'GUEST PREVIEW'}`; };
   const outputButtons = [byId('sl-lic-export'), byId('sl-lic-copy')].filter(Boolean);
-  for (const button of outputButtons) button.disabled = signedIn;
+  for (const button of outputButtons) button.disabled = signedIn && !immediateId;
   updateLicenseText();
   playSystemChime('quest');
   licenseDialog.showModal();
@@ -5629,7 +5850,7 @@ function openHunterLicense(profileData) {
     fetch('/api/leaderboard?self=1', { cache: 'no-store', credentials: 'same-origin' })
       .then(response => response.ok ? response.json() : null)
       .then(result => {
-        if (lastLicenseData === record && account?.isSignedIn?.() && /^GW-\d+$/.test(result?.currentUserHunterId || '')) {
+        if (lastLicenseData === record && account?.isSignedIn?.() && /^[A-Z0-9-]{3,16}$/i.test(result?.currentUserHunterId || '')) {
           record.publicHunterId = result.currentUserHunterId;
         }
       })
@@ -5926,7 +6147,14 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '⚡ Active Skills · Cast Hunter & Class Abilities', hint: 'Skills', run: () => openSkillsDialog() },
     { group: 'SYSTEM ACTIONS', label: '🔑 Dungeon Keys · Open Secret Instant Dungeon', hint: 'Keys', run: () => openVaultKeysDialog() },
     { group: 'SYSTEM ACTIONS', label: '🪙 Open System Shop & Hunter Gold Inventory', hint: 'Shop', run: () => openSystemShop() },
-    { group: 'SYSTEM ACTIONS', label: '🏆 Open Hunters Association Global Leaderboard', hint: 'Ranks', run: () => openLeaderboardDialog() },
+    { group: 'SYSTEM ACTIONS', label: '🏅 Hunter Titles Codex, Chronicle & 5-Stage Evolution Tree', hint: 'Titles', run: () => byId('sl-titles-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🏰 Demon Castle 100-Floor Career Tower', hint: 'Tower', run: () => byId('sl-tower-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🔨 Hunter Blacksmith · Rune Anvil & Gear +1..+5', hint: 'Anvil', run: () => byId('sl-anvil-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '⚡ Rapid Flashcard Triage Deck (S/A/X/Z)', hint: 'Triage', run: () => byId('fj-triage-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🌑 Shadow Patrol · Offline Recon Report', hint: 'Patrol', run: () => byId('sl-patrol-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🩺 System Diagnostics, Storage Health & 5-Point Restore', hint: 'Health', run: () => byId('sl-diagnostics-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '👁 Toggle Streamer / Share Privacy Blur Mode', hint: 'Blur', run: () => byId('sl-privacy-blur-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🏆 Open Hunters Association Global & Guild Leaderboard', hint: 'Ranks', run: () => openLeaderboardDialog() },
     { group: 'SYSTEM ACTIONS', label: '🎉 Export "GATE CLEARED!" Victory Card PNG', hint: 'PNG', run: () => byId('sl-lic-victory')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🎬 Replay Player Awakening Intro (Name → Accept → Class)', hint: 'Intro', run: () => launchAwakeningSequence({ force: true }) },
     { group: 'SYSTEM ACTIONS', label: '📜 Inspect 12-Tier Class Ladder & 7 Titles', hint: 'Progress', run: () => openProgressionDialog() },
@@ -6073,6 +6301,7 @@ function triggerSystemAlert(title, sub = '', tag = 'NOTIFICATION', { arise = fal
     box.style.animation = '';
   }
   playSystemChime(arise ? 'arise' : 'quest');
+  announceSystemVoice(`${title}. ${sub}`);
   alertTimer = setTimeout(() => { el.hidden = true; }, 1750);
 }
 
@@ -6168,13 +6397,15 @@ function populateSandboxClassSelect() {
 
 function syncSandboxPanel() {
   populateSandboxClassSelect();
-  const bonus = tracker.adminGetSandboxXp?.() || 0;
+  const persistedBonus = Number(soloState?.bonusXp) || 0;
+  const tempBonus = tracker.adminGetSandboxXp?.() || 0;
+  const bonus = persistedBonus + tempBonus;
   const g = tracker.getGamification?.();
   const hClass = tracker.getHunterClass?.() || 'ASSASSIN';
   const mythic = tracker.getMythicForm?.();
   const lvl = g ? xpToLevel(g.xp) : 1;
   if (sandboxXpInput && document.activeElement !== sandboxXpInput) {
-    sandboxXpInput.value = String(bonus);
+    sandboxXpInput.value = String(persistedBonus || tempBonus);
   }
   if (sandboxClassSelect && HUNTER_CLASSES.includes(hClass)) {
     sandboxClassSelect.value = hClass;
@@ -6184,7 +6415,7 @@ function syncSandboxPanel() {
     sandboxMythicToggle.disabled = !isEvolvedClass(sandboxClassSelect?.value || hClass);
   }
   if (sandboxBannerEl) {
-    sandboxBannerEl.textContent = `LIVE STATE: LV.${lvl} (${g?.xp ?? 0} XP · Sandbox Bonus: +${bonus} XP) · Class: ${mythic ? `${hClass} → 👑 ${mythic.name}` : hClass}`;
+    sandboxBannerEl.textContent = `LIVE & SYNCED STATE: LV.${lvl} (${g?.xp ?? 0} Total XP · Synced Bonus: +${bonus} XP) · Class: ${mythic ? `${hClass} → 👑 ${mythic.name}` : hClass}`;
   }
 }
 
@@ -6438,30 +6669,36 @@ byId('sl-admin-export')?.addEventListener('click', () => {
   showToast(`Exported ${adminUsersCache.length} registered hunters to CSV`);
 });
 
+async function applyAdminXpAndSync(rawVal, labelToast) {
+  const xpVal = Math.max(0, Math.min(50000, Math.floor(Number(rawVal) || 0)));
+  tracker.adminResetSandbox?.();
+  soloState.bonusXp = xpVal;
+  saveSoloState({ sync: false, rerender: true });
+  tracker.refreshIdentity?.();
+  updatePipelineStats();
+  syncSandboxPanel();
+  if (account?.isSignedIn?.()) {
+    await account.flushSync?.();
+  }
+  showToast(labelToast || `Synced +${xpVal.toLocaleString()} XP to Account & Rankings!`);
+}
+
 byId('sl-sandbox-xp-presets')?.querySelectorAll('[data-sandbox-xp]').forEach(btn => {
   btn.addEventListener('click', () => {
     if (!account?.isAdmin?.()) return;
     const xpVal = Number(btn.dataset.sandboxXp || 0);
-    tracker.adminSetSandboxXp?.(xpVal);
-    updatePipelineStats();
-    syncSandboxPanel();
     playSystemChime('levelup');
-    showToast(`Sandbox XP Bonus set to +${xpVal.toLocaleString()} XP`);
+    applyAdminXpAndSync(xpVal, `Level / XP synced (+${xpVal.toLocaleString()} XP) — persists across refresh & Rankings!`);
   });
 });
 byId('sl-sandbox-xp-apply')?.addEventListener('click', () => {
   if (!account?.isAdmin?.()) return;
   const xpVal = Number(sandboxXpInput?.value || 0);
-  tracker.adminSetSandboxXp?.(xpVal);
-  updatePipelineStats();
-  syncSandboxPanel();
-  showToast(`Sandbox XP Bonus set to +${Math.max(0, Math.floor(xpVal)).toLocaleString()} XP`);
+  playSystemChime('levelup');
+  applyAdminXpAndSync(xpVal, `Synced +${Math.max(0, Math.floor(xpVal)).toLocaleString()} XP to Account & Rankings!`);
 });
 byId('sl-sandbox-xp-reset')?.addEventListener('click', () => {
-  tracker.adminResetSandbox?.();
-  updatePipelineStats();
-  syncSandboxPanel();
-  showToast('Sandbox XP override cleared — back to real XP');
+  applyAdminXpAndSync(0, 'Bonus XP cleared & synced — restored to natural application XP');
 });
 sandboxClassSelect?.addEventListener('change', () => {
   if (!sandboxMythicToggle) return;
@@ -7040,7 +7277,7 @@ skillsDialog?.addEventListener('click', e => {
 function resetOrbDisplay() {
   cancelAnimationFrame(orbRaf);
   orbStartMs = 0;
-  orbCrystalBtn?.classList.remove('is-channeling', 'is-shattered');
+  orbCrystalBtn?.classList.remove('is-channeling', 'is-shattered', 'is-crack-tier-1', 'is-crack-tier-2');
   orbCrystalBtn?.style.removeProperty('--orb-color');
   if (orbReadoutEl) orbReadoutEl.textContent = 'HOLD';
   if (orbMeterFill) orbMeterFill.style.width = '0%';
@@ -7080,12 +7317,15 @@ function completeOrbMeasurement() {
   }
   soloState.orbBestGrade = reading.grade;
   saveSoloState({ sync: true, rerender: false });
+  orbCrystalBtn?.classList.remove('is-crack-tier-1', 'is-crack-tier-2');
   if (reading.shattered) {
     orbCrystalBtn?.classList.add('is-shattered');
     playSystemChime('levelup');
     triggerShockwave('#c084fc');
     triggerSystemAlert('💥 CRYSTAL SHATTERED', 'MANA OUTPUT UNMEASURABLE — NATIONAL / MONARCH PRESENCE!', 'RE-EVALUATION ERROR', { arise: true });
   } else {
+    if (reading.score >= 1050) orbCrystalBtn?.classList.add('is-crack-tier-2');
+    else if (reading.score >= 680) orbCrystalBtn?.classList.add('is-crack-tier-1');
     playSystemChime('reward');
     triggerShockwave(reading.color);
   }
@@ -7415,6 +7655,23 @@ function renderVaultKeysModal(activeDungeon = null) {
       actions.append(openBtn, buyBtn);
       card.append(top, desc, actions);
       return card;
+    }),
+    createKeyAlchemyBar({
+      soloState,
+      onTransmute: fromRank => {
+        const res = transmuteDungeonKeys(soloState.dungeonKeys, fromRank);
+        if (!res.ok) {
+          playSystemChime('ping');
+          showToast(res.reason);
+          return;
+        }
+        soloState.dungeonKeys = res.keys;
+        saveSoloState({ sync: true });
+        playSystemChime('reward');
+        triggerShockwave('#38bdf8');
+        showToast(`⚗️ Transmuted ${res.recipe.label}!`);
+        renderVaultKeysModal(activeDungeon);
+      },
     })
   );
 
@@ -7577,60 +7834,114 @@ shopDialog?.addEventListener('click', e => {
 
 // #8 Hunters Association Global Leaderboard
 
+function renderLeaderboardView(data) {
+  if (!lbListEl || !data) return;
+  const list = Array.isArray(data.rankings) ? data.rankings : [];
+  const guilds = Array.isArray(data.guildRankings) ? data.guildRankings : [];
+  const selfId = data.currentUserHunterId || (account?.getUser?.()?.id ? formatPublicHunterId(account.getUser().id) : '');
+
+  const crestSel = byId('sl-guild-crest-select');
+  const mottoIn = byId('sl-guild-motto-input');
+  if (crestSel && soloState?.guildCrest) crestSel.value = soloState.guildCrest;
+  if (mottoIn && document.activeElement !== mottoIn) mottoIn.value = soloState?.guildMotto || '';
+
+  if (activeLeaderboardTab === 'guilds') {
+    if (lbBadgeEl) lbBadgeEl.textContent = `${guilds.length} GUILDS`;
+    if (lbStatusEl) {
+      lbStatusEl.textContent = guilds.length
+        ? `Showing top ${guilds.length} Hunter Guilds ranked by combined Guild XP.`
+        : 'No Hunter Guilds formed yet — set your Guild name on your Status Window to found #1!';
+    }
+    lbListEl.replaceChildren(
+      ...guilds.map(g => {
+        const row = element('div', '', `sl-lb-row${g.hasSelf ? ' is-self' : ''}`);
+        const left = element('div', '', 'sl-lb-left');
+        const medal = g.rank === 1 ? '🥇' : g.rank === 2 ? '🥈' : g.rank === 3 ? '🥉' : `#${g.rank}`;
+        left.append(element('span', medal, 'sl-lb-rank'));
+        const idCol = element('div', '', 'sl-admin-user-id');
+        const nameLine = document.createElement('strong');
+        nameLine.textContent = `${g.crest || '🛡'} ${g.name || g.guild}`;
+        if (g.hasSelf) nameLine.append(document.createTextNode(' '), element('span', 'YOUR GUILD', 'sl-admin-pill'));
+        const subParts = [`${g.members} ${g.members === 1 ? 'Hunter' : 'Hunters'}`, `Lead: ${g.topHunter || g.topMember || 'Hunter'}`];
+        if (g.motto) subParts.push(`"${g.motto}"`);
+        idCol.append(nameLine, element('span', subParts.join(' · ')));
+        left.append(idCol);
+        const right = element('div', '', 'sl-admin-user-badges');
+        right.append(
+          element('span', `AVG LV.${g.avgLevel}`, 'sl-admin-pill'),
+          element('span', `${Number(g.totalXp || 0).toLocaleString()} XP`, 'sl-admin-pill is-mythic')
+        );
+        const bosses = g.totalBossClears ?? g.totalBosses ?? 0;
+        if (bosses) right.append(element('span', `⚔ ${bosses} Bosses`, 'sl-admin-pill'));
+        row.append(left, right);
+        return row;
+      })
+    );
+    return;
+  }
+
+  if (lbBadgeEl) {
+    lbBadgeEl.textContent = data.currentUserRank
+      ? `YOUR RANK #${data.currentUserRank}${selfId ? ` · ID #${selfId}` : ''}`
+      : `${data.totalHunters || list.length} HUNTERS`;
+  }
+  if (lbStatusEl) {
+    const idSuffix = selfId ? ` · Your Hunter ID: #${selfId}` : '';
+    lbStatusEl.textContent = list.length
+      ? `Showing top ${list.length} opted-in Hunters across GATEWORK${idSuffix}.`
+      : `No public Hunters ranked yet — sign in and complete quests to claim #1${idSuffix}!`;
+  }
+  lbListEl.replaceChildren(
+    ...list.map(h => {
+      const row = element('div', '', `sl-lb-row${h.isSelf ? ' is-self' : ''}`);
+      const left = element('div', '', 'sl-lb-left');
+      const medal = h.rank === 1 ? '🥇' : h.rank === 2 ? '🥈' : h.rank === 3 ? '🥉' : `#${h.rank}`;
+      left.append(element('span', medal, 'sl-lb-rank'));
+      const idCol = element('div', '', 'sl-admin-user-id');
+      const nameLine = document.createElement('strong');
+      const hunterTag = h.publicHunterId || formatPublicHunterId(`${h.callsign}:${h.rank}`);
+      nameLine.append(
+        document.createTextNode(`${h.crest} ${h.callsign}`),
+        element('span', `#${hunterTag}`, 'sl-hunter-id-tag')
+      );
+      if (h.equippedTitle) {
+        nameLine.append(document.createTextNode(' '), element('span', `🏅 ${h.equippedTitle}`, 'sl-admin-pill'));
+      }
+      if (h.isSelf) {
+        nameLine.append(document.createTextNode(' '), element('span', 'YOU', 'sl-admin-pill'));
+      }
+      const classLabel = h.mythicAscended && h.mythicName ? `👑 ${h.mythicName}` : h.hunterClass;
+      idCol.append(nameLine, element('span', `${classLabel}${h.guild ? ` · ${h.guildCrest || '🛡'} ${h.guild}` : ''}`));
+      left.append(idCol);
+
+      const right = element('div', '', 'sl-admin-user-badges');
+      right.append(
+        element('span', `LV.${h.level} [${h.rankGrade}]`, `sl-admin-pill${h.mythicAscended ? ' is-mythic' : ''}`),
+        element('span', `${h.xp.toLocaleString()} XP`, 'sl-admin-pill')
+      );
+      if (h.bossClears) right.append(element('span', `⚔ ${h.bossClears} Bosses`, 'sl-admin-pill'));
+      row.append(left, right);
+      return row;
+    })
+  );
+}
+
 async function loadLeaderboard() {
   if (!lbListEl) return;
   if (lbOptInCheck) lbOptInCheck.checked = soloState.leaderboardOptIn !== false;
-  if (lbStatusEl) lbStatusEl.textContent = 'Scanning Hunters Association Registry…';
+  if (lbStatusEl) lbStatusEl.textContent = 'Syncing Hunter telemetry & scanning Registry…';
   try {
+    if (account?.isSignedIn?.() && account?.hasPendingSync?.()) {
+      await account.flushSync?.();
+    }
     const resp = await fetch('/api/leaderboard', { credentials: 'same-origin' });
     const data = await resp.json().catch(() => null);
     if (!resp.ok || !data?.ok) {
       if (lbStatusEl) lbStatusEl.textContent = data?.error || 'Could not load rankings.';
       return;
     }
-    const list = Array.isArray(data.rankings) ? data.rankings : [];
-    const selfId = data.currentUserHunterId || (account?.getUser?.()?.id ? formatPublicHunterId(account.getUser().id) : '');
-    if (lbBadgeEl) {
-      lbBadgeEl.textContent = data.currentUserRank
-        ? `YOUR RANK #${data.currentUserRank}${selfId ? ` · ID #${selfId}` : ''}`
-        : `${data.totalHunters || list.length} HUNTERS`;
-    }
-    if (lbStatusEl) {
-      const idSuffix = selfId ? ` · Your Hunter ID: #${selfId}` : '';
-      lbStatusEl.textContent = list.length
-        ? `Showing top ${list.length} opted-in Hunters across GATEWORK${idSuffix}.`
-        : `No public Hunters ranked yet — sign in and complete quests to claim #1${idSuffix}!`;
-    }
-    lbListEl.replaceChildren(
-      ...list.map(h => {
-        const row = element('div', '', `sl-lb-row${h.isSelf ? ' is-self' : ''}`);
-        const left = element('div', '', 'sl-lb-left');
-        const medal = h.rank === 1 ? '🥇' : h.rank === 2 ? '🥈' : h.rank === 3 ? '🥉' : `#${h.rank}`;
-        left.append(element('span', medal, 'sl-lb-rank'));
-        const idCol = element('div', '', 'sl-admin-user-id');
-        const nameLine = document.createElement('strong');
-        const hunterTag = h.publicHunterId || formatPublicHunterId(`${h.callsign}:${h.rank}`);
-        nameLine.append(
-          document.createTextNode(`${h.crest} ${h.callsign}`),
-          element('span', `#${hunterTag}`, 'sl-hunter-id-tag')
-        );
-        if (h.isSelf) {
-          nameLine.append(document.createTextNode(' '), element('span', 'YOU', 'sl-admin-pill'));
-        }
-        const classLabel = h.mythicAscended && h.mythicName ? `👑 ${h.mythicName}` : h.hunterClass;
-        idCol.append(nameLine, element('span', `${classLabel}${h.guild ? ` · 🛡 ${h.guild}` : ''}`));
-        left.append(idCol);
-
-        const right = element('div', '', 'sl-admin-user-badges');
-        right.append(
-          element('span', `LV.${h.level} [${h.rankGrade}]`, `sl-admin-pill${h.mythicAscended ? ' is-mythic' : ''}`),
-          element('span', `${h.xp.toLocaleString()} XP`, 'sl-admin-pill')
-        );
-        if (h.bossClears) right.append(element('span', `⚔ ${h.bossClears} Bosses`, 'sl-admin-pill'));
-        row.append(left, right);
-        return row;
-      })
-    );
+    latestLeaderboardData = data;
+    renderLeaderboardView(data);
   } catch {
     if (lbStatusEl) lbStatusEl.textContent = 'Network error loading Hunters Association Rankings.';
   }
@@ -8470,4 +8781,470 @@ jobHunt = initJobHunt({
     const next = applySplitPct(cur + (e.key === 'ArrowRight' ? 2 : -2));
     writeLocal(splitStorageKey, next);
   });
+
+  document.querySelectorAll('[data-split-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pct = Number(btn.dataset.splitPreset) || 39.5;
+      const clean = applySplitPct(pct);
+      writeLocal(splitStorageKey, clean);
+      const td = byId('fj-tools-dropdown');
+      if (td) td.open = false;
+      showToast(`Split layout set to ${Math.round(clean)}/${100 - Math.round(clean)}`);
+    });
+  });
+})();
+
+// ===== Tracks 3, 8, 9 & 10 Endgame, Immersion, Triage & PWA Wiring =====
+(function initEndgameAndTracks() {
+  const closeHudMenu = () => {
+    const m = byId('sl-hud-menu');
+    if (m) m.open = false;
+  };
+
+  function buildEndgameStats() {
+    const entries = tracker?.list?.() || [];
+    const outreach = tracker?.getOutreach?.() || [];
+    const g = tracker?.getGamification?.();
+    const xp = g?.xp || 0;
+    const level = xpToLevel(xp);
+    const hp = tracker?.getHunterState?.() || {};
+    const enhVals = Object.values(soloState?.gearEnhancements || {}).map(Number).filter(Number.isFinite);
+    return {
+      entries,
+      level,
+      xp,
+      hasResume: Boolean(resumeText.trim()),
+      totalEntries: entries.length,
+      appliedTotal: entries.filter(e => ['Applied', 'Interviewing', 'Offer'].includes(e.status)).length,
+      interviewsTotal: entries.filter(e => ['Interviewing', 'Offer'].includes(e.status)).length,
+      offersTotal: entries.filter(e => e.status === 'Offer').length,
+      outreachCount: outreach.length,
+      bossClears: Number(soloState?.bossClears) || 0,
+      streakDays: Number(g?.streak) || 0,
+      vaultCount: Array.isArray(resumeVault) ? resumeVault.length : 0,
+      guildName: hp.hunterGuild || '',
+      ownedGearCount: Array.isArray(soloState?.ownedGearIds) ? soloState.ownedGearIds.length : 0,
+      maxEnhance: enhVals.length ? Math.max(...enhVals) : 0,
+      hasRune: Object.keys(soloState?.weaponRunes || {}).length > 0,
+      towerClaimedFloor: Number(soloState?.towerClaimedFloor) || 0,
+    };
+  }
+
+  // #23 Rapid Flashcard Triage Deck
+  byId('fj-triage-btn')?.addEventListener('click', () => {
+    if (!currentMatches.length) {
+      showToast('Wait for live Dungeon Gates to finish scanning first');
+      return;
+    }
+    playSystemChime('unfold');
+    openTriageDeckModal({
+      matches: currentMatches,
+      describeJob: job => {
+        const pay = extractCompensation(job.description);
+        const payInfo = parseCompensationPhp(job.description);
+        const fit = profile ? analyzeJobFit(job, profile) : null;
+        const rate = getGateRating(fit, Boolean(profile));
+        const shift = detectPhShiftMeta(job)?.label || 'Hours unstated';
+        return {
+          pay: pay ? formatNormalizedPayBadge(pay, payInfo) : 'Pay not listed',
+          rankLabel: rate.percent !== null ? `${rate.tier.toUpperCase()}-RANK · ${rate.percent}%` : 'Unranked',
+          shift,
+          eligibility: jobEligibility(job).label,
+          location: formatJobLocation(job).short,
+        };
+      },
+      onSave: job => {
+        if (saveFromFindJobs(job)) showToast(`Saved "${job.title}" ✓`);
+      },
+      onApply: job => {
+        const url = externalUrl(job.applyUrl || job.url);
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        tracker.markApplied(job);
+        showToast(`Opened & marked "${job.title}" Applied ✓`);
+      },
+      onHide: job => hideListing(job),
+      onSnooze: job => {
+        findJobsTools.snoozeJob?.(job, 72);
+        renderResults();
+        showToast('Snoozed for 72h');
+      },
+      onForge: job => application.open(job),
+    });
+  });
+
+  // #33 Batch Open Top 5 & Export Study Packet
+  byId('fj-open-top5')?.addEventListener('click', () => {
+    const td = byId('fj-tools-dropdown');
+    if (td) td.open = false;
+    const top5 = currentMatches.slice(0, 5).map(m => m.job);
+    if (!top5.length) {
+      showToast('No matching quests to open');
+      return;
+    }
+    top5.forEach(j => {
+      saveFromFindJobs(j);
+      const u = externalUrl(j.applyUrl || j.url);
+      if (u) window.open(u, '_blank', 'noopener,noreferrer');
+    });
+    showToast(`Saved & launched top ${top5.length} quests ↗`);
+  });
+
+  byId('fj-export-study')?.addEventListener('click', () => {
+    const td = byId('fj-tools-dropdown');
+    if (td) td.open = false;
+    const top5 = currentMatches.slice(0, 5).map(m => m.job);
+    if (!top5.length) {
+      showToast('No matching quests to export');
+      return;
+    }
+    const md = [
+      `# GATEWORK — Top ${top5.length} Raid Study Packet (${getPhtDateString()})`,
+      ...top5.map((j, idx) => [
+        `\n## ${idx + 1}. ${j.title} — ${j.company || 'Employer'}`,
+        `- **Location:** ${formatJobLocation(j).short}`,
+        `- **Pay:** ${extractCompensation(j.description) || 'Not disclosed'}`,
+        `- **Apply URL:** ${externalUrl(j.applyUrl || j.url) || 'N/A'}`,
+        `\n${String(j.description || '').slice(0, 2200)}`,
+      ].join('\n')),
+    ].join('\n\n---\n');
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `gatework-study-packet-${getPhtDateString()}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1200);
+    showToast(`Exported Top ${top5.length} Study Packet (.md) ✓`);
+  });
+
+  // #76 & #77 Guild Leaderboard Tab & Guild Banner Save
+  byId('sl-lb-tabs')?.querySelectorAll('[data-lb-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeLeaderboardTab = btn.dataset.lbTab || 'hunters';
+      byId('sl-lb-tabs')?.querySelectorAll('[data-lb-tab]').forEach(b => {
+        const active = b === btn;
+        b.setAttribute('aria-selected', String(active));
+        b.setAttribute('aria-pressed', String(active));
+      });
+      if (latestLeaderboardData) renderLeaderboardView(latestLeaderboardData);
+      else loadLeaderboard();
+    });
+  });
+
+  byId('sl-guild-meta-save')?.addEventListener('click', async () => {
+    const crest = byId('sl-guild-crest-select')?.value || '⚔';
+    const motto = (byId('sl-guild-motto-input')?.value || '').trim().slice(0, 80);
+    soloState.guildCrest = crest;
+    soloState.guildMotto = motto;
+    saveSoloState({ sync: true });
+    if (account?.isSignedIn?.()) await account.flushSync?.();
+    playSystemChime('quest');
+    showToast('Saved Guild Crest & Motto ✓');
+    loadLeaderboard();
+  });
+
+  // #78 Hunter Titles Codex + #86 Chronicle + #95 Evolution Tree
+  byId('sl-titles-btn')?.addEventListener('click', () => {
+    closeHudMenu();
+    playSystemChime('unfold');
+    openHunterTitlesModal({
+      stats: buildEndgameStats(),
+      soloState,
+      hunterState: tracker?.getHunterState?.() || {},
+      onEquipTitle: nextTitle => {
+        soloState.equippedTitle = nextTitle;
+        saveSoloState({ sync: true });
+        tracker?.refreshIdentity?.();
+        updatePipelineStats();
+        playSystemChime('reward');
+        showToast(nextTitle ? `🏅 Equipped Title: "${nextTitle}"!` : 'Unequipped Hunter Title');
+      },
+      onOpenEvoMap: () => {
+        openEvolutionTreePreviewModal({ currentClass: tracker?.getHunterClass?.() || 'ASSASSIN' });
+      },
+    });
+  });
+
+  // #80 Demon Castle 100-Floor Career Tower
+  byId('sl-tower-btn')?.addEventListener('click', () => {
+    closeHudMenu();
+    playSystemChime('unfold');
+    openDemonCastleModal({
+      stats: buildEndgameStats(),
+      soloState,
+      onClaimFloor: floorObj => {
+        soloState.towerClaimedFloor = Math.max(soloState.towerClaimedFloor || 0, floorObj.floor);
+        soloState.bonusGold = (soloState.bonusGold || 0) + floorObj.gold;
+        if (floorObj.keyRank) {
+          const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+          soloState.dungeonKeys = { ...curK, [floorObj.keyRank]: (curK[floorObj.keyRank] || 0) + 1 };
+        }
+        saveSoloState({ sync: true });
+        playSystemChime('levelup');
+        triggerShockwave('#fbbf24');
+        showToast(`🏰 Floor ${floorObj.floor} Conquered! +${floorObj.gold} G${floorObj.keyRank ? ` & +1 ${floorObj.keyRank}-Key` : ''}!`);
+      },
+    });
+  });
+
+  // #81 & #82 Blacksmith Rune Anvil
+  byId('sl-anvil-btn')?.addEventListener('click', () => {
+    closeHudMenu();
+    playSystemChime('unfold');
+    openBlacksmithAnvilModal({
+      soloState,
+      getGold: () => getCurrentGoldInfo().gold,
+      onEnhanceGear: (itemId, nextLvl, cost) => {
+        const curGold = getCurrentGoldInfo().gold;
+        if (curGold < cost) {
+          playSystemChime('ping');
+          showToast(`Need ${cost - curGold} more Hunter Gold to temper to +${nextLvl}`);
+          return;
+        }
+        soloState.goldSpent = (soloState.goldSpent || 0) + cost;
+        soloState.gearEnhancements = { ...(soloState.gearEnhancements || {}), [itemId]: nextLvl };
+        saveSoloState({ sync: true });
+        tracker?.refreshIdentity?.();
+        playSystemChime('reward');
+        triggerShockwave('#fbbf24');
+        showToast(`🔨 Tempered ${GEAR_BY_ID[itemId]?.name || 'Gear'} to +${nextLvl}!`);
+      },
+      onSocketRune: (weaponId, rune) => {
+        const curGold = getCurrentGoldInfo().gold;
+        if (curGold < rune.price) {
+          playSystemChime('ping');
+          showToast(`Need ${rune.price - curGold} more Hunter Gold to socket ${rune.name}`);
+          return;
+        }
+        soloState.goldSpent = (soloState.goldSpent || 0) + rune.price;
+        soloState.weaponRunes = { ...(soloState.weaponRunes || {}), [weaponId]: rune.id };
+        saveSoloState({ sync: true });
+        tracker?.refreshIdentity?.();
+        playSystemChime('reward');
+        triggerShockwave('#38bdf8');
+        showToast(`${rune.icon} Socketed ${rune.name}!`);
+      },
+    });
+  });
+
+  // #79 Shadow Patrol Offline Recon
+  const launchPatrol = (hrs = 4) => {
+    const freshPool = (currentMatches.length ? currentMatches.map(m => m.job) : allJobs).slice(0, 3);
+    openShadowPatrolModal({
+      freshJobs: freshPool,
+      hoursAway: hrs,
+      onOpenJob: j => {
+        setActivePage('jobs');
+        viewListing(j);
+      },
+      onClaimPatrol: () => {
+        const todayPht = getPhtDateString();
+        if (soloState.lastPatrolDate === todayPht) {
+          showToast('Patrol bounty already claimed today');
+          return;
+        }
+        soloState.lastPatrolDate = todayPht;
+        grantScaledReward({ bonusGold: 8 });
+        saveSoloState({ sync: true });
+        playSystemChime('reward');
+        showToast('🌑 Claimed +8 G Shadow Patrol Bounty!');
+      },
+    });
+  };
+  byId('sl-patrol-btn')?.addEventListener('click', () => {
+    closeHudMenu();
+    playSystemChime('unfold');
+    launchPatrol(lastVisitTs ? Math.max(1, (Date.now() - lastVisitTs) / 3600000) : 4);
+  });
+  if (lastVisitTs > 0 && Date.now() - lastVisitTs >= 4 * 3600000 && !shadowPatrolShown) {
+    shadowPatrolShown = true;
+    setTimeout(() => {
+      if (!document.querySelector('dialog[open]') && allJobs.length) {
+        launchPatrol((Date.now() - lastVisitTs) / 3600000);
+      }
+    }, 3800);
+  }
+
+  // #99 & #103 System Diagnostics & 5-Point Restore
+  const launchDiagnostics = () => {
+    closeHudMenu();
+    byId('account-dialog')?.close?.();
+    playSystemChime('unfold');
+    openDiagnosticsAndRestoreModal({
+      account,
+      feedsCount: feeds.length + remoteBoardNames.length,
+      jobsCount: allJobs.length,
+      workerActive: Boolean(searchWorker),
+      onRestoreSnapshot: snapState => {
+        if (!snapState) return;
+        applyCloudWorkspaceState(snapState);
+        if (Array.isArray(snapState.applications)) tracker.replaceAll?.(snapState.applications);
+        account?.scheduleSync?.();
+        showToast('Restored workspace snapshot ✓');
+      },
+    });
+  };
+  byId('sl-diagnostics-btn')?.addEventListener('click', launchDiagnostics);
+  byId('account-open-diagnostics')?.addEventListener('click', launchDiagnostics);
+
+  // #87 Voice Announcer, #92 Sound Pack & #96 Streamer Privacy Blur
+  const voiceBtn = byId('sl-voice-toggle');
+  const syncVoiceBtn = () => {
+    const on = isVoiceAnnouncerEnabled();
+    voiceBtn?.setAttribute('aria-pressed', String(on));
+    if (voiceBtn) voiceBtn.textContent = on ? '🗣 Voice: On' : '🗣 Voice: Off';
+  };
+  syncVoiceBtn();
+  voiceBtn?.addEventListener('click', () => {
+    const next = setVoiceAnnouncerEnabled(!isVoiceAnnouncerEnabled());
+    syncVoiceBtn();
+    if (next) announceSystemVoice('System Voice Announcer online.');
+    showToast(next ? '🗣 System Voice Announcer ON' : '🗣 System Voice Announcer OFF');
+  });
+
+  const packBtn = byId('sl-soundpack-btn');
+  const syncPackBtn = () => {
+    const p = getSoundPack();
+    const label = p === 'monarch' ? 'Monarch' : p === 'minimal' ? 'Minimal' : 'Classic';
+    if (packBtn) packBtn.textContent = `🎹 ${label}`;
+  };
+  syncPackBtn();
+  packBtn?.addEventListener('click', () => {
+    const next = cycleSoundPack();
+    syncPackBtn();
+    playSystemChime('quest');
+    showToast(`HUD Sound Pack: ${next.toUpperCase()}`);
+  });
+
+  const blurBtn = byId('sl-privacy-blur-btn');
+  setPrivacyBlurEnabled(isPrivacyBlurEnabled());
+  const syncBlurBtn = () => {
+    const on = isPrivacyBlurEnabled();
+    blurBtn?.setAttribute('aria-pressed', String(on));
+    if (blurBtn) blurBtn.textContent = on ? '👁 Blur: On' : '👁 Blur: Off';
+  };
+  syncBlurBtn();
+  blurBtn?.addEventListener('click', () => {
+    const next = setPrivacyBlurEnabled(!isPrivacyBlurEnabled());
+    syncBlurBtn();
+    showToast(next ? '👁 Streamer Privacy Blur ON (emails, notes & résumé hidden)' : '👁 Streamer Privacy Blur OFF');
+  });
+
+  // #101 Device-Only Gemini Key Lock
+  const devGemCheck = byId('account-device-only-gemini');
+  if (devGemCheck) {
+    try { devGemCheck.checked = localStorage.getItem('gatework-device-only-gemini') === '1'; } catch {}
+    devGemCheck.addEventListener('change', () => {
+      try { localStorage.setItem('gatework-device-only-gemini', devGemCheck.checked ? '1' : '0'); } catch {}
+      account?.scheduleSync?.();
+      showToast(devGemCheck.checked ? '🔒 Gemini key locked to this device only' : '☁ Gemini key cloud sync enabled');
+    });
+  }
+
+  // #102 Mobile Sticky Bottom HUD Navigation Bar
+  byId('sl-mobile-bottom-nav')?.querySelectorAll('[data-mobile-nav]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.mobileNav;
+      if (target === 'modules') {
+        const hud = byId('sl-hud-menu');
+        if (hud) {
+          hud.open = !hud.open;
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+      setActivePage(target);
+      byId('sl-mobile-bottom-nav')?.querySelectorAll('[data-mobile-nav]').forEach(b => {
+        if (b === btn) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+    });
+  });
+
+  // #84 Emergency Quest Flash Challenge (Once per PHT day)
+  const emBanner = byId('sl-emergency-banner');
+  const checkEmergencyQuest = () => {
+    if (!emBanner || soloState.emergencyClaimedDate === getPhtDateString() || !currentMatches.length) return;
+    const target = currentMatches[0]?.job;
+    if (!target) return;
+    emBanner.hidden = false;
+    emBanner.replaceChildren(
+      element('strong', '🚨 [ EMERGENCY QUEST ] FLASH GATE BREAK:'),
+      element('span', `${target.title} @ ${target.company || 'Employer'} — Inspect & Save for +25 G & +1 B-Key!`),
+      button('⚡ Claim Raid', () => {
+        saveFromFindJobs(target);
+        viewListing(target);
+        soloState.emergencyClaimedDate = getPhtDateString();
+        soloState.bonusGold = (soloState.bonusGold || 0) + 25;
+        const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+        soloState.dungeonKeys = { ...curK, B: (curK.B || 0) + 1 };
+        saveSoloState({ sync: true });
+        emBanner.hidden = true;
+        playSystemChime('levelup');
+        triggerShockwave('#f43f5e');
+        showToast('🚨 Emergency Quest Cleared! +25 🪙 Gold & +1 B-Rank Key!');
+      }, 'mini-pill primary'),
+      button('×', () => { emBanner.hidden = true; }, 'mini-pill')
+    );
+  };
+  setTimeout(checkEmergencyQuest, 4500);
+
+  // #98 & #105 Fetch Edge Snapshot / Global Admin Broadcast Banner
+  const bcBanner = byId('sl-broadcast-banner');
+  const renderBroadcast = msg => {
+    if (!bcBanner) return;
+    const clean = String(msg || '').trim();
+    if (!clean) {
+      bcBanner.hidden = true;
+      bcBanner.replaceChildren();
+      return;
+    }
+    bcBanner.hidden = false;
+    bcBanner.replaceChildren(
+      element('strong', '📡 [ ASSOCIATION BROADCAST ]'),
+      element('span', clean),
+      button('×', () => { bcBanner.hidden = true; }, 'mini-pill')
+    );
+    const adminIn = byId('sl-admin-broadcast-input');
+    if (adminIn && !adminIn.value) adminIn.value = clean;
+  };
+  fetch('/api/feeds-snapshot', { credentials: 'same-origin' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(d => {
+      if (d?.broadcast) renderBroadcast(d.broadcast);
+    })
+    .catch(() => {});
+
+  const saveAdminBroadcast = async text => {
+    if (!account?.isAdmin?.()) return;
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'set-broadcast', message: text }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        renderBroadcast(data.broadcast);
+        showToast(data.broadcast ? '📡 Published Global Broadcast Banner ✓' : 'Broadcast Banner cleared');
+      }
+    } catch {
+      showToast('Unable to update broadcast banner');
+    }
+  };
+  byId('sl-admin-broadcast-save')?.addEventListener('click', () => {
+    saveAdminBroadcast(byId('sl-admin-broadcast-input')?.value || '');
+  });
+  byId('sl-admin-broadcast-clear')?.addEventListener('click', () => {
+    const inp = byId('sl-admin-broadcast-input');
+    if (inp) inp.value = '';
+    saveAdminBroadcast('');
+  });
+
+  // #97 Register PWA Service Worker safely on HTTPS / localhost
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 })();

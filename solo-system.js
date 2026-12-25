@@ -242,6 +242,13 @@ export function defaultSoloState(todayPht = getPhtDateString()) {
     jejuClaimedWeek: '',
     orbBestGrade: '',
     lastSRankReconDate: '',
+    equippedTitle: '',
+    guildMotto: '',
+    guildCrest: '⚔',
+    towerClaimedFloor: 0,
+    gearEnhancements: {},
+    weaponRunes: {},
+    emergencyClaimedDate: '',
     daily: {
       date: todayPht,
       reviewed: 0,
@@ -299,6 +306,28 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
     jejuClaimedWeek: typeof raw.jejuClaimedWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.jejuClaimedWeek) ? raw.jejuClaimedWeek : '',
     orbBestGrade: typeof raw.orbBestGrade === 'string' ? raw.orbBestGrade.slice(0, 24) : '',
     lastSRankReconDate: typeof raw.lastSRankReconDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastSRankReconDate) ? raw.lastSRankReconDate : '',
+    equippedTitle: typeof raw.equippedTitle === 'string' ? raw.equippedTitle.trim().slice(0, 60) : '',
+    guildMotto: typeof raw.guildMotto === 'string' ? raw.guildMotto.trim().slice(0, 80) : '',
+    guildCrest: typeof raw.guildCrest === 'string' && raw.guildCrest.trim() ? raw.guildCrest.trim().slice(0, 8) : '⚔',
+    towerClaimedFloor: Math.max(0, Math.min(100, Math.floor(Number(raw.towerClaimedFloor) || 0))),
+    gearEnhancements: (() => {
+      if (!raw.gearEnhancements || typeof raw.gearEnhancements !== 'object') return {};
+      const out = {};
+      for (const [k, v] of Object.entries(raw.gearEnhancements)) {
+        const lvl = Math.max(0, Math.min(5, Math.floor(Number(v) || 0)));
+        if (lvl > 0) out[String(k).slice(0, 40)] = lvl;
+      }
+      return out;
+    })(),
+    weaponRunes: (() => {
+      if (!raw.weaponRunes || typeof raw.weaponRunes !== 'object') return {};
+      const out = {};
+      for (const [k, v] of Object.entries(raw.weaponRunes)) {
+        if (typeof v === 'string' && v.trim()) out[String(k).slice(0, 40)] = v.trim().slice(0, 24);
+      }
+      return out;
+    })(),
+    emergencyClaimedDate: typeof raw.emergencyClaimedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.emergencyClaimedDate) ? raw.emergencyClaimedDate : '',
     daily: sameDay
       ? {
           date: todayPht,
@@ -382,13 +411,17 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
       const ctx = getSharedCtx();
       if (!ctx) return;
       const now = ctx.currentTime;
+      let pack = 'classic';
+      try { pack = localStorage.getItem('gatework-sound-pack') || 'classic'; } catch {}
+      const pitchMult = pack === 'monarch' ? 0.68 : pack === 'minimal' ? 1.18 : 1;
+      const volMult = pack === 'minimal' ? 0.55 : pack === 'monarch' ? 1.12 : 1;
       const playNote = (freq, start, dur, type = 'sine', vol = 0.045) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now + start);
+        osc.type = pack === 'minimal' && type === 'sawtooth' ? 'sine' : type;
+        osc.frequency.setValueAtTime(freq * pitchMult, now + start);
         gain.gain.setValueAtTime(0.0001, now + start);
-        gain.gain.exponentialRampToValueAtTime(vol, now + start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(vol * volMult, now + start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -895,10 +928,45 @@ export function renderManaRadar(container, matches, opts = {}) {
     if (modeTabsHtml) {
       const bar = document.createElement('div');
       bar.className = 'sl-radar-head';
-      bar.innerHTML = `<strong>🌍 WORLD GATE RADAR</strong>${modeTabsHtml}`;
+      const tzActive = localStorage.getItem('gatework-world-tz-bands') === '1';
+      bar.innerHTML = `<strong>🌍 WORLD GATE RADAR</strong><button type="button" class="mini-pill${tzActive ? ' is-active' : ''}" data-world-tz-toggle="1" aria-pressed="${tzActive}" title="Overlay Manila (PHT) timezone offset bands across the globe">🕒 PHT Zones</button>${modeTabsHtml}`;
       bar.querySelectorAll('[data-radar-mode]').forEach(btn => {
         btn.addEventListener('click', () => onMode?.(btn.dataset.radarMode));
       });
+      bar.querySelector('[data-radar-unviewed]')?.addEventListener('click', () => onToggleUnviewed?.(!unviewedOnly));
+      bar.querySelector('[data-world-tz-toggle]')?.addEventListener('click', e => {
+        const next = localStorage.getItem('gatework-world-tz-bands') !== '1';
+        try { localStorage.setItem('gatework-world-tz-bands', next ? '1' : '0'); } catch {}
+        e.currentTarget.classList.toggle('is-active', next);
+        e.currentTarget.setAttribute('aria-pressed', String(next));
+        worldApi.root.classList.toggle('show-pht-bands', next);
+        let bandStrip = worldApi.root.querySelector('.sl-world-tz-strip');
+        if (next && !bandStrip) {
+          bandStrip = document.createElement('div');
+          bandStrip.className = 'sl-world-tz-strip';
+          bandStrip.innerHTML = `
+            <span>🌙 Americas (-15h to -12h PHT · Graveyard)</span>
+            <span>🌆 UK / Europe (-8h to -6h PHT · Mid-Shift)</span>
+            <span class="is-ph">☀ PH / APAC (+0h PHT · Daytime)</span>
+            <span>☀ AU / NZ (+2h to +4h PHT · Morning)</span>
+          `;
+          worldApi.root.prepend(bandStrip);
+        } else if (!next && bandStrip) {
+          bandStrip.remove();
+        }
+      });
+      if (tzActive) {
+        worldApi.root.classList.add('show-pht-bands');
+        const bandStrip = document.createElement('div');
+        bandStrip.className = 'sl-world-tz-strip';
+        bandStrip.innerHTML = `
+          <span>🌙 Americas (-15h to -12h PHT · Graveyard)</span>
+          <span>🌆 UK / Europe (-8h to -6h PHT · Mid-Shift)</span>
+          <span class="is-ph">☀ PH / APAC (+0h PHT · Daytime)</span>
+          <span>☀ AU / NZ (+2h to +4h PHT · Morning)</span>
+        `;
+        worldApi.root.prepend(bandStrip);
+      }
       container.append(bar);
     }
     container.append(worldApi.root);
@@ -1005,9 +1073,9 @@ export function renderManaRadar(container, matches, opts = {}) {
 
   container.innerHTML = `
       <div class="sl-radar-dish" aria-label="Live Mana Gate Radar">
-        <div class="sl-radar-ring r1"></div>
-        <div class="sl-radar-ring r2"></div>
-        <div class="sl-radar-ring r3"></div>
+        <div class="sl-radar-ring r1" data-radar-ring-rank="B" title="Outer Ring: Click to lock B-Rank Gates"></div>
+        <div class="sl-radar-ring r2" data-radar-ring-rank="A" title="Middle Ring: Click to lock A-Rank Gates"></div>
+        <div class="sl-radar-ring r3" data-radar-ring-rank="S" title="Inner Core: Click to lock S-Rank Gates"></div>
         <div class="sl-radar-cross"></div>
         <div class="sl-radar-sweep"></div>
         ${blipsHtml}
@@ -1019,7 +1087,7 @@ export function renderManaRadar(container, matches, opts = {}) {
           <span class="sl-radar-counts">${countsHeadline}</span>
           ${modeTabsHtml}
         </div>
-        <p id="sl-radar-readout">${anyRanked ? 'Hover a blip to preview · Click a rank pill below to filter the quest list.' : 'Upload your résumé in Résumé Vault above to unlock S/A/B/C match ranks.'}</p>
+        <p id="sl-radar-readout">${anyRanked ? 'Hover a blip to preview · Click a ring or rank pill below to lock the quest list.' : 'Upload your résumé in Résumé Vault above to unlock S/A/B/C match ranks.'}</p>
         ${legendHtml}
       </div>
     `;
@@ -1037,6 +1105,17 @@ export function renderManaRadar(container, matches, opts = {}) {
       onRankFilter?.(target === activeRank ? 'all' : target);
     });
   });
+  if (anyRanked) {
+    container.querySelectorAll('[data-radar-ring-rank]').forEach(ring => {
+      ring.style.pointerEvents = 'auto';
+      ring.style.cursor = 'pointer';
+      ring.addEventListener('click', e => {
+        if (e.target !== ring) return;
+        const target = ring.dataset.radarRingRank;
+        onRankFilter?.(target === activeRank ? 'all' : target);
+      });
+    });
+  }
 
   const readout = container.querySelector('#sl-radar-readout');
   const tooltip = container.querySelector('.sl-radar-tooltip');

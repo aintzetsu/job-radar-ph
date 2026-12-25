@@ -1333,6 +1333,21 @@ function keywordScore(job, keyword, searchScope) {
 }
 
 function keywordScoreSingle(job, keyword, searchScope) {
+  const trimmedKw = String(keyword || '').trim();
+  const regexMatch = trimmedKw.match(/^\/(.{1,120})\/([i]?)$/);
+  if (regexMatch) {
+    try {
+      const rx = new RegExp(regexMatch[1], 'i');
+      if (searchScope === 'title') return rx.test(job.title || '') ? 16 : 0;
+      if (searchScope === 'employer') return rx.test(job.company || '') ? 16 : 0;
+      if (searchScope === 'skill') return rx.test(job.description || '') ? 16 : 0;
+      if (rx.test(job.title || '')) return 16;
+      if (rx.test(job.company || '')) return 10;
+      return rx.test(job.description || '') ? 6 : 0;
+    } catch {
+      return 0;
+    }
+  }
   const phrases = [];
   const wildcards = [];
   const stripped = String(keyword)
@@ -2130,6 +2145,7 @@ export function selectJobs(
     minPayPhp = 0,
     hasPayOnly = false,
     phExplicitOnly = false,
+    phHub = 'all',
     hiddenIds = null,
     profile = null,
     sort = 'match',
@@ -2158,6 +2174,7 @@ export function selectJobs(
       if (!matchesSourceFilter(job, source)) return false;
       if (workMode === 'remote' && !isRemoteJob(job)) return false;
       if (workMode === 'onsite' && isRemoteJob(job)) return false;
+      if (phHub && phHub !== 'all' && !matchesPhHybridHub(job, phHub)) return false;
       if (!matchesVoiceSetup(job, voiceMode)) return false;
       if (!matchesTimezone(job, timezone)) return false;
       if (!matchesLevel(job, level)) return false;
@@ -2224,4 +2241,172 @@ export function selectJobs(
       }
       return sort === 'recent' ? byDate || byMatch : byMatch || byDate;
     });
+}
+
+// ===== Track 2 & 3 Deep Recon Signals (#12, #15–#21, #24) =====
+
+const PH_HUB_PATTERNS = {
+  bgc: /\b(?:bgc|bonifacio\s+global\s+city|taguig|mckinley\s+hill|uptown\s+bonifacio)\b/i,
+  makati: /\b(?:makati|ayala\s+avenue|salcedo|legaspi\s+village)\b/i,
+  ortigas: /\b(?:ortigas|pasig|mandaluyong|shaw\s+boulevard|bridgetowne)\b/i,
+  qc: /\b(?:quezon\s+city|eastwood|vertis\s+north|up\s+ayala\s+technohub|cubao)\b/i,
+  alabang: /\b(?:alabang|muntinlupa|filinvest|northgate)\b/i,
+  cebu: /\b(?:cebu|it\s+park|cebu\s+business\s+park|mandaue|lapu-?lapu)\b/i,
+  clark: /\b(?:clark|angeles\s+city|pampanga|subic)\b/i,
+  davao: /\b(?:davao)\b/i,
+};
+
+export function matchesPhHybridHub(job, hub = 'all') {
+  if (!hub || hub === 'all') return true;
+  const re = PH_HUB_PATTERNS[String(hub).toLowerCase()];
+  if (!re) return true;
+  return re.test(`${job?.location || ''} ${job?.title || ''} ${job?.description || ''}`);
+}
+
+/** #17 Secret Code-Word / Attention-Check Trap Detector inside job descriptions. */
+export function detectSecretCodeWord(job) {
+  const desc = String(job?.description || '');
+  if (!desc) return null;
+  const patterns = [
+    /(?:include|mention|write|put|type|start(?:\s+your\s+(?:cover\s+letter|application|response))?\s+with|add)\s+(?:the\s+)?(?:secret\s+)?(?:word|phrase|code|keyword|subject(?:\s+line)?)\s*[:“"']?\s*["“']([A-Za-z0-9 _!#-]{2,36})["”']/i,
+    /(?:[Ii]nclude|[Mm]ention|[Ww]rite|[Pp]ut|[Tt]ype)\s+the\s+(?:[Ss]ecret\s+)?(?:word|code|keyword)\s+([A-Z0-9_-]{3,24})\b/,
+    /["“']([A-Za-z0-9]{3,24})["”']\s+in\s+(?:the\s+first\s+line|your\s+cover\s+letter|your\s+application|the\s+subject\s+line)/i,
+  ];
+  for (const re of patterns) {
+    const m = desc.match(re);
+    if (m && m[1]) {
+      const word = m[1].trim();
+      if (!/^(?:resume|cv|cover letter|portfolio|salary|pdf)$/i.test(word)) {
+        return { codeWord: word, hint: `ATS Attention Check: include "${word}" in your application / cover letter!` };
+      }
+    }
+  }
+  return null;
+}
+
+/** #16 Apply-Effort & Friction Timer Estimator. */
+export function estimateApplyEffort(job) {
+  const text = `${job?.title || ''} ${job?.description || ''}`;
+  const url = String(job?.applyUrl || job?.url || '').toLowerCase();
+  const hasVideoOrTest = /\b(?:loom\s+video|video\s+introduction|record\s+a\s+(?:\d+-?\s*min(?:ute)?\s+)?video|voice\s+recording|vocaroo|take-?home\s+(?:test|assignment|challenge)|paid\s+trial\s+task|complete\s+(?:an?\s+)?assessment)\b/i.test(text);
+  const codeTrap = detectSecretCodeWord(job);
+  if (hasVideoOrTest) {
+    return { tier: 'heavy', minutes: 20, label: '🎥 ~20m · Video / Test Req', detail: 'Mentions a Loom/audio intro or skills assessment.' };
+  }
+  if (/myworkdayjobs\.com|taleo\.net|icims\.com|brassring/i.test(url)) {
+    return { tier: 'medium', minutes: 12, label: '📝 ~12m · Account Portal', detail: 'Enterprise ATS (Workday/iCIMS/Taleo) requires portal account creation.' };
+  }
+  if (/ashbyhq\.com|lever\.co|greenhouse\.io|grnh\.se|workable\.com/i.test(url) && !codeTrap) {
+    return { tier: 'fast', minutes: 2, label: '⚡ ~2m Quick Apply', detail: '1-page direct ATS form — fast résumé + link upload.' };
+  }
+  return { tier: 'standard', minutes: 6, label: codeTrap ? '🔑 ~6m · Code-Word Check' : '📋 ~5m Standard Apply', detail: codeTrap ? codeTrap.hint : 'Standard employer application form.' };
+}
+
+/** #19 Company Stage & Employer Archetype Classifier. */
+export function classifyCompanyStage(job) {
+  const co = `${job?.company || ''} ${job?.source || ''}`;
+  const desc = String(job?.description || '');
+  if (AI_VENDOR_RE.test(co) || /\b(?:rlhf|llm\s+training|ai\s+data\s+trainer|model\s+evaluation)\b/i.test(desc)) {
+    return { kind: 'ai-lab', label: '🤖 AI Lab / Data Vendor' };
+  }
+  if (/\b(?:concentrix|taskus|alorica|teleperformance|sutherland|foundever|telus|cloudstaff|booth|bruntwork|cyberbacker|accenture)\b/i.test(co)) {
+    return { kind: 'bpo-eor', label: '🇵🇭 PH BPO / EOR Hub' };
+  }
+  if (/\b(?:y\s+combinator|yc\s+[wsf]\d{2}|series\s+[abc]\b|seed-stage|fast-growing\s+startup|early-stage\s+startup)\b/i.test(desc)) {
+    return { kind: 'startup', label: '🚀 VC-Backed Startup' };
+  }
+  if (/\b(?:non-?profit|501\(c\)\(3\)|wikimedia|mozilla|foundation|ngo)\b/i.test(`${co} ${desc}`)) {
+    return { kind: 'nonprofit', label: '🏛 Mission / Nonprofit' };
+  }
+  return { kind: 'enterprise', label: '🏢 Tech / Global Employer' };
+}
+
+/** #20 Contract Duration & Weekly Hours Extractor. */
+export function extractHoursAndDuration(job) {
+  const text = `${job?.title || ''} ${job?.kind || ''} ${job?.description || ''}`;
+  const pills = [];
+  const hrsMatch = text.match(/\b(\d{1,2})\s*(?:[-–to]+\s*(\d{1,2}))?\s*(?:hrs?|hours?)\s*(?:\/|per|a)\s*week\b/i);
+  if (hrsMatch) {
+    const lo = Number(hrsMatch[1]);
+    const hi = Number(hrsMatch[2] || lo);
+    if (hi <= 30) pills.push(`⏱ Part-Time (${hrsMatch[2] ? `${lo}–${hi}` : lo}h/wk)`);
+    else pills.push(`⏱ Full-Time (${hrsMatch[2] ? `${lo}–${hi}` : lo}h/wk)`);
+  } else if (/\bpart[\s-]?time\b/i.test(text)) {
+    pills.push('⏱ Part-Time');
+  }
+  const durMatch = text.match(/\b(\d{1,2})\s*[-–]?\s*months?\s+(?:contract|engagement|project|fixed-term)\b/i);
+  if (durMatch) pills.push(`📅 ${durMatch[1]}-Mo Contract`);
+  if (/\b(?:self-paced|choose\s+your\s+own\s+hours|work\s+whenever\s+you\s+want|no\s+minimum\s+hours)\b/i.test(text)) {
+    pills.push('🌿 Self-Paced Hours');
+  }
+  return pills;
+}
+
+/** #21 Visa / Relocation Abroad vs. Remote-From-PH Separator. */
+export function detectRelocationVsPhRemote(job) {
+  const text = `${job?.title || ''} ${job?.location || ''} ${job?.description || ''}`;
+  if (/\b(?:relocation\s+(?:package|assistance|support|provided|to\s+[a-z]+)|visa\s+sponsorship\s+(?:available|provided)|willing\s+to\s+relocate\s+to)\b/i.test(text) && !isRemoteJob(job)) {
+    return { kind: 'relocate', label: '✈️ Relocation / Visa Abroad' };
+  }
+  if (isRemoteJob(job) && countryPattern.test(text)) {
+    return { kind: 'ph-remote', label: '🏠 Remote from PH' };
+  }
+  return null;
+}
+
+/** #12 Employer Hiring Velocity & Evergreen Repost Detector. */
+export function computeEmployerVelocity(job, openCount = 1, now = Date.now()) {
+  const ageDays = job?.date ? Math.max(0, (now - job.date) / 86400000) : 0;
+  if (openCount >= 5 && ageDays <= 14) {
+    return { kind: 'hot', label: `🔥 High Velocity (${openCount} open)` };
+  }
+  if (ageDays >= 32 || /\b(?:talent\s+pool|evergreen|rolling\s+basis|continuous\s+hiring)\b/i.test(`${job?.title || ''} ${job?.description || ''}`)) {
+    return { kind: 'repost', label: '♻ Evergreen / Rolling' };
+  }
+  return null;
+}
+
+/** #18 "3 More Gates Like This" Similar Open Roles Recommender. */
+export function findSimilarOpenJobs(targetJob, pool = [], limit = 3) {
+  if (!targetJob || !Array.isArray(pool) || pool.length < 2) return [];
+  const baseWords = new Set(usefulWords(`${targetJob.title || ''} ${(targetJob.description || '').slice(0, 600)}`));
+  const titleWords = new Set(usefulWords(targetJob.title || ''));
+  const scored = [];
+  for (const candidate of pool) {
+    if (!candidate || candidate.id === targetJob.id) continue;
+    let score = 0;
+    for (const w of usefulWords(candidate.title || '')) {
+      if (titleWords.has(w)) score += 6;
+      else if (baseWords.has(w)) score += 2;
+    }
+    if (isRemoteJob(candidate) === isRemoteJob(targetJob)) score += 2;
+    if (candidate.company && candidate.company !== targetJob.company) score += 1;
+    if (score >= 6) scored.push({ job: candidate, score });
+  }
+  scored.sort((a, b) => b.score - a.score || (b.job.date || 0) - (a.job.date || 0));
+  return scored.slice(0, limit).map(x => x.job);
+}
+
+/** #24 24-Hour Manila (PHT) Overlap Window Calculator (returns active hours 0..23 in PHT). */
+export function computePhtShiftWindow(job) {
+  const text = `${job?.title || ''} ${job?.location || ''} ${job?.description || ''}`;
+  if (/\b(?:async|asynchronous|self-paced|choose\s+your\s+own\s+hours|flexible\s+schedule|any\s+timezone)\b/i.test(text)) {
+    return { mode: 'async', label: '⚡ Async / Self-Scheduled (Any PHT Hour)', activeHours: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], sleepSafe: true };
+  }
+  if (/\b(?:pst|pdt|pacific\s+time|california\s+hours|us\s+west)\b/i.test(text)) {
+    return { mode: 'us-west', label: '🌙 US Pacific · ~12:00 AM – 8:00 AM PHT', activeHours: [0, 1, 2, 3, 4, 5, 6, 7], sleepSafe: false };
+  }
+  if (/\b(?:est|edt|eastern\s+time|new\s+york\s+hours|us\s+east)\b/i.test(text)) {
+    return { mode: 'us-east', label: '🌙 US Eastern · ~9:00 PM – 5:00 AM PHT', activeHours: [21, 22, 23, 0, 1, 2, 3, 4], sleepSafe: false };
+  }
+  if (/\b(?:cst|cdt|central\s+time|mst|mdt)\b/i.test(text)) {
+    return { mode: 'us-central', label: '🌙 US Central · ~10:00 PM – 6:00 AM PHT', activeHours: [22, 23, 0, 1, 2, 3, 4, 5], sleepSafe: false };
+  }
+  if (/\b(?:cet|cest|uk\s+hours|gmt\s*[+-]?[01]\b|bst|london|european\s+hours)\b/i.test(text)) {
+    return { mode: 'eu-uk', label: '🌆 UK / Europe · ~3:00 PM – 11:00 PM PHT', activeHours: [15, 16, 17, 18, 19, 20, 21, 22], sleepSafe: true };
+  }
+  if (/\b(?:aest|aed|sydney|melbourne|australian\s+hours)\b/i.test(text)) {
+    return { mode: 'au', label: '☀ Australia · ~7:00 AM – 3:00 PM PHT', activeHours: [7, 8, 9, 10, 11, 12, 13, 14], sleepSafe: true };
+  }
+  return { mode: 'ph-day', label: '☀ PH / APAC Daytime · ~9:00 AM – 6:00 PM PHT', activeHours: [9, 10, 11, 12, 13, 14, 15, 16, 17], sleepSafe: true };
 }

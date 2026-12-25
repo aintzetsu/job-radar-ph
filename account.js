@@ -53,9 +53,13 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
 
   const statusEl = document.getElementById('account-status-msg');
 
+  const LOCAL_DIRTY_KEY = 'gatework-local-dirty-at';
+  const SNAPSHOTS_KEY = 'gatework-restore-snapshots-v1';
+
   let state = {
     configured: { db: false, email: false },
     backendReachable: false,
+    sessionChecked: false,
     user: null,
     challengeId: '',
     pendingEmail: '',
@@ -66,6 +70,28 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
   };
   let cooldownTimer = null;
   let syncTimer = null;
+
+  function recordRestoreSnapshot(snapState, label = 'Auto-sync') {
+    try {
+      const prev = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]');
+      const list = Array.isArray(prev) ? prev : [];
+      const appsCount = Array.isArray(snapState?.applications) ? snapState.applications.length : 0;
+      const xpBonus = Number(snapState?.filters?.soloSystem?.bonusXp) || 0;
+      const sig = `${appsCount}:${xpBonus}:${(snapState?.resumeText || '').length}:${snapState?.filters?.hunterProfile?.hunterClass || ''}`;
+      if (list[0]?.sig === sig) return;
+      list.unshift({
+        id: `snap_${Date.now()}`,
+        savedAt: new Date().toISOString(),
+        label,
+        sig,
+        appsCount,
+        xpBonus,
+        hunterClass: snapState?.filters?.hunterProfile?.hunterClass || 'ASSASSIN',
+        state: snapState,
+      });
+      localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(list.slice(0, 5)));
+    } catch {}
+  }
 
   function setStatus(message, tone = '') {
     if (!statusEl) return;
@@ -169,6 +195,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     onStatusChange?.({
       ...extra,
       authenticated: signedIn,
+      sessionChecked: state.sessionChecked,
       user: state.user,
       syncState: state.syncState,
       lastSyncedAt: state.lastSyncedAt,
@@ -238,11 +265,12 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     updateControls();
 
     try {
+      const snapshotToSave = getLocalState();
       const response = await fetch('/api/sync', {
         method: 'PUT',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, state: getLocalState() }),
+        body: JSON.stringify({ mode, state: snapshotToSave }),
       });
       const payload = await readJsonSafe(response);
       if (response.status === 401) {
@@ -257,6 +285,8 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         return false;
       }
 
+      try { localStorage.removeItem(LOCAL_DIRTY_KEY); } catch {}
+      recordRestoreSnapshot(snapshotToSave, mode === 'merge' ? 'Cloud merge' : 'Cloud sync');
       state.syncState = 'synced';
       state.lastSyncedAt = payload.updatedAt || new Date().toISOString();
       if (mode === 'merge' && payload.state) {
@@ -292,6 +322,13 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         await syncWorkspace('merge');
         return;
       }
+      let dirtyTs = 0;
+      try { dirtyTs = Number(localStorage.getItem(LOCAL_DIRTY_KEY) || 0); } catch {}
+      const cloudTs = Date.parse(payload.updatedAt) || 0;
+      if (dirtyTs > 0 && dirtyTs > cloudTs - 1500) {
+        await syncWorkspace('merge');
+        return;
+      }
       state.hydrating = true;
       try {
         applyCloudState(payload.state);
@@ -311,6 +348,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     try {
       const response = await fetch('/api/auth', { credentials: 'same-origin' });
       const payload = await readJsonSafe(response);
+      state.sessionChecked = true;
       if (!payload || !payload.ok) {
         state.backendReachable = false;
         updateControls();
@@ -323,6 +361,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
       updateControls();
       if (state.user) await hydrateFromCloud();
     } catch {
+      state.sessionChecked = true;
       state.backendReachable = false;
       updateControls();
     }
@@ -461,18 +500,60 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     setStatus('Signed out. Guest mode active (account-bound Hunter profile remains saved on your account).');
   });
 
+  function flushKeepaliveOnHide() {
+    if (!state.user || state.hydrating || !syncTimer) return;
+    clearTimeout(syncTimer);
+    syncTimer = null;
+    try {
+      fetch('/api/sync', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'replace', state: getLocalState() }),
+      }).then(r => {
+        if (r?.ok) {
+          try { localStorage.removeItem(LOCAL_DIRTY_KEY); } catch {}
+        }
+      }).catch(() => {});
+    } catch {}
+  }
+  window.addEventListener('pagehide', flushKeepaliveOnHide);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushKeepaliveOnHide();
+  });
+
   updateControls();
   checkSession();
 
   return {
     scheduleSync() {
       if (!state.user || state.hydrating) return;
+      try { localStorage.setItem(LOCAL_DIRTY_KEY, String(Date.now())); } catch {}
       clearTimeout(syncTimer);
       state.syncState = 'syncing';
       updateSummaryTiles();
       syncTimer = setTimeout(() => {
+        syncTimer = null;
         syncWorkspace('replace');
-      }, 750);
+      }, 450);
+    },
+    async flushSync() {
+      if (!state.user || state.hydrating) return false;
+      if (syncTimer) {
+        clearTimeout(syncTimer);
+        syncTimer = null;
+      }
+      return await syncWorkspace('replace');
+    },
+    hasPendingSync: () => Boolean(syncTimer),
+    getRestoreSnapshots: () => {
+      try {
+        const list = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]');
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
     },
     isSignedIn: () => Boolean(state.user),
     isAdmin: () => Boolean(state.user?.isAdmin),

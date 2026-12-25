@@ -1,0 +1,25 @@
+{
+  "name": "GATEWORK — Hunter Job System",
+  "short_name": "GATEWORK",
+  "description": "Scan live Philippine and remote employer dungeon gates, match your résumé, forge tailored applications, and level up your career pipeline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#040812",
+  "theme_color": "#040812",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='38' fill='%23050a14'/%3E%3Cpolygon points='96,18 174,96 96,174 18,96' fill='none' stroke='%2338c6ff' stroke-width='12'/%3E%3Cpolygon points='96,52 140,96 96,140 52,96' fill='%2338c6ff' fill-opacity='0.28' stroke='%239ee6ff' stroke-width='8'/%3E%3Ccircle cx='96' cy='96' r='16' fill='%23ffffff'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23050a14'/%3E%3Cpolygon points='256,48 464,256 256,464 48,256' fill='none' stroke='%2338c6ff' stroke-width='28'/%3E%3Cpolygon points='256,136 376,256 256,376 136,256' fill='%2338c6ff' fill-opacity='0.28' stroke='%239ee6ff' stroke-width='18'/%3E%3Ccircle cx='256' cy='256' r='42' fill='%23ffffff'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

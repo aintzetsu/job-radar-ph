@@ -119,8 +119,35 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
   const moreOptions = node('div', '', 'fj-more-view-options');
   moreViews.append(moreSummary, moreOptions);
   const viewButtons = new Map();
-  for (const [id, label] of [['all', 'All'], ['pools', 'Talent pools'], ['changes', 'Since last visit'], ['recheck', 'Needs recheck']]) {
-    const secondary = id === 'changes' || id === 'recheck';
+  const snoozeKey = 'gatework-snoozed-jobs-v1';
+  function readSnoozed() {
+    try {
+      const obj = JSON.parse(localStorage.getItem(snoozeKey) || '{}');
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch {
+      return {};
+    }
+  }
+  function snoozeJob(job, hours = 72) {
+    if (!job?.id) return;
+    const map = readSnoozed();
+    map[job.id] = Date.now() + hours * 3600000;
+    try { localStorage.setItem(snoozeKey, JSON.stringify(map)); } catch {}
+    onChange();
+  }
+  function unsnoozeJob(jobId) {
+    const map = readSnoozed();
+    delete map[jobId];
+    try { localStorage.setItem(snoozeKey, JSON.stringify(map)); } catch {}
+    onChange();
+  }
+  function isActivelySnoozed(job) {
+    const until = Number(readSnoozed()[job?.id] || 0);
+    return until > Date.now();
+  }
+
+  for (const [id, label] of [['all', 'All'], ['pools', 'Talent pools'], ['changes', 'Since last visit'], ['recheck', 'Needs recheck'], ['snoozed', '⏰ Snoozed']]) {
+    const secondary = id === 'changes' || id === 'recheck' || id === 'snoozed';
     const toggle = button(label, () => {
       if (secondary) {
         moreViews.open = false;
@@ -167,7 +194,7 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
     openCompare.textContent = compared.size ? `Compare jobs (${compared.size}/3)` : 'Compare jobs';
     openCompare.hidden = compared.size === 0;
     openCompare.disabled = compared.size < 2;
-    const secondaryView = view === 'changes' || view === 'recheck';
+    const secondaryView = view === 'changes' || view === 'recheck' || view === 'snoozed';
     moreSummary.textContent = secondaryView ? viewButtons.get(view).textContent : 'More';
     moreSummary.classList.toggle('is-current', secondaryView);
     const count = Object.values(prefs).filter(Boolean).length;
@@ -211,15 +238,16 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
       const rows = [
         ['Match & Rank', data.rankLabel || 'Upload résumé', maxMatch > 0 && data.matchPct === maxMatch],
         ['Pay (Est. PHP)', data.payNormalized || data.pay, maxPhp > 0 && data.phpMonthly === maxPhp],
-        ['Shift (PHT)', data.shift || 'Unstated', false],
+        ['Shift (PHT)', data.shift || 'Unstated', /Day Shift|Async|Mid-Shift/i.test(data.shift || '')],
+        ['Apply Effort', data.effortLabel || '~5m Standard', /Quick Apply/i.test(data.effortLabel || '')],
         ['Source Trust', data.trust || job.source || 'Employer', data.isDirectAts],
-        ['Work setup', data.setup, false],
+        ['Work setup', data.setup, /remote/i.test(data.setup || '')],
         ['PH eligibility', data.eligibility, /philippines|worldwide/i.test(data.eligibility || '')],
         ['Posting status', verificationText(job), false],
       ];
       for (const [label, value, highlight] of rows) {
         const dt = node('dt', label);
-        const dd = node('dd', value);
+        const dd = node('dd', highlight ? `★ ${value}` : value);
         if (highlight) dd.classList.add('is-best');
         facts.append(dt, dd);
       }
@@ -300,13 +328,19 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
   updateControls();
   return {
     history, compareButton, details, verificationText, updateControls,
+    snoozeJob, unsnoozeJob, isActivelySnoozed,
     get view() { return view; },
     setView(id) { viewButtons.get(id)?.click(); },
     hints: job => evaluateDealBreakers(job, prefs).hints,
     filter(entries) {
       const usePrefs = Object.values(prefs).some(Boolean);
-      return entries.filter(({ job }) => (view !== 'changes' || history.notices(job).length)
-        && (!usePrefs || evaluateDealBreakers(job, prefs).include));
+      return entries.filter(({ job }) => {
+        const snoozed = isActivelySnoozed(job);
+        if (view === 'snoozed') return snoozed;
+        if (snoozed) return false;
+        return (view !== 'changes' || history.notices(job).length)
+          && (!usePrefs || evaluateDealBreakers(job, prefs).include);
+      });
     },
   };
 }
