@@ -311,7 +311,7 @@ export function openHunterTitlesModal({ stats, soloState, hunterState, onEquipTi
             <button type="button" class="mini-pill" id="sl-open-evo-tree-btn">🌳 View 5-Stage Class Evolution Tree</button>
           </div>
           <div class="sl-shop-grid" id="sl-titles-codex-grid"></div>
-          <h3 style="margin:18px 0 8px;font-size:.86rem;letter-spacing:.08em;color:#7dd3fc;">📜 HUNTER AWAKENING CHRONICLE</h3>
+          <h3 style="margin:18px 0 8px;font-size:.86rem;letter-spacing:.08em;color:var(--mint,#38bdf8);">📜 HUNTER AWAKENING CHRONICLE</h3>
           <div class="sl-chronicle-list">
             ${chronicle.map(c => `<div class="sl-chronicle-row"><span>${c.icon} <strong>${c.date}</strong></span><span>${c.text.replace(/</g, '&lt;')}</span></div>`).join('')}
           </div>
@@ -653,7 +653,7 @@ export function openDiagnosticsAndRestoreModal({ account, feedsCount = 0, jobsCo
           <div class="sl-shop-card"><strong>Search Worker</strong><p style="margin:4px 0 0;">${workerActive ? '✓ Off-Thread Active' : 'Main-Thread Fallback'}</p></div>
           <div class="sl-shop-card"><strong>Cloud &amp; PWA Shell</strong><p style="margin:4px 0 0;">${signedIn ? '✓ Cloud Synced' : 'Local Guest'} · ${swActive ? 'PWA Ready' : 'Web Live'}</p></div>
         </div>
-        <h3 style="margin:12px 0 8px;font-size:.86rem;letter-spacing:.08em;color:#7dd3fc;">⏪ 5-POINT AUTO-SNAPSHOT RESTORE HISTORY</h3>
+        <h3 style="margin:12px 0 8px;font-size:.86rem;letter-spacing:.08em;color:var(--mint,#38bdf8);">⏪ 5-POINT AUTO-SNAPSHOT RESTORE HISTORY</h3>
         <div id="sl-restore-points-list" style="display:grid;gap:8px;"></div>
       </div>
       <div class="sl-console-foot sl-class-foot">

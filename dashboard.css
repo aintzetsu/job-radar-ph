@@ -1053,7 +1053,7 @@ textarea {
 
 .filter-grid-advanced {
   margin-top: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
 }
 
 .resume-profiles-bar,
@@ -9194,6 +9194,116 @@ body.is-shadow-surge .sl-abyss-mist {
   width: fit-content;
   margin: 6px 6px 0 auto;
   z-index: 4;
+}
+
+#job-detail [data-jd-section] {
+  scroll-margin-top: 68px;
+}
+
+/* Guild Banner Customizer (Dark + Light Theme Native) */
+.sl-guild-customizer {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+}
+[data-theme="light"] .sl-guild-customizer {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.sl-guild-banner-lbl {
+  color: var(--mint, #38bdf8);
+  font-weight: 700;
+}
+
+/* PH Offer & Net Take-Home 2-Column Side-by-Side Comparator Layout */
+.sl-offer-comp-dialog {
+  width: min(980px, 96vw);
+  max-height: 90vh;
+}
+.sl-offer-top-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.42);
+  font-size: 0.82rem;
+}
+[data-theme="light"] .sl-offer-top-controls {
+  background: #f8fafc;
+}
+.sl-offer-top-controls input,
+.sl-offer-fields input,
+.sl-offer-fields select {
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(4, 10, 22, 0.72);
+  color: var(--ink);
+  font-size: 0.81rem;
+}
+[data-theme="light"] .sl-offer-top-controls input,
+[data-theme="light"] .sl-offer-fields input,
+[data-theme="light"] .sl-offer-fields select {
+  background: #ffffff;
+}
+.sl-offer-comp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 14px;
+}
+.sl-offer-fields {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0;
+}
+.sl-offer-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sl-offer-inline input {
+  flex: 1 1 90px;
+}
+.sl-offer-breakdown {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 10px;
+}
+.sl-offer-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.16);
+  font-size: 0.79rem;
+}
+.sl-offer-line span {
+  color: var(--muted);
+}
+.sl-offer-line strong {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+.sl-offer-line:nth-last-child(-n+2) {
+  border-bottom: 0;
+  padding-top: 7px;
+}
+.sl-offer-line:nth-last-child(-n+2) span,
+.sl-offer-line:nth-last-child(-n+2) strong {
+  color: var(--mint, #38bdf8);
+  font-size: 0.85rem;
 }
 
 /* Track 9 #93: Progressive Mana Crystal Orb Crack Tiers */
