@@ -479,7 +479,10 @@
   #job-results .row-head-actions :is(.quick-hide-pill, .quick-apply-pill) { flex-basis: 32px; width: 32px; height: 32px; min-height: 32px; }
 }
 
-#job-detail { padding: clamp(1rem, 2.2vw, 1.75rem); }
+#job-detail {
+  --jd-pad: clamp(1rem, 2.2vw, 1.75rem);
+  padding: var(--jd-pad);
+}
 #job-detail .detail-header-clean { gap: .7rem; }
 #job-detail h3 { margin: 0; line-height: 1.2; }
 #job-detail .company-line { color: var(--muted); margin: .35rem 0 0; }
