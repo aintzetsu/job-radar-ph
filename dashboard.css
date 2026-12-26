@@ -7476,24 +7476,26 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 /* Sticky Detail Header */
 .sl-sticky-detail-bar {
   position: sticky;
-  top: -1px;
+  top: -16px;
   z-index: 12;
   display: none;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 14px;
-  margin: -6px -6px 10px;
-  border-radius: 10px;
-  background: rgba(9, 15, 29, 0.94);
-  backdrop-filter: blur(10px);
+  padding: 10px 14px;
+  margin: 0 -10px 10px;
+  border-radius: 0 0 10px 10px;
+  background: rgba(9, 15, 29, 0.96);
+  backdrop-filter: blur(12px);
   border: 1px solid rgba(56, 189, 248, 0.35);
+  border-top: 0;
   box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.65);
 }
 
 [data-theme="light"] .sl-sticky-detail-bar {
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.97);
   border-color: rgba(37, 99, 235, 0.28);
+  box-shadow: 0 10px 22px -10px rgba(15, 23, 42, 0.16);
 }
 
 .sl-sticky-detail-bar.is-visible {
@@ -7533,6 +7535,13 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   padding: 5px 10px;
   font-size: 0.76rem;
   white-space: nowrap;
+}
+
+.sl-sticky-detail-actions .sl-sticky-nav-btn {
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 5px 9px;
 }
 
 /* Quest Briefing Skill Gap Checklist & Structured JD */
@@ -8225,10 +8234,10 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
 /* 2px Glowing Reading Progress Bar on Job Detail */
 .fj-reading-progress {
   position: sticky;
-  top: -16px;
+  top: -32px;
   z-index: 15;
   height: 2px;
-  margin: -12px -12px 10px;
+  margin: -16px -17px 14px;
   background: transparent;
   overflow: hidden;
   pointer-events: none;

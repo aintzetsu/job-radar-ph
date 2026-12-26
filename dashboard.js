@@ -4208,10 +4208,10 @@ function showJob(job) {
   const stickyTitle = element('div', '', 'sl-sticky-detail-title');
   stickyTitle.append(element('strong', job.title), element('span', job.company || ''));
   const stickyActs = element('div', '', 'sl-sticky-detail-actions');
-  const prevQuestBtn = button('←', () => stepSelectedQuest(-1), 'mini-pill');
+  const prevQuestBtn = button('‹', () => stepSelectedQuest(-1), 'mini-pill sl-sticky-nav-btn');
   prevQuestBtn.title = 'Previous quest [K]';
   prevQuestBtn.setAttribute('aria-label', 'Previous quest');
-  const nextQuestBtn = button('→', () => stepSelectedQuest(1), 'mini-pill');
+  const nextQuestBtn = button('›', () => stepSelectedQuest(1), 'mini-pill sl-sticky-nav-btn');
   nextQuestBtn.title = 'Next quest [J]';
   nextQuestBtn.setAttribute('aria-label', 'Next quest');
   stickyActs.append(prevQuestBtn, nextQuestBtn);
