@@ -14,10 +14,21 @@ export function buildInterviewPrep(job, resumeText = '') {
   const title = job?.title || 'this role';
   const company = job?.company || 'the team';
   const desc = String(job?.description || '');
-  const resumeLines = String(resumeText || '')
-    .split(/\r?\n/)
+  const rawResumeLines = String(resumeText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const isContactOrHeader = (line, idx) =>
+    idx === 0 && line.split(/\s+/).length <= 5 ||
+    /@|https?:\/\/|linkedin\.com/i.test(line) ||
+    /(?:\+?\d[\d\s()-]{7,}\d)/.test(line) ||
+    (idx <= 4 && /\b(?:street|st\.|ave|avenue|road|rd\.|barangay|brgy|quezon\s+city|metro\s+manila|philippines|makati|taguig|cebu|davao)\b/i.test(line));
+  const bulletLines = rawResumeLines
+    .filter((l, idx) => /^[•●▪◦‣*-]\s*/.test(l) && !isContactOrHeader(l, idx))
     .map(l => l.replace(/^[•●▪◦‣*-]\s*/, '').trim())
-    .filter(l => l.length >= 20 && !/^(summary|experience|skills|education|certifications?)$/i.test(l));
+    .filter(l => l.length >= 20);
+  const fallbackLines = rawResumeLines
+    .filter((l, idx) => !isContactOrHeader(l, idx))
+    .map(l => l.replace(/^[•●▪◦‣*-]\s*/, '').trim())
+    .filter(l => l.length >= 24 && !/^(summary|professional summary|experience|work experience|skills|education|certifications?)$/i.test(l));
+  const resumeLines = bulletLines.length ? bulletLines : fallbackLines;
 
   const topicMatches = desc.match(/\b(?:audio|annotation|qa|quality|transcription|python|sql|javascript|typescript|react|node|customer support|moderation|rubric|guideline|excel|data|api|testing|remote|async)\b/gi) || [];
   const topTopics = [...new Set(topicMatches.map(t => t.toLowerCase()))].slice(0, 4);
@@ -139,8 +150,9 @@ export function saveStarStoryBank(stories) {
  * #66–#75 Mount Timed STAR Boss Timer, 4-Box STAR Rubric, AI Annotation Assessment Pack,
  * Reverse-Recon Questions, 5-Story STAR Bank, Pre-Call Tech Check, Trial Countdown & Post-Call Debrief!
  */
-export function mountBossArenaExtras(container, { job, onCritHit = null, notify = () => {} } = {}) {
+export function mountBossArenaExtras(container, { job, onCritHit = null, onDealBossHit = null, notify = () => {} } = {}) {
   if (!container) return;
+  const triggerBossHit = onDealBossHit || onCritHit;
 
   // 1. Timed 90s/120s STAR Answer Timer + 4-Box STAR Self-Check Rubric (#66, #67)
   const timerSec = el('section', '', 'prep-section');
@@ -181,6 +193,14 @@ export function mountBossArenaExtras(container, { job, onCritHit = null, notify 
       }
     }, 1000);
   });
+  const resetTimerBtn = el('button', '↺ Reset Timer', 'mini-pill');
+  resetTimerBtn.type = 'button';
+  resetTimerBtn.addEventListener('click', () => {
+    clearInterval(timerId);
+    timerId = null;
+    remSec = 90;
+    readout.textContent = '01:30 · Ready for 90s STAR Sprint';
+  });
   const comboBtn = el('button', '⚡ Unleash STAR Combo Strike', 'mini-pill');
   comboBtn.type = 'button';
   comboBtn.addEventListener('click', () => {
@@ -188,10 +208,10 @@ export function mountBossArenaExtras(container, { job, onCritHit = null, notify 
     timerId = null;
     const score = Object.values(starState).filter(Boolean).length;
     const label = score === 4 ? '4/4 PERFECT STAR COMBO!' : `STAR STRIKE (${score}/4)`;
-    onCritHit?.(label);
+    triggerBossHit?.(label);
     readout.textContent = `⚡ ${label} dealt to Boss!`;
   });
-  btnRow.append(startBtn, comboBtn);
+  btnRow.append(startBtn, resetTimerBtn, comboBtn);
   timerCard.append(readout, checksWrap, btnRow);
   timerSec.append(timerCard);
 

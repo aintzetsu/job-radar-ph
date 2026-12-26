@@ -2688,6 +2688,37 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
               render();
             });
             row.append(moveSel);
+            if (entry.status === 'Interviewing') {
+              const crm = getQuestCrmMeta(entry.job.id);
+              const roundSel = document.createElement('select');
+              roundSel.setAttribute('aria-label', 'Interview round');
+              for (const r of INTERVIEW_SUBROUNDS) {
+                const o = element('option', '', r);
+                o.value = r;
+                if (crm.subRound === r) o.selected = true;
+                roundSel.append(o);
+              }
+              roundSel.addEventListener('change', () => {
+                saveQuestCrmMeta(entry.job.id, { subRound: roundSel.value });
+                recordChange(`${entry.job.title} round: ${roundSel.value}`);
+              });
+              row.append(roundSel);
+            } else if (entry.status === 'Closed') {
+              const crm = getQuestCrmMeta(entry.job.id);
+              const rejSel = document.createElement('select');
+              rejSel.setAttribute('aria-label', 'Closed outcome');
+              rejSel.append(new Option('Outcome…', ''));
+              for (const r of REJECTION_REASONS) {
+                const o = new Option(r, r);
+                if (crm.rejectionReason === r) o.selected = true;
+                rejSel.append(o);
+              }
+              rejSel.addEventListener('change', () => {
+                saveQuestCrmMeta(entry.job.id, { rejectionReason: rejSel.value });
+                recordChange(`${entry.job.title} outcome: ${rejSel.value || 'Cleared'}`);
+              });
+              row.append(rejSel);
+            }
             if (onOpen) {
               const viewBtn = element('button', 'tracker-button', 'Open');
               viewBtn.type = 'button';
@@ -2855,6 +2886,16 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       entries.unshift({ job, status: 'Saved', savedAt: today(), appliedAt: '', followUp: '', notes: '' });
       render();
       recordChange(`${job.title} saved to your pipeline.`);
+      return true;
+    },
+    unsave(input) {
+      const id = String(input?.id ?? input ?? '').trim();
+      if (!id) return false;
+      const idx = entries.findIndex(entry => entry.job.id === id);
+      if (idx < 0 || entries[idx].status !== 'Saved') return false;
+      const [removed] = entries.splice(idx, 1);
+      render();
+      recordChange(`${removed.job.title} removed from saved jobs.`);
       return true;
     },
     markApplied(input) {

@@ -278,6 +278,10 @@ let searchWorker = null;
 let searchSeq = 0;
 try {
   searchWorker = new Worker('./search-worker.js', { type: 'module' });
+  searchWorker.onerror = () => {
+    searchWorker = null;
+    renderResults();
+  };
 } catch {
   searchWorker = null;
 }
@@ -403,7 +407,11 @@ const renderBoards = initBoards({
       showToast(`🌐 Daily Portal Sweep Complete! Awarded +${goldGain} Gold & +${xpGain} XP!`);
     }
   },
-  getResumeSkills: () => (profile?.terms || []).slice(0, 8),
+  getResumeSkills: () => {
+    const groupLabels = (profile?.groups || []).map(g => g.label);
+    const stackHits = resumeText ? extractTechStackTools({ title: '', description: resumeText }) : [];
+    return [...new Set([...groupLabels, ...stackHits])].slice(0, 7);
+  },
   onSelectSkillKeyword: kw => {
     if (role) role.value = kw;
     updateFilterBadges();
@@ -1290,7 +1298,7 @@ tracker = initTracker({
       setTimeout(() => triggerShockwave('#38bdf8'), 220);
       setTimeout(() => triggerShockwave('#c084fc'), 440);
     }
-    if ((status === 'Interviewing' || status === 'Offer') && !entry?.extracted) {
+    if (status === 'Offer' && !entry?.extracted) {
       setTimeout(() => {
         if (document.querySelector('dialog[open]')) return;
         openExtractionModal({
@@ -1639,7 +1647,7 @@ function filterJobBoards(raw = boardSearchQuery) {
     const input = byId(id);
     if (input && input.value !== boardSearchQuery) input.value = boardSearchQuery;
   }
-  const cards = [...document.querySelectorAll('#platforms > *, #official-platforms > *')];
+  const cards = [...document.querySelectorAll('#platforms > .board-card, #official-platforms > .board-card')];
   let visible = 0;
   for (const card of cards) {
     const text = (card.textContent || '').toLowerCase();
@@ -1690,6 +1698,10 @@ function setActivePage(page = 'jobs', { fromHistory = false } = {}) {
   document.querySelectorAll('[data-nav-page]').forEach(link => {
     if (link.dataset.navPage === target) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('#sl-mobile-bottom-nav [data-mobile-nav]').forEach(btn => {
+    if (btn.dataset.mobileNav === target) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
   const nextHash = target === 'jobs' ? '' : `#${target}`;
   if (!fromHistory && location.hash !== nextHash) {
@@ -2340,6 +2352,7 @@ byId('clear-resume').addEventListener('click', () => {
 byId('clear-role')?.addEventListener('click', () => {
   role.value = '';
   if (byId('topbar-search') && activePageName === 'jobs') byId('topbar-search').value = '';
+  updateFilterBadges();
   role.focus();
   resetResults({ sync: true });
 });
@@ -2352,6 +2365,7 @@ function updateFilterBadges() {
     byId('level-filter')?.value !== 'all',
     byId('type-filter')?.value !== 'all',
     byId('min-pay-filter')?.value !== '0',
+    phHubInput?.value && phHubInput.value !== 'all',
   ].filter(Boolean).length;
   const summaryEl = byId('more-filters-summary');
   if (summaryEl) {
@@ -2365,7 +2379,7 @@ function updateFilterBadges() {
     byId('source-filter')?.value !== 'all',
     workMode !== 'all',
     byId('location')?.value !== 'Philippines',
-    byId('age')?.value && byId('age')?.value !== '7',
+    byId('age')?.value && byId('age')?.value !== '0',
     hasPayOnly,
     phExplicitOnly,
     typeof gateRankFilter === 'string' && gateRankFilter !== 'all',
@@ -2440,7 +2454,7 @@ byId('reset-filters-btn')?.addEventListener('click', () => {
   if (byId('exclude-role')) byId('exclude-role').value = '';
   if (byId('location')) byId('location').value = 'Philippines';
   if (byId('source-filter')) byId('source-filter').value = 'all';
-  if (byId('age')) byId('age').value = '7';
+  if (byId('age')) byId('age').value = '0';
   if (byId('voice-filter')) byId('voice-filter').value = 'all';
   if (byId('timezone-filter')) byId('timezone-filter').value = 'all';
   if (byId('level-filter')) byId('level-filter').value = 'all';
@@ -2954,6 +2968,15 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
   pinBtn.setAttribute('aria-pressed', String(isPinned));
   pinBtn.title = isPinned ? 'Unpin from top of list' : 'Pin to top of list';
   compareRow.append(findJobsTools.compareButton(job), pinBtn);
+  if (findJobsTools.isActivelySnoozed?.(job)) {
+    const unsnoozeBtn = button('⏰ Unsnooze', e => {
+      e.stopPropagation();
+      findJobsTools.unsnoozeJob?.(job);
+      showToast('Listing unsnoozed ✓');
+      renderResults();
+    }, 'mini-pill');
+    compareRow.append(unsnoozeBtn);
+  }
   if (floodExtraCount > 0 && floodCompanyKey) {
     const moreCoBtn = button(`+${floodExtraCount} more at ${job.company}`, e => {
       e.stopPropagation();
@@ -4549,6 +4572,7 @@ function applyMatchesUI(rawMatches, keyword, location, source, workMode, days, f
   else if (findJobsTools.view === 'pools') copy = 'No talent pools match these filters.';
   else if (findJobsTools.view === 'changes') copy = 'No changed listings match these filters. Changes are measured from your previous visit.';
   else if (findJobsTools.view === 'recheck') copy = 'No previously seen listings need recheck under these filters.';
+  else if (findJobsTools.view === 'snoozed') copy = 'No snoozed jobs right now. Use ⋯ More → ⏰ Snooze 3 days on any listing.';
   else if (failedFeeds === feeds.length) copy = 'Live feeds could not load right now. Try Refresh or add a posting directly.';
   else if (gateRankFilter === 'SA' && !profile) copy = 'S/A-Rank filtering requires your résumé — upload it above or view all gates.';
   empty.append(element('p', copy));
@@ -4606,6 +4630,13 @@ function renderResults() {
   };
 
   const reqId = ++searchSeq;
+  if (findJobsTools.view === 'snoozed') {
+    const snoozedJobs = allJobs.filter(job => findJobsTools.isActivelySnoozed?.(job) && !mutedCompanies.has((job.company || '').trim().toLowerCase()));
+    const matches = selectJobs(snoozedJobs, { ...filterOpts, location: 'Anywhere', profile: null, hiddenIds });
+    applyMatchesUI(matches, keyword, location, source, workMode, days, filterOpts);
+    return;
+  }
+
   if (findJobsTools.view === 'recheck') {
     const reviewed = findJobsTools.history.reviewJobs().filter(job => !mutedCompanies.has((job.company || '').trim().toLowerCase()));
     const matches = selectJobs(reviewed, { ...filterOpts, hiddenIds });
@@ -4716,7 +4747,13 @@ async function applyFeedSnapshot(jobs, checkedFeeds, { redraw = true } = {}) {
       .map(job => ({ ...job, description: String(job.description || '').slice(0, 900) }));
     localStorage.setItem(JOBS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), jobs: compact }));
   } catch {}
-  if (searchWorker) searchWorker.postMessage({ type: 'setJobs', jobs });
+  if (searchWorker) {
+    const workerJobs = jobs.map(j => ({
+      ...j,
+      description: String(j.description || '').slice(0, 2600),
+    }));
+    searchWorker.postMessage({ type: 'setJobs', jobs: workerJobs });
+  }
   else {
     marketMedianPhp = computeMarketMedianPhp(jobs);
     topSkills = extractTopSkills(jobs, 8);
@@ -5013,6 +5050,11 @@ byId('filters').addEventListener('input', event => {
   } else {
     resetResults({ sync: true });
   }
+});
+byId('filters').addEventListener('change', event => {
+  if (event.target === role || event.target === excludeInput || event.target === watchlistInput) return;
+  clearTimeout(filtersTimer);
+  resetResults({ sync: true });
 });
 byId('filters').addEventListener('submit', event => {
   event.preventDefault();

@@ -217,7 +217,7 @@ export function initBoards({
       justRewarded = true;
     }
     writeJson(SWEEP_DAILY_KEY, ds);
-    onPortalSwept?.({ name, countToday: ds.portals.length, justRewarded });
+    onPortalSwept?.({ name, countToday: ds.portals.length, justRewarded, justHit3: justRewarded });
     renderAll();
   }
 
@@ -245,7 +245,9 @@ export function initBoards({
     const h3 = el('h3', name);
     const tagRow = el('div', '', 'board-badge-row');
     tagRow.append(el('span', category, 'board-badge'));
-    if (intel) tagRow.append(el('span', intel, 'board-badge is-intel'));
+    if (intel) {
+      tagRow.append(el('span', ' · ', 'board-badge-sep'), el('span', intel, 'board-badge is-intel'));
+    }
     titleWrap.append(h3, tagRow);
 
     const pinBtn = el('button', isPinned ? '★' : '☆', `mini-pill board-pin-btn${isPinned ? ' is-active' : ''}`);
@@ -299,7 +301,7 @@ export function initBoards({
   function ensureCommandDeckMounted() {
     const platformsEl = document.querySelector('#platforms');
     if (!platformsEl || document.getElementById('sl-portal-command-deck')) return;
-    const deck = el('div', '', 'sl-portal-command-deck');
+    const deck = el('div', '', 'sl-portal-command-deck boards-command-center');
     deck.id = 'sl-portal-command-deck';
     platformsEl.parentElement?.insertBefore(deck, platformsEl);
   }

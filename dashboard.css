@@ -8482,8 +8482,9 @@ body.is-shadow-surge .sl-abyss-mist {
 .hero-banner::before {
   content: 'SYS://GATEWORK-PH · SYNC ONLINE';
   position: absolute;
-  top: 7px;
+  bottom: 7px;
   right: 16px;
+  top: auto;
   z-index: 2;
 }
 
@@ -9008,22 +9009,192 @@ body.is-shadow-surge .sl-abyss-mist {
   flex: 1 1 240px;
 }
 
-/* Track 9 #88: Class-Family Arcane Watermarks in Status Window */
-.tracker-rank-card[data-base-class]::before {
+/* Track 9 #88: Class-Family Arcane Watermarks in Status Window (placed on .sl-status-head::after to preserve .tracker-rank-card::before laser) */
+.tracker-rank-card[data-base-class] .sl-status-head {
+  position: relative;
+}
+.tracker-rank-card[data-base-class] .sl-status-head::after {
   position: absolute;
-  right: 18px;
-  top: 12px;
-  font-size: 3.6rem;
-  opacity: 0.07;
+  right: 8px;
+  top: -4px;
+  font-size: 2.6rem;
+  opacity: 0.08;
   pointer-events: none;
   line-height: 1;
 }
-.tracker-rank-card[data-base-class="ASSASSIN"]::before { content: "🗡"; }
-.tracker-rank-card[data-base-class="MAGE"]::before { content: "🔮"; }
-.tracker-rank-card[data-base-class="FIGHTER"]::before { content: "⚔"; }
-.tracker-rank-card[data-base-class="TANK"]::before { content: "🛡"; }
-.tracker-rank-card[data-base-class="HEALER"]::before { content: "✨"; }
-.tracker-rank-card[data-base-class="RANGER"]::before { content: "🏹"; }
+.tracker-rank-card[data-base-class="ASSASSIN"] .sl-status-head::after { content: "🗡"; }
+.tracker-rank-card[data-base-class="MAGE"] .sl-status-head::after { content: "🔮"; }
+.tracker-rank-card[data-base-class="FIGHTER"] .sl-status-head::after { content: "⚔"; }
+.tracker-rank-card[data-base-class="TANK"] .sl-status-head::after { content: "🛡"; }
+.tracker-rank-card[data-base-class="HEALER"] .sl-status-head::after { content: "✨"; }
+.tracker-rank-card[data-base-class="RANGER"] .sl-status-head::after { content: "🏹"; }
+
+/* Rapid Flashcard Triage Deck Viewport Containment */
+.sl-triage-dialog {
+  width: min(760px, 95vw);
+  max-height: 90vh;
+}
+.sl-triage-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+  overflow: hidden;
+}
+.sl-triage-body {
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 10px;
+}
+.sl-triage-title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.sl-triage-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.sl-triage-jd {
+  max-height: 34vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.45);
+  white-space: pre-wrap;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+[data-theme="light"] .sl-triage-jd {
+  background: #f8fafc;
+}
+.sl-triage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* Job Boards Badges, Command Deck & JD TOC Pills */
+.board-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.board-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: var(--ink);
+}
+.board-badge.is-intel {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+[data-theme="light"] .board-badge.is-intel {
+  color: #0369a1;
+}
+.board-badge-sep {
+  display: none;
+}
+.sl-portal-deck-bar,
+.sl-portal-skill-chips,
+.sl-xray-ats-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sl-xray-body {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.sl-jd-toc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 12px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.38);
+}
+[data-theme="light"] .sl-jd-toc-pills {
+  background: #f8fafc;
+}
+.sl-pht-timeline-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.42);
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+[data-theme="light"] .sl-pht-timeline-card {
+  background: #f8fafc;
+}
+.sl-pht-timeline-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+.sl-pht-hours-track {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 2px;
+}
+.sl-pht-hour {
+  height: 12px;
+  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.18);
+  position: relative;
+}
+.sl-pht-hour.is-active {
+  background: var(--mint, #38bdf8);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--mint, #38bdf8) 60%, transparent);
+}
+.sl-pht-hour.is-sleep:not(.is-active) {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+/* Light Mode Contrast Fixes for Quick Apply Arrow, Daily Tasks & Jump Top */
+[data-theme="light"] .quick-apply-pill {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.28);
+  opacity: 0.92;
+}
+[data-theme="light"] .sl-dq-task {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.15);
+}
+[data-theme="light"] .sl-dq-task.is-done {
+  background: rgba(16, 185, 129, 0.12);
+  color: #065f46;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+.fj-jump-top {
+  width: fit-content;
+  margin: 6px 6px 0 auto;
+  z-index: 4;
+}
 
 /* Track 9 #93: Progressive Mana Crystal Orb Crack Tiers */
 .sl-orb-crystal.is-crack-tier-1 .sl-orb-cracks {
@@ -9057,7 +9228,15 @@ html.is-privacy-blur .tracker-notes:focus {
 
 @media (max-width: 768px) {
   body {
-    padding-bottom: 64px;
+    padding-bottom: 118px;
+  }
+  .sl-broadcast-banner,
+  .sl-emergency-banner {
+    margin: 14px 10px 4px;
+  }
+  .sl-scroll-top {
+    bottom: 120px !important;
+    right: 12px !important;
   }
   .sl-mobile-bottom-nav {
     position: fixed;

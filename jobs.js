@@ -959,12 +959,12 @@ export const feeds = [
   { name: "Talent", provider: "greenhouse", url: "https://boards-api.greenhouse.io/v1/boards/talent/jobs?content=true" },
   { name: "Tenant", provider: "greenhouse", url: "https://boards-api.greenhouse.io/v1/boards/tenant/jobs?content=true" },
   { name: "Tempo", provider: "greenhouse", url: "https://boards-api.greenhouse.io/v1/boards/tempo/jobs?content=true" },
-  { name: "Langfuse", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/langfuse" },
+  { name: "Harvey", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/harvey" },
   { name: "Texture", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/texture" },
   { name: "Thorn", provider: "greenhouse", url: "https://boards-api.greenhouse.io/v1/boards/thorn/jobs?content=true" },
   { name: "Tiger", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/tiger" },
   { name: "Tight", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/tight" },
-  { name: "Exa AI", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/exa" },
+  { name: "Sierra", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/sierra" },
   { name: "Text", provider: "lever", url: "https://api.lever.co/v0/postings/text?mode=json" },
   { name: "Town", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/town" },
   { name: "Turbo", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/turbo" },
@@ -974,20 +974,20 @@ export const feeds = [
   { name: "Until", provider: "lever", url: "https://api.lever.co/v0/postings/until?mode=json" },
   { name: "Valid", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/valid" },
   { name: "Vanilla", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/vanilla" },
-  { name: "Baseten", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/baseten" },
+  { name: "Cognition", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/cognition" },
   { name: "Unusual", provider: "lever", url: "https://api.lever.co/v0/postings/unusual?mode=json" },
-  { name: "Together AI", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/together-ai" },
-  { name: "Fireworks AI", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/fireworks-ai" },
+  { name: "Decagon", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/decagon" },
+  { name: "Clay", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/claylabs" },
   { name: "Weave", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/weave" },
   { name: "Wheel", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/wheel" },
   { name: "When", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/when" },
-  { name: "Deepgram", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/deepgram" },
-  { name: "ElevenLabs", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/elevenlabs" },
-  { name: "Cursor", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/cursor" },
+  { name: "Magic", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/magic" },
+  { name: "Sardine", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/sardine" },
+  { name: "Bland AI", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/bland" },
   { name: "Braintrust", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/braintrust" },
   { name: "Thales", provider: "smartrecruiters", url: "https://api.smartrecruiters.com/v1/companies/thales/postings" },
   { name: "Continental", provider: "smartrecruiters", url: "https://api.smartrecruiters.com/v1/companies/continental/postings" },
-  { name: "MeetCleo", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/meetcleo" },
+  { name: "Pika", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/pika" },
   { name: "Brigit", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/brigit" },
 ];
 
@@ -1218,13 +1218,28 @@ function findCompensation(description) {
   let best = null;
   for (const match of text.matchAll(payPattern)) {
     const before = text.slice(Math.max(0, match.index - 100), match.index);
+    const after = text.slice(match.index + match[0].length);
+    const afterNear = after.slice(0, 75);
     const context = before.split(/(?<=[.!?])\s+/).at(-1);
-    const salaryContext = /\b(?:base salary|salary|wage|pay|compensation|hourly rate)\b/i.test(context);
+    const nearWindow = `${context} ${match[0]} ${afterNear.split(/[.!?\n]/)[0] || ''}`;
+    if (/\b(?:stipend|allowance|reimbursement|internet|wi-?fi|co-?working|wellness|gym|fitness|learning|education\s+budget|equipment|home[\s-]office|referral|gift\s+card|voucher|sign-?on|signing\s+bonus)\b/i.test(nearWindow)) {
+      continue;
+    }
+    const salaryContext = /\b(?:base salary|salary|wage|pay|compensation|hourly rate|monthly rate)\b/i.test(context);
     const differentAmount = /\b(?:raised|funding|revenue|commission on deals|valuation)\b[^.!?]{0,54}$/i.test(context);
     if (differentAmount && !match.groups.period) continue;
+    const cur = (match.groups.unitCurrency || match.groups.currency || '').toUpperCase();
+    const isForeign = /^(?:\$|USD|€|EUR|£|GBP|AUD|CAD|SGD)$/.test(cur);
+    let numVal = Number(String(match.groups.amount || '').replace(/[,\sk]/gi, '')) || 0;
+    if (/k$/i.test(String(match.groups.amount || '').trim())) numVal *= 1000;
+    const per = String(match.groups.period || '').toLowerCase();
+    if (isForeign) {
+      if (/^(?:yr|year|annum)/.test(per) && numVal < 2000) continue;
+      if (/^(?:mo|month)/.test(per) && numVal < 250) continue;
+      if (!per && numVal < 350 && !salaryContext) continue;
+    }
     const score = (salaryContext ? 2 : 0) + (match.groups.period ? 4 : 0);
     if (best && best.score >= score) continue;
-    const after = text.slice(match.index + match[0].length);
     const commission = after.match(/^[ \t]*(?:\+|plus)[ \t]*(?:\d+(?:\.\d+)?%[ \t]+)?commission\b(?:[ \t]+on[ \t]+deals[ \t]*>[ \t]*[$₱€£][ \t]*[\d,]+(?:\.\d+)?)?/i)?.[0] || '';
     best = { ...match.groups, raw: (match[0] + commission).trim(), score };
   }
@@ -1413,10 +1428,21 @@ function keywordScoreSingle(job, keyword, searchScope) {
 const foreignLanguagePattern =
   /\b(estonian|german|french|spanish|japanese|korean|mandarin|cantonese|arabic|portuguese|italian|dutch|polish|russian|turkish|vietnamese|thai|indonesian|bahasa|hindi|swedish|norwegian|danish|finnish|czech|hungarian|romanian|greek|hebrew|ukrainian|urdu|bengali|tamil|telugu)\b/i;
 
+const jobContentWordsCache = new WeakMap();
+const jobTitleWordsCache = new WeakMap();
+
 function resumeScore(job, profile) {
   if (!profile) return 0;
-  const title = new Set(usefulWords(job.title));
-  const content = new Set(usefulWords(job.description));
+  let title = jobTitleWordsCache.get(job);
+  if (!title) {
+    title = new Set(usefulWords(job.title));
+    jobTitleWordsCache.set(job, title);
+  }
+  let content = jobContentWordsCache.get(job);
+  if (!content) {
+    content = new Set(usefulWords(String(job.description || '').slice(0, 3200)));
+    jobContentWordsCache.set(job, content);
+  }
   const titleTerms = profile.terms.filter(term => title.has(term));
   const contentTerms = profile.terms.filter(term => content.has(term) && !title.has(term));
   const roleMatches = profile.groups.map(group => {
@@ -1657,8 +1683,9 @@ export function auditResume(resumeText) {
 }
 
 export function computeMarketMedianPhp(jobs) {
+  const sample = jobs.length > 2000 ? jobs.slice(0, 2000) : jobs;
   const pays = [];
-  for (const job of jobs) {
+  for (const job of sample) {
     const p = parseCompensationPhp(job.description);
     if (p && p.phpMonthly >= 10000 && p.phpMonthly <= 1500000) pays.push(p.phpMonthly);
   }
@@ -1668,6 +1695,7 @@ export function computeMarketMedianPhp(jobs) {
 }
 
 export function extractTopSkills(jobs, limit = 10) {
+  const sample = jobs.length > 2000 ? jobs.slice(0, 2000) : jobs;
   const trackedSkills = [
     ['Audio QA', /\baudio\b/i],
     ['Annotation', /\bannotation\b/i],
@@ -1684,7 +1712,7 @@ export function extractTopSkills(jobs, limit = 10) {
   ];
   const counts = trackedSkills.map(([label, re]) => {
     let count = 0;
-    for (const j of jobs) {
+    for (const j of sample) {
       if (re.test(`${j.title || ''} ${(j.description || '').slice(0, 600)}`)) count++;
     }
     return { label, count };
@@ -2152,12 +2180,18 @@ export function selectJobs(
     now = Date.now(),
   }
 ) {
+  const rawKw = String(keyword || '').trim();
+  const isRegexKw = /^\/(.{1,120})\/([i]?)$/.test(rawKw);
   const inlineExcludes = [];
-  const cleanedKeyword = String(keyword || '').replace(/(?:^|\s)-([a-z0-9+#._-]{2,})/gi, (_, neg) => {
-    inlineExcludes.push(neg.toLowerCase());
-    return ' ';
-  }).trim();
-  const alternatives = cleanedKeyword.split(/\s+OR\s+/).map(term => term.trim()).filter(Boolean);
+  const cleanedKeyword = isRegexKw
+    ? rawKw
+    : rawKw.replace(/(?:^|\s)-([a-z0-9+#._-]{2,})/gi, (_, neg) => {
+        inlineExcludes.push(neg.toLowerCase());
+        return ' ';
+      }).trim();
+  const alternatives = isRegexKw
+    ? [cleanedKeyword]
+    : cleanedKeyword.split(/\s+OR\s+/).map(term => term.trim()).filter(Boolean);
   const excludeTerms = [
     ...inlineExcludes,
     ...String(exclude || '')
@@ -2196,20 +2230,24 @@ export function selectJobs(
     })
     .map(job => {
       const scores = alternatives.map(term => ({ term, score: keywordScore(job, term, searchScope) }));
+      const keywordMatch = scores.length ? Math.max(...scores.map(item => item.score)) : 1;
+      if (!keywordMatch) return null;
+      const resumeMatch = resumeScore(job, profile);
+      if (profile && resumeMatch < 5) return null;
       const parsedPay = (sort === 'pay' || sort === 'ph-fit') ? parseCompensationPhp(job.description) : null;
       const isPhExplicit = sort === 'ph-fit'
         ? countryPattern.test(`${job.location || ''} ${job.title || ''} ${job.description || ''}`)
         : false;
       return {
         job,
-        keywordMatch: scores.length ? Math.max(...scores.map(item => item.score)) : 1,
+        keywordMatch,
         keywordHits: alternatives.length > 1 ? scores.filter(item => item.score > 0).map(item => item.term) : [],
-        resumeMatch: resumeScore(job, profile),
+        resumeMatch,
         payMonthly: parsedPay?.phpMonthly || 0,
         isPhExplicit,
       };
     })
-    .filter(item => item.keywordMatch && (!profile || item.resumeMatch >= 5))
+    .filter(Boolean)
     .sort((a, b) => {
       const byDate = (b.job.date || 0) - (a.job.date || 0);
       const byMatch = b.resumeMatch + b.keywordMatch - (a.resumeMatch + a.keywordMatch);

@@ -131,19 +131,24 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
   function snoozeJob(job, hours = 72) {
     if (!job?.id) return;
     const map = readSnoozed();
-    map[job.id] = Date.now() + hours * 3600000;
+    const until = Date.now() + hours * 3600000;
+    for (const k of postingKeys(job)) map[k] = until;
     try { localStorage.setItem(snoozeKey, JSON.stringify(map)); } catch {}
     onChange();
   }
-  function unsnoozeJob(jobId) {
+  function unsnoozeJob(jobOrId) {
     const map = readSnoozed();
-    delete map[jobId];
+    const keys = typeof jobOrId === 'string' ? [jobOrId] : postingKeys(jobOrId);
+    for (const k of keys) delete map[k];
+    if (jobOrId?.id) delete map[jobOrId.id];
     try { localStorage.setItem(snoozeKey, JSON.stringify(map)); } catch {}
     onChange();
   }
   function isActivelySnoozed(job) {
-    const until = Number(readSnoozed()[job?.id] || 0);
-    return until > Date.now();
+    if (!job) return false;
+    const map = readSnoozed();
+    const now = Date.now();
+    return postingKeys(job).some(k => Number(map[k] || 0) > now);
   }
 
   for (const [id, label] of [['all', 'All'], ['pools', 'Talent pools'], ['changes', 'Since last visit'], ['recheck', 'Needs recheck'], ['snoozed', '⏰ Snoozed']]) {
@@ -328,7 +333,7 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
   updateControls();
   return {
     history, compareButton, details, verificationText, updateControls,
-    snoozeJob, unsnoozeJob, isActivelySnoozed,
+    snoozeJob, unsnoozeJob, isActivelySnoozed, isSnoozed: isActivelySnoozed,
     get view() { return view; },
     setView(id) { viewButtons.get(id)?.click(); },
     hints: job => evaluateDealBreakers(job, prefs).hints,

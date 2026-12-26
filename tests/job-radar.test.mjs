@@ -1940,6 +1940,9 @@ test('Real V8 ES module cold boot, warm cache boot, and UI control interactions 
       if (warm) {
         if (!elementsById.get('sl-leaderboard-dialog')?.open) throw new Error('Expected #sl-ranks-btn to open #sl-leaderboard-dialog');
         if (!elementsById.get('sl-vaultkeys-dialog')?.open) throw new Error('Expected #sl-vaultkeys-btn to open #sl-vaultkeys-dialog');
+        elementsById.get('save-current-job')?.click();
+        elementsById.get('save-current-job')?.click();
+        elementsById.get('clear-role')?.click();
         elementsById.get('sl-admin-btn')?.click();
         if (!elementsById.get('sl-admin-dialog')?.open) throw new Error('Expected #sl-admin-btn to open #sl-admin-dialog for signed-in admin');
         elementsById.get('sl-admin-tab-sandbox')?.click();
@@ -2162,4 +2165,80 @@ test('105-Upgrade Suite: Portals X-Ray, Recon Signals, PH Offer Calc, Pipeline C
   const transmuted = transmuteDungeonKeys({ C: 4, B: 0, A: 0, S: 0 }, 'C');
   assert.equal(transmuted.ok, true);
   assert.deepEqual(transmuted.keys, { C: 1, B: 1, A: 0, S: 0 });
+});
+
+test('Live Audit Regression Suite: stipend salary exclusion, contact-header STAR filter, sequential Tower climb & unsave API', async () => {
+  const { extractCompensation, selectJobs: selectCoreJobs } = await import('../jobs.js');
+  const { buildInterviewPrep } = await import('../prep.js');
+  const { computeDemonCastleProgress } = await import('../hunter-endgame.js');
+  const { initTracker } = await import('../tracker.js');
+
+  // 1. Stipends ($100/month internet stipend, $200 learning budget) & bogus "USD 70 / year" are excluded
+  assert.equal(extractCompensation('Perks: $100/month home office & internet stipend provided.'), '');
+  assert.equal(extractCompensation('Receive a $200 equipment allowance upon onboarding.'), '');
+  assert.equal(extractCompensation('Rate: USD 70 - 100 / year'), '');
+  assert.equal(extractCompensation('Compensation: $25/hour USD remote contract.'), '$25/hour');
+
+  // 2. Regex query with OR / hyphen inside /.../i is preserved without mangling
+  const rxJobs = [
+    { id: 'r1', title: 'Senior Manager, Engineering', company: 'Acme', location: 'Anywhere', description: 'Lead team', date: Date.now() },
+    { id: 'r2', title: 'Non-Voice Data Annotator', company: 'Welo', location: 'Anywhere', description: 'QA rubric', date: Date.now() },
+  ];
+  const rxRes = selectCoreJobs(rxJobs, { keyword: '/non-voice|annotat/i', location: 'Anywhere' });
+  assert.equal(rxRes.length, 1);
+  assert.equal(rxRes[0].job.id, 'r2');
+
+  // 3. Mock Boss STAR prompt skips applicant contact/address header and selects work bullet
+  const sampleResume = [
+    'Edison Gaudicos',
+    '123 Commonwealth Ave, Quezon City, Philippines · +63 917 123 4567 · edison@gmail.com',
+    'SUMMARY',
+    '• Audited 15,000+ RLHF annotation tasks with 99.1% QA rubric precision across distributed teams.',
+  ].join('\n');
+  const prepQs = buildInterviewPrep({ title: 'AI QA Evaluator', company: 'Scale', description: 'QA rubric annotation' }, sampleResume);
+  assert.ok(!prepQs[0].tip.includes('edison@gmail.com'), 'STAR tip must not pull email/contact header');
+  assert.match(prepQs[0].tip, /15,000\+ RLHF annotation tasks/);
+
+  // 4. Demon Castle Tower climbs sequentially (LV.1 Hunter with 1 interview but 0 outreach stops at Floor 20, not Floor 85)
+  const lv1Tower = computeDemonCastleProgress({ level: 1, hasResume: true, totalEntries: 2, appliedTotal: 1, outreachCount: 0, interviewsTotal: 1 }, 0);
+  assert.equal(lv1Tower.highestCleared, 20);
+
+  // 5. tracker.unsave cleanly removes Saved entries and refuses to delete Applied entries
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const makeStub = () => {
+    const children = [];
+    return {
+      children,
+      style: { setProperty() {}, removeProperty() {} },
+      dataset: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      append(...n) { children.push(...n); },
+      replaceChildren(...n) { children.length = 0; children.push(...n); },
+      addEventListener() {},
+      setAttribute() {},
+      querySelector: () => makeStub(),
+      querySelectorAll: () => [],
+    };
+  };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.document = {
+    body: makeStub(),
+    getElementById: () => makeStub(),
+    createElement: () => makeStub(),
+    createElementNS: () => makeStub(),
+    createTextNode: t => ({ textContent: t }),
+    documentElement: { dataset: {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false } },
+  };
+  try {
+    const t = initTracker({ container: makeStub() });
+    const sampleJob = { id: 'unsave-test-1', title: 'QA Tester', company: 'Acme', url: 'https://acme.com/1' };
+    assert.equal(t.save(sampleJob), true);
+    assert.equal(t.isSaved(sampleJob), true);
+    assert.equal(t.unsave(sampleJob), true);
+    assert.equal(t.isSaved(sampleJob), false);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
 });

@@ -35,7 +35,7 @@ const stopWords = new Set(
     'include including required requirement responsibilities qualifications skills preferred ability working support strong based using used ' +
     'mainly usually typically generally often sometimes always never also even both each more most some such very just like only other ' +
     'over under within across around between during before after above below looking seeking join build help make need want plus bonus etc ' +
-    'europe americas emea apac latam global worldwide anywhere'
+    'europe americas emea apac latam global worldwide anywhere part full time dynamic tower street city avenue floor building'
   ).split(' ')
 );
 

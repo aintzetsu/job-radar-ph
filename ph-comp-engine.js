@@ -498,7 +498,7 @@ export function openPhOfferComparatorModal({ notify = () => {} } = {}) {
               ['+10% Night-Shift Diff', `+₱${res.nightDiffPhp.toLocaleString()}`],
               ['13th-Month Pro-Rata + Leaves + HMO', `+₱${(res.thirteenthMonthAvgPhp + res.paidLeaveValuePhp + res.hmoBenefitPhp).toLocaleString()}/mo value`],
             ]
-          : [['Self-Paid HMO Reserve', `${res.hmoBenefitPhp.toLocaleString()}/mo`]]),
+          : [['Self-Paid HMO Reserve', `-₱${Math.abs(res.hmoBenefitPhp).toLocaleString()}/mo`]]),
         ['WFH Power/ISP + Commute Overhead', `-₱${(res.wfhOverheadPhp + res.commuteCostPhp).toLocaleString()}`],
         ['💵 Monthly Cash Take-Home', `₱${res.cashTakeHomePhp.toLocaleString()}/mo`],
         ['✦ True Monthly Total Value', `₱${res.effectiveTotalValuePhp.toLocaleString()}/mo`],

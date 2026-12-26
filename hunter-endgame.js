@@ -83,8 +83,11 @@ export const DEMON_CASTLE_FLOORS = [
 
 export function computeDemonCastleProgress(stats = {}, claimedFloor = 0) {
   let highestCleared = 0;
+  let chainIntact = true;
   const floors = DEMON_CASTLE_FLOORS.map(f => {
-    const cleared = Boolean(f.check(stats));
+    const met = Boolean(f.check(stats));
+    const cleared = chainIntact && met;
+    if (!cleared) chainIntact = false;
     if (cleared && f.floor > highestCleared) highestCleared = f.floor;
     const claimed = Number(claimedFloor || 0) >= f.floor;
     return {
