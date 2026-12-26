@@ -620,7 +620,12 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
     e.preventDefault();
     const cleaned = String(nameInput?.value || '').trim().toUpperCase().slice(0, 24);
     if (!cleaned) {
-      nameInput?.focus();
+      if (nameInput) {
+        nameInput.classList.remove('sl-field-invalid');
+        void nameInput.offsetWidth;
+        nameInput.classList.add('sl-field-invalid');
+        nameInput.focus();
+      }
       return;
     }
     chosenName = cleaned;

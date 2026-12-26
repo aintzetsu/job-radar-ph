@@ -46,12 +46,24 @@ function button(text, click) {
 export function initJobHunt(options) {
   const dialog = node('dialog', '', 'fj-hunt-dialog');
   const header = node('header');
+  const titleWrap = node('div');
+  const kicker = node('div', '', 'sl-modal-kicker');
+  const diamond = node('span', '', 'sl-diamond');
+  diamond.setAttribute('aria-hidden', 'true');
+  diamond.append(node('span', '⚡'));
+  kicker.append(diamond, node('span', 'HUNTER NIGHT RAID · RAPID TRIAGE'));
   const heading = node('h3');
   const body = node('div', '', 'fj-hunt-body');
   heading.id = 'fj-hunt-heading';
   dialog.setAttribute('aria-labelledby', heading.id);
-  header.append(heading, button('Close', () => dialog.close()));
+  titleWrap.append(kicker, heading);
+  const closeBtn = button('✕ Close', () => dialog.close());
+  closeBtn.className = 'sl-close-btn';
+  header.append(titleWrap, closeBtn);
   dialog.append(header, body);
+  dialog.addEventListener('click', e => {
+    if (e.target === dialog) dialog.close();
+  });
   document.body.append(dialog);
 
   let queue;

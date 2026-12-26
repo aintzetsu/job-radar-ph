@@ -5077,7 +5077,10 @@ dialog::backdrop {
 .sl-sys-shell,
 .account-dialog,
 #paste-dialog,
-.application-dialog {
+.application-dialog,
+.fj-compare-dialog,
+.fj-hunt-dialog,
+.tracker-draft-dialog {
   position: relative;
   border-radius: 5px !important;
   border: 1.5px solid color-mix(in srgb, var(--sys-accent, var(--mint)) 82%, transparent) !important;
@@ -5124,7 +5127,10 @@ dialog::backdrop {
 .sl-console-shell::before,
 .account-dialog::before,
 #paste-dialog::before,
-.application-dialog::before {
+.application-dialog::before,
+.fj-compare-dialog::before,
+.fj-hunt-dialog::before,
+.tracker-draft-dialog::before {
   content: '' !important;
   position: absolute !important;
   top: 0 !important;
@@ -5141,7 +5147,10 @@ dialog::backdrop {
 .sl-console-shell::after,
 .account-dialog::after,
 #paste-dialog::after,
-.application-dialog::after {
+.application-dialog::after,
+.fj-compare-dialog::after,
+.fj-hunt-dialog::after,
+.tracker-draft-dialog::after {
   content: '';
   position: absolute;
   bottom: 0;
@@ -5159,7 +5168,10 @@ dialog::backdrop {
 [data-theme="light"] .sl-sys-shell,
 [data-theme="light"] .account-dialog,
 [data-theme="light"] #paste-dialog,
-[data-theme="light"] .application-dialog {
+[data-theme="light"] .application-dialog,
+[data-theme="light"] .fj-compare-dialog,
+[data-theme="light"] .fj-hunt-dialog,
+[data-theme="light"] .tracker-draft-dialog {
   background-color: rgba(250, 253, 255, 0.98) !important;
   background-image:
     linear-gradient(to right, var(--sys-accent, var(--mint)) 20px, transparent 20px),
@@ -5179,19 +5191,28 @@ dialog::backdrop {
 }
 
 /* Super Solo Leveling Headers inside EVERY modal */
-.sl-console-head {
+.sl-console-head,
+.fj-compare-head,
+.fj-hunt-dialog header,
+.tracker-draft-dialog .tracker-heading {
   background: linear-gradient(90deg, color-mix(in srgb, var(--mint) 18%, transparent), rgba(8, 17, 36, 0.55) 55%, color-mix(in srgb, var(--mint-2, var(--mint)) 14%, transparent)) !important;
   border-bottom: 1px solid color-mix(in srgb, var(--mint) 42%, transparent) !important;
 }
 
-[data-theme="light"] .sl-console-head {
+[data-theme="light"] .sl-console-head,
+[data-theme="light"] .fj-compare-head,
+[data-theme="light"] .fj-hunt-dialog header,
+[data-theme="light"] .tracker-draft-dialog .tracker-heading {
   background: linear-gradient(90deg, color-mix(in srgb, var(--mint) 14%, #ffffff), #f8fbff 55%, color-mix(in srgb, var(--mint) 10%, #ffffff)) !important;
 }
 
 .sl-console-head strong,
 .account-head h2,
 #paste-dialog .modal-head h2,
-.application-header h2 {
+.application-header h2,
+.fj-compare-head h3,
+.fj-hunt-dialog h3,
+.tracker-draft-dialog .tracker-heading strong {
   font-family: var(--font-display) !important;
   letter-spacing: 0.1em !important;
   text-transform: uppercase !important;
@@ -5201,8 +5222,33 @@ dialog::backdrop {
 [data-theme="light"] .sl-console-head strong,
 [data-theme="light"] .account-head h2,
 [data-theme="light"] #paste-dialog .modal-head h2,
-[data-theme="light"] .application-header h2 {
+[data-theme="light"] .application-header h2,
+[data-theme="light"] .fj-compare-head h3,
+[data-theme="light"] .fj-hunt-dialog h3,
+[data-theme="light"] .tracker-draft-dialog .tracker-heading strong {
   text-shadow: none;
+}
+
+@keyframes slInvalidPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.72);
+    transform: translateX(0);
+  }
+  25% { transform: translateX(-3px); }
+  50% {
+    box-shadow: 0 0 18px 2px rgba(244, 63, 94, 0.45);
+    transform: translateX(3px);
+  }
+  75% { transform: translateX(-2px); }
+  100% {
+    box-shadow: 0 0 12px 0 rgba(244, 63, 94, 0.28);
+    transform: translateX(0);
+  }
+}
+
+.sl-field-invalid {
+  border-color: #f43f5e !important;
+  animation: slInvalidPulse 0.36s ease-out 1;
 }
 
 .sl-console-head .sl-diamond,

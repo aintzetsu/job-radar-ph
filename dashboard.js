@@ -846,10 +846,21 @@ function openCompanyDossier(job) {
   const ats = detectAtsPlatformTip(job);
 
   const head = element('div', '', 'fj-compare-head');
+  const headWrap = element('div', '');
+  const kicker = element('div', '', 'sl-modal-kicker');
+  const diamond = element('span', '', 'sl-diamond');
+  diamond.setAttribute('aria-hidden', 'true');
+  diamond.append(element('span', '!'));
+  kicker.append(diamond, element('span', 'HUNTER ASSOCIATION · EMPLOYER INTEL'));
+  headWrap.append(kicker, element('h3', `${coRaw} · Employer Dossier`));
   head.append(
-    element('h3', `${coRaw} · Employer Dossier`),
-    button('Close', () => dlg.close())
+    headWrap,
+    button('✕ Close', () => dlg.close(), 'sl-close-btn')
   );
+  if (!dlg.dataset.backdropBound) {
+    dlg.dataset.backdropBound = '1';
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  }
 
   const body = element('div', '', 'sl-feed-health-body');
   const tagsRow = element('div', '', 'job-tags');
@@ -5019,8 +5030,16 @@ manual.addEventListener('submit', event => {
   const data = new FormData(manual);
   const input = field => String(data.get(field) || '').trim();
   const url = externalUrl(input('url'));
+  for (const el of manual.querySelectorAll('.sl-field-invalid')) el.classList.remove('sl-field-invalid');
   if (!input('title') || !input('company') || !input('description') || (input('url') && !url)) {
-    byId('manual-status').textContent = 'Enter a title, company, and description. Use an HTTP or HTTPS posting link.';
+    const badName = !input('title') ? 'title' : !input('company') ? 'company' : !input('description') ? 'description' : 'url';
+    const badEl = manual.querySelector(`[name="${badName}"]`);
+    if (badEl) {
+      void badEl.offsetWidth;
+      badEl.classList.add('sl-field-invalid');
+      badEl.focus();
+    }
+    byId('manual-status').textContent = '[ ! ] SYSTEM VALIDATION · Enter a title, company, and description. Use an HTTP or HTTPS posting link.';
     return;
   }
   const savedJob = url && tracker.list().find(entry => entry.job?.url === url && entry.job.source === 'Pasted posting');
@@ -5112,8 +5131,19 @@ function openFeedHealthDialog() {
   const retryBtn = button(`↻ Retry Failed (${failed.length})`, () => retryFailedFeeds(), 'primary');
   retryBtn.disabled = failed.length === 0 || loading;
   const headActs = element('div', '', 'actions');
-  headActs.append(retryBtn, button('Close', () => dlg.close()));
-  head.append(element('h3', `Live Feed Health · ${healthy.length}/${feeds.length} Employer ATS Synced`), headActs);
+  headActs.append(retryBtn, button('✕ Close', () => dlg.close(), 'sl-close-btn'));
+  const headWrap = element('div', '');
+  const kicker = element('div', '', 'sl-modal-kicker');
+  const diamond = element('span', '', 'sl-diamond');
+  diamond.setAttribute('aria-hidden', 'true');
+  diamond.append(element('span', '⚡'));
+  kicker.append(diamond, element('span', 'SYSTEM TELEMETRY · ATS NETWORK'));
+  headWrap.append(kicker, element('h3', `Live Feed Health · ${healthy.length}/${feeds.length} Employer ATS Synced`));
+  head.append(headWrap, headActs);
+  if (!dlg.dataset.backdropBound) {
+    dlg.dataset.backdropBound = '1';
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  }
 
   const body = element('div', '', 'sl-feed-health-body');
   const summaryRow = element('div', '', 'job-tags');

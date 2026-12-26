@@ -22,7 +22,7 @@ function ensureDialog() {
         <span id="sl-sys-tag" class="sl-sys-tag">SYSTEM NOTIFICATION</span>
         <span class="sl-sys-wing" aria-hidden="true"></span>
       </div>
-      <form id="sl-sys-form" class="sl-sys-body" method="dialog">
+      <form id="sl-sys-form" class="sl-sys-body" method="dialog" novalidate>
         <h2 id="sl-sys-title" class="sl-sys-title">SYSTEM CONFIRMATION</h2>
         <p id="sl-sys-message" class="sl-sys-message"></p>
         <p id="sl-sys-detail" class="sl-sys-detail" hidden></p>
@@ -87,8 +87,12 @@ function openSystemDialog(opts) {
       linkEl.removeAttribute('href');
     }
   }
-  if (cancelBtn) cancelBtn.textContent = opts.cancelText || 'Cancel';
-  if (confirmBtn) confirmBtn.textContent = opts.confirmText || 'Confirm';
+  const isAlert = opts.mode === 'alert';
+  if (cancelBtn) {
+    cancelBtn.hidden = isAlert;
+    cancelBtn.textContent = opts.cancelText || 'Cancel';
+  }
+  if (confirmBtn) confirmBtn.textContent = opts.confirmText || (isAlert ? 'Acknowledge' : 'Confirm');
 
   const isPrompt = opts.mode === 'prompt';
   if (fieldEl) fieldEl.hidden = !isPrompt;
@@ -140,7 +144,12 @@ function openSystemDialog(opts) {
       if (isPrompt) {
         const val = inputEl ? inputEl.value : '';
         if (!opts.allowEmpty && !val.trim()) {
-          inputEl?.focus();
+          if (inputEl) {
+            inputEl.classList.remove('sl-field-invalid');
+            void inputEl.offsetWidth;
+            inputEl.classList.add('sl-field-invalid');
+            inputEl.focus();
+          }
           return;
         }
         finish(val);
@@ -190,6 +199,11 @@ function openSystemDialog(opts) {
 /** Solo Leveling Holographic Confirmation Modal. Returns Promise<boolean>. */
 export function slConfirm(options = {}) {
   return openSystemDialog({ mode: 'confirm', ...options });
+}
+
+/** Solo Leveling Holographic System Notice / Alert Modal. Returns Promise<boolean>. */
+export function slAlert(options = {}) {
+  return openSystemDialog({ mode: 'alert', ...options });
 }
 
 /** Solo Leveling Holographic Input Prompt Modal. Returns Promise<string | null>. */

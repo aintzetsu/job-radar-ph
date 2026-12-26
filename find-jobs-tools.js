@@ -183,11 +183,21 @@ export function initFindJobsTools({ controls, drawer, options, onChange, onOpen,
   openCompare.setAttribute('aria-haspopup', 'dialog');
   controls.append(views, openCompare);
 
-  const closeCompare = button('Close', () => drawer.close());
+  const closeCompare = button('✕ Close', () => drawer.close(), 'sl-close-btn');
   const compareHeader = node('div', '', 'fj-compare-head');
-  compareHeader.append(node('h3', 'Compare jobs'), closeCompare);
+  const compareTitleWrap = node('div', '');
+  const compareKicker = node('div', '', 'sl-modal-kicker');
+  const compareDiamond = node('span', '', 'sl-diamond');
+  compareDiamond.setAttribute('aria-hidden', 'true');
+  compareDiamond.append(node('span', '!'));
+  compareKicker.append(compareDiamond, node('span', 'SYSTEM TACTICAL HUD'));
+  compareTitleWrap.append(compareKicker, node('h3', 'Gate Comparison Matrix'));
+  compareHeader.append(compareTitleWrap, closeCompare);
   const compareContent = node('div', '', 'fj-compare-content');
   drawer.append(compareHeader, compareContent);
+  drawer.addEventListener('click', e => {
+    if (e.target === drawer) drawer.close();
+  });
 
   function comparedKey(job) {
     const keys = postingKeys(job);

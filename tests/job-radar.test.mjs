@@ -2242,3 +2242,32 @@ test('Live Audit Regression Suite: stipend salary exclusion, contact-header STAR
     globalThis.window = prevWin;
   }
 });
+
+test('Solo Leveling System Dialogs & Forms: zero native browser confirm/alert/prompt calls and novalidate forms', async () => {
+  const entries = await fs.readdir(rootDir, { withFileTypes: true });
+  const jsFiles = entries.filter(e => e.isFile() && e.name.endsWith('.js')).map(e => e.name);
+  assert.ok(jsFiles.length >= 15);
+
+  for (const file of jsFiles) {
+    const src = await fs.readFile(path.join(rootDir, file), 'utf8');
+    // Strip comments before checking for native window.confirm / window.prompt / window.alert calls
+    const noComments = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(
+      noComments,
+      /\b(?:window|globalThis)\s*\.\s*(?:confirm|prompt|alert)\s*\(/,
+      `${file} must use Solo Leveling slConfirm/slPrompt/slAlert instead of native window dialogs`
+    );
+    assert.doesNotMatch(
+      noComments,
+      /(?<![.\w$])(?:confirm|prompt|alert)\s*\((?!s\))/,
+      `${file} must not call bare native confirm/prompt/alert`
+    );
+  }
+
+  const indexHtml = await fs.readFile(path.join(rootDir, 'index.html'), 'utf8');
+  const formTags = indexHtml.match(/<form\b[^>]*>/gi) || [];
+  assert.ok(formTags.length >= 7);
+  for (const tag of formTags) {
+    assert.match(tag, /\bnovalidate\b/i, `Every <form> in index.html must carry novalidate so Solo Leveling HUD handles validation: ${tag}`);
+  }
+});

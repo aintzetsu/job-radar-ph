@@ -380,10 +380,23 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     if (event.target === dialog) dialog.close();
   });
 
+  const pulseInvalidField = el => {
+    if (!el) return;
+    el.classList.remove('sl-field-invalid');
+    void el.offsetWidth;
+    el.classList.add('sl-field-invalid');
+    el.focus();
+  };
+
   emailForm?.addEventListener('submit', async event => {
     event.preventDefault();
     const email = String(emailInput?.value || '').trim().toLowerCase();
-    if (!email) return;
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setStatus('[ ! ] SYSTEM VALIDATION · Enter a valid Gmail or email address.', 'error');
+      pulseInvalidField(emailInput);
+      return;
+    }
+    emailInput?.classList.remove('sl-field-invalid');
     await requestOtp(email);
   });
 
@@ -391,10 +404,11 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     event.preventDefault();
     const code = String(otpInput?.value || '').trim().replace(/\s+/g, '');
     if (!/^\d{6}$/.test(code)) {
-      setStatus('Please enter all 6 digits from your email.', 'error');
-      otpInput?.focus();
+      setStatus('[ ! ] SYSTEM VALIDATION · Enter all 6 digits from your email.', 'error');
+      pulseInvalidField(otpInput);
       return;
     }
+    otpInput?.classList.remove('sl-field-invalid');
 
     setStatus('Verifying code…');
     if (verifyOtpBtn) verifyOtpBtn.disabled = true;
@@ -443,9 +457,11 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     event.preventDefault();
     const displayName = String(displayNameInput?.value || '').trim();
     if (displayName.length < 2) {
-      setStatus('Display name must be at least 2 characters.', 'error');
+      setStatus('[ ! ] SYSTEM VALIDATION · Display name must be at least 2 characters.', 'error');
+      pulseInvalidField(displayNameInput);
       return;
     }
+    displayNameInput?.classList.remove('sl-field-invalid');
     setStatus('Updating display name…');
     try {
       const response = await fetch('/api/auth', {

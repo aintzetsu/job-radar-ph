@@ -574,8 +574,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   compareDialog.innerHTML = `
     <div class="tracker-draft-shell">
       <div class="tracker-heading">
-        <strong>[ ! ] GATE COMPARISON MATRIX</strong>
-        <button type="button" class="tracker-button tracker-compare-close">Close</button>
+        <div>
+          <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>!</span></span><span>SYSTEM TACTICAL HUD</span></div>
+          <strong>GATE COMPARISON MATRIX</strong>
+        </div>
+        <button type="button" class="tracker-button tracker-compare-close sl-close-btn">✕ Close</button>
       </div>
       <div class="tracker-compare-table-wrap"></div>
     </div>`;
@@ -636,8 +639,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   offerDialog.innerHTML = `
     <div class="tracker-draft-shell">
       <div class="tracker-heading">
-        <strong>PH Offer &amp; Benefits Comparator</strong>
-        <button type="button" class="tracker-button tracker-offer-close">Close</button>
+        <div>
+          <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>⚖</span></span><span>TREASURY EVALUATION</span></div>
+          <strong>PH Offer &amp; Benefits Comparator</strong>
+        </div>
+        <button type="button" class="tracker-button tracker-offer-close sl-close-btn">✕ Close</button>
       </div>
       <div class="tracker-offer-grid">
         <div class="tracker-offer-col" data-offer="a">
@@ -712,8 +718,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
   draftDialog.innerHTML = `
     <div class="tracker-draft-shell">
       <div class="tracker-heading">
-        <strong class="tracker-draft-title">Saved application draft</strong>
-        <button type="button" class="tracker-button tracker-draft-close">Close</button>
+        <div>
+          <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>📜</span></span><span>FORGED QUEST ARTIFACT</span></div>
+          <strong class="tracker-draft-title">Saved application draft</strong>
+        </div>
+        <button type="button" class="tracker-button tracker-draft-close sl-close-btn">✕ Close</button>
       </div>
       <pre class="tracker-draft-body"></pre>
     </div>`;
@@ -1361,13 +1370,20 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     bindPill.addEventListener('click', () => onRequestSignIn?.());
     ptsLeft.append(ptsLbl, bindPill);
     statPtsBar.append(ptsLeft);
-    const confirmStatLock = desc => {
+    const liveAvailPts = () => Math.max(0, totalStatPts - Object.values(statAlloc).reduce((a, b) => a + b, 0));
+    const confirmStatLock = async desc => {
       try {
         if (sessionStorage.getItem('gatework-stat-lock-ack') === '1') return true;
       } catch {}
-      const ok = window.confirm(
-        `[ ! ] SYSTEM WARNING — PERMANENT ABILITY ALLOCATION\n\nOnce you put Ability Points into ${desc}, they are PERMANENTLY LOCKED and you will NEVER get them back (no refund or reset).\n\nProceed?`
-      );
+      const ok = await slConfirm({
+        tone: 'danger',
+        tag: 'SYSTEM WARNING · PERMANENT LOCK',
+        title: 'PERMANENT ABILITY ALLOCATION',
+        message: `Once you put Ability Points into ${desc}, they are PERMANENTLY LOCKED and you will NEVER get them back (no refund or reset).`,
+        detail: '🔒 IRREVERSIBLE HUNTER BINDING · Proceed with permanent allocation?',
+        confirmText: `⚡ Lock ${desc}`,
+        cancelText: 'Cancel',
+      });
       if (ok) {
         try { sessionStorage.setItem('gatework-stat-lock-ack', '1'); } catch {}
       }
@@ -1383,11 +1399,13 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       const autoBtn = element('button', 'sl-stat-auto-btn', '⚡ Auto-Build');
       autoBtn.type = 'button';
       autoBtn.title = `Permanently auto-allocate points tuned for ${stageVis.name} (capped at ${stageStatCap}/stat — no refund)`;
-      autoBtn.addEventListener('click', () => {
-        if (availStatPts <= 0) return;
-        if (!confirmStatLock(`${stageVis.name} Auto-Build`)) return;
+      autoBtn.addEventListener('click', async () => {
+        if (liveAvailPts() <= 0) return;
+        if (!(await confirmStatLock(`${stageVis.name} Auto-Build`))) return;
+        const remaining = liveAvailPts();
+        if (remaining <= 0) return;
         const beforeSum = Object.values(statAlloc).reduce((a, b) => a + b, 0);
-        statAlloc = allocateClassBuild(hunterClass, availStatPts, statAlloc, stageStatCap);
+        statAlloc = allocateClassBuild(hunterClass, remaining, statAlloc, stageStatCap);
         const afterSum = Object.values(statAlloc).reduce((a, b) => a + b, 0);
         const spent = Math.max(0, afterSum - beforeSum);
         if (spent <= 0) return;
@@ -1464,10 +1482,12 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
           ? `Permanently allocate +1 Ability Point to ${abbr} (${alloc}/${stageStatCap} — cannot be refunded)`
           : 'Earn more XP to level up for Ability Points';
       plusBtn.setAttribute('aria-label', `Add point to ${abbr}`);
-      plusBtn.addEventListener('click', () => {
+      plusBtn.addEventListener('click', async () => {
         const curRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
-        if (availStatPts <= 0 || curRoom <= 0) return;
-        if (!confirmStatLock(`+1 ${abbr}`)) return;
+        if (liveAvailPts() <= 0 || curRoom <= 0) return;
+        if (!(await confirmStatLock(`+1 ${abbr}`))) return;
+        const nextRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
+        if (liveAvailPts() <= 0 || nextRoom <= 0) return;
         selectedStatKey = abbr;
         statAlloc[abbr] = Math.min(stageStatCap, (statAlloc[abbr] || 0) + 1);
         flashStatKey = abbr;
@@ -1487,11 +1507,14 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
           ? `Permanently allocate +${bulkDelta} to ${abbr} (no refund)`
           : 'Earn more XP to level up for Ability Points';
       plusFiveBtn.setAttribute('aria-label', `Add ${bulkDelta || 5} points to ${abbr}`);
-      plusFiveBtn.addEventListener('click', () => {
+      plusFiveBtn.addEventListener('click', async () => {
         const curRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
-        const add = Math.min(5, availStatPts, curRoom);
+        const previewAdd = Math.min(5, liveAvailPts(), curRoom);
+        if (previewAdd <= 0) return;
+        if (!(await confirmStatLock(`+${previewAdd} ${abbr}`))) return;
+        const nextRoom = Math.max(0, stageStatCap - (statAlloc[abbr] || 0));
+        const add = Math.min(5, liveAvailPts(), nextRoom);
         if (add <= 0) return;
-        if (!confirmStatLock(`+${add} ${abbr}`)) return;
         selectedStatKey = abbr;
         statAlloc[abbr] = Math.min(stageStatCap, (statAlloc[abbr] || 0) + add);
         flashStatKey = abbr;
@@ -2128,6 +2151,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const outreachBanner = element('div', 'sl-outreach-banner', '[ ! ] GUILD COMMUNICATIONS · OUTREACH CRM (+3 XP PER LOG)');
     const form = document.createElement('form');
     form.className = 'tracker-outreach-form';
+    form.noValidate = true;
     form.innerHTML = `
       <input name="contact" maxlength="80" placeholder="Recruiter / Contact name" required>
       <input name="company" maxlength="80" placeholder="Company" required>
@@ -2183,10 +2207,23 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     form.addEventListener('submit', e => {
       e.preventDefault();
       const fd = new FormData(form);
+      const contactVal = String(fd.get('contact') || '').trim();
+      const companyVal = String(fd.get('company') || '').trim();
+      if (!contactVal || !companyVal) {
+        const missingEl = !contactVal ? form.elements.contact : form.elements.company;
+        if (missingEl) {
+          missingEl.classList.remove('sl-field-invalid');
+          void missingEl.offsetWidth;
+          missingEl.classList.add('sl-field-invalid');
+          missingEl.focus();
+        }
+        feedback.textContent = '[ ! ] SYSTEM VALIDATION · Enter both Recruiter/Contact name and Company to log outreach.';
+        return;
+      }
       outreach.unshift({
         id: crypto.randomUUID(),
-        contact: String(fd.get('contact') || '').trim(),
-        company: String(fd.get('company') || '').trim(),
+        contact: contactVal,
+        company: companyVal,
         role: String(fd.get('role') || '').trim(),
         channel: String(fd.get('channel') || 'LinkedIn DM'),
         status: 'Sent',
