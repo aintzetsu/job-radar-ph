@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <radialGradient id="void" cx="50%" cy="48%" r="60%">
+      <stop offset="0%" stop-color="#2e1065"/>
+      <stop offset="52%" stop-color="#090d24"/>
+      <stop offset="100%" stop-color="#050b1a"/>
+    </radialGradient>
+    <linearGradient id="chitin" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#4c1d95"/>
+      <stop offset="45%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#090714"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#void)"/>
+  <!-- Runic Raid Circle -->
+  <circle cx="256" cy="256" r="210" stroke="#a855f7" stroke-opacity="0.22" stroke-width="1.5"/>
+  <circle cx="256" cy="256" r="186" stroke="#38bdf8" stroke-opacity="0.3" stroke-width="1.5" stroke-dasharray="10 8"/>
+  <polygon points="256,36 446,146 446,366 256,476 66,366 66,146" stroke="#c084fc" stroke-opacity="0.24" stroke-width="1.5"/>
+  <!-- Shadow Aura Flames -->
+  <path d="M130 370C95 290 112 195 162 140C148 200 165 225 182 175C198 115 232 82 256 62C280 82 314 115 330 175C347 225 364 200 350 140C400 195 417 290 382 370Z" fill="#7e22ce" fill-opacity="0.28" filter="url(#glow)"/>
+  <!-- Sovereign Winged Thorax & Shoulders -->
+  <path d="M76 382L134 282L198 308L256 364L314 308L378 282L436 382L372 442H140L76 382Z" fill="url(#chitin)" stroke="url(#edge)" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M98 250L174 286L154 342L80 302L98 250ZM414 250L338 286L358 342L432 302L414 250Z" fill="#171033" stroke="#a855f7" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Ant King Crowned Antennae & Horned Crest -->
+  <path d="M196 164C158 106 112 78 72 82C116 98 148 134 176 184" fill="none" stroke="url(#edge)" stroke-width="4" stroke-linecap="round" filter="url(#glow)"/>
+  <path d="M316 164C354 106 400 78 440 82C396 98 364 134 336 184" fill="none" stroke="url(#edge)" stroke-width="4" stroke-linecap="round" filter="url(#glow)"/>
+  <!-- Armored Head Carapace -->
+  <path d="M256 96L304 148L344 132L332 214L352 268L298 334L256 356L214 334L160 268L180 214L168 132L208 148L256 96Z" fill="url(#chitin)" stroke="url(#edge)" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="256,118 280,174 256,232 232,174" fill="#3b0764" stroke="#e879f9" stroke-width="2"/>
+  <!-- Jagged Sovereign Mandibles -->
+  <path d="M188 306L158 368L216 398L204 356L230 364L216 326Z" fill="#0f0a24" stroke="url(#edge)" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M324 306L354 368L296 398L308 356L282 364L296 326Z" fill="#0f0a24" stroke="url(#edge)" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Blazing Compound Eyes -->
+  <path d="M186 226L238 254L224 276L178 252L186 226Z" fill="#38bdf8" stroke="#ffffff" stroke-width="2" filter="url(#glow)"/>
+  <path d="M326 226L274 254L288 276L334 252L326 226Z" fill="#38bdf8" stroke="#ffffff" stroke-width="2" filter="url(#glow)"/>
+  <!-- Lightning Mana Sparks -->
+  <path d="M138 168L164 202L146 214L172 248M374 168L348 202L366 214L340 248" stroke="#7dd3fc" stroke-width="2.2" stroke-linecap="round" filter="url(#glow)"/>
+</svg>

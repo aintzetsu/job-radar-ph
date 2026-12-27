@@ -2771,13 +2771,18 @@ dialog[open] {
 
 /* Color-Coded Vertical Gate Tier Stripes & Loot Shimmer on Job Rows */
 .job-row.has-loot::after {
-  content: '💰';
+  content: '';
   position: absolute;
-  bottom: 8px;
-  right: 10px;
-  font-size: 0.76rem;
-  opacity: 0.55;
+  bottom: 9px;
+  right: 11px;
+  width: 14px;
+  height: 14px;
+  opacity: 0.68;
   pointer-events: none;
+  background: currentColor;
+  color: #fbbf24;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2 21,12 12,22 3,12' fill='none' stroke='black' stroke-width='2.3'/%3E%3Cpolygon points='12,7 16.5,12 12,17 7.5,12' fill='black'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2 21,12 12,22 3,12' fill='none' stroke='black' stroke-width='2.3'/%3E%3Cpolygon points='12,7 16.5,12 12,17 7.5,12' fill='black'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .job-row[data-selected="true"] {
@@ -9064,25 +9069,223 @@ body.is-shadow-surge .sl-abyss-mist {
   flex: 1 1 240px;
 }
 
-/* Track 9 #88: Class-Family Arcane Watermarks in Status Window (placed on .sl-status-head::after to preserve .tracker-rank-card::before laser) */
+/* Track 9 #88: Class-Family Arcane Vector Watermarks in Status Window */
 .tracker-rank-card[data-base-class] .sl-status-head {
   position: relative;
 }
 .tracker-rank-card[data-base-class] .sl-status-head::after {
+  content: '';
   position: absolute;
   right: 8px;
   top: -4px;
-  font-size: 2.6rem;
-  opacity: 0.08;
+  width: 42px;
+  height: 42px;
+  opacity: 0.14;
   pointer-events: none;
-  line-height: 1;
+  background-color: var(--class-color, var(--mint, #38bdf8));
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
 }
-.tracker-rank-card[data-base-class="ASSASSIN"] .sl-status-head::after { content: "🗡"; }
-.tracker-rank-card[data-base-class="MAGE"] .sl-status-head::after { content: "🔮"; }
-.tracker-rank-card[data-base-class="FIGHTER"] .sl-status-head::after { content: "⚔"; }
-.tracker-rank-card[data-base-class="TANK"] .sl-status-head::after { content: "🛡"; }
-.tracker-rank-card[data-base-class="HEALER"] .sl-status-head::after { content: "✨"; }
-.tracker-rank-card[data-base-class="RANGER"] .sl-status-head::after { content: "🏹"; }
+.tracker-rank-card[data-base-class="ASSASSIN"] .sl-status-head::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 19L19 5M19 5H13M19 5V11M5 5L19 19' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 19L19 5M19 5H13M19 5V11M5 5L19 19' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.tracker-rank-card[data-base-class="MAGE"] .sl-status-head::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,3 20,17 4,17' fill='none' stroke='black' stroke-width='2'/%3E%3Cpolygon points='12,21 20,7 4,7' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,3 20,17 4,17' fill='none' stroke='black' stroke-width='2'/%3E%3Cpolygon points='12,21 20,7 4,7' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E");
+}
+.tracker-rank-card[data-base-class="FIGHTER"] .sl-status-head::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2 15,8 14,17 12,19 10,17 9,8' fill='black'/%3E%3Cpath d='M7 18h10M12 19v4' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2 15,8 14,17 12,19 10,17 9,8' fill='black'/%3E%3Cpath d='M7 18h10M12 19v4' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.tracker-rank-card[data-base-class="TANK"] .sl-status-head::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3L20 6.5V12.5C20 17.5 16.5 20.5 12 22C7.5 20.5 4 17.5 4 12.5V6.5L12 3Z' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3L20 6.5V12.5C20 17.5 16.5 20.5 12 22C7.5 20.5 4 17.5 4 12.5V6.5L12 3Z' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E");
+}
+.tracker-rank-card[data-base-class="HEALER"] .sl-status-head::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z' fill='black'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z' fill='black'/%3E%3C/svg%3E");
+}
+.tracker-rank-card[data-base-class="RANGER"] .sl-status-head::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='7.5' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='M12 2v5M12 17v5M2 12h5M17 12h5' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='7.5' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='M12 2v5M12 17v5M2 12h5M17 12h5' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* =========================================================================
+   GATEWORK PROPRIETARY CUSTOM ART, 246-CLASS CRESTS & VECTOR RUNES SYSTEM
+   ========================================================================= */
+.gw-vec-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.17em;
+  flex-shrink: 0;
+  line-height: 1;
+  margin-inline: 0.04em;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 42%, transparent));
+}
+
+[data-theme="light"] .gw-vec-ico {
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.14));
+}
+
+.gw-vec-ico > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sl-diamond .gw-vec-ico {
+  width: 0.92em;
+  height: 0.92em;
+  vertical-align: middle;
+  margin: 0;
+}
+
+.sl-mobile-bottom-nav button .gw-vec-ico {
+  width: 1.32rem;
+  height: 1.32rem;
+  margin: 0 auto 2px;
+}
+
+.gw-art-badge {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 9px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, rgba(56, 189, 248, 0.18), rgba(4, 9, 22, 0.95));
+  border: 1px solid color-mix(in srgb, var(--item-color, var(--cls-color, var(--mint, #38bdf8))) 58%, rgba(148, 163, 184, 0.28));
+  box-shadow: 0 0 16px -5px color-mix(in srgb, var(--item-color, var(--cls-color, var(--mint, #38bdf8))) 65%, transparent);
+}
+
+.gw-art-badge > svg,
+.gw-art-badge > img,
+.gw-art-svg-fallback,
+.gw-art-svg-fallback > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.gw-art-badge.has-hero-img > img {
+  position: relative;
+  z-index: 2;
+}
+
+.gw-art-badge.has-hero-img > .gw-art-svg-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.gw-art-xs { width: 24px; height: 24px; border-radius: 6px; }
+.gw-art-sm { width: 34px; height: 34px; border-radius: 7px; }
+.gw-art-md { width: 46px; height: 46px; border-radius: 9px; }
+.gw-art-lg { width: 58px; height: 58px; border-radius: 11px; }
+.gw-art-xl { width: 112px; height: 112px; border-radius: 16px; margin: 0 auto; }
+.gw-art-fill { width: 100%; height: 100%; border-radius: 5px; border: 0; box-shadow: none; }
+
+.tracker-rank-crest .gw-art-fill > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.gw-lic-crest {
+  width: 66px;
+  height: 66px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid color-mix(in srgb, var(--lic-color, #38bdf8) 76%, rgba(255, 255, 255, 0.55));
+  box-shadow: 0 0 22px -5px var(--lic-color, #38bdf8);
+}
+
+.gw-card-title-with-art {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gw-pill-with-art {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gw-lb-name-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.gw-jeju-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gw-boss-floor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gw-orb-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  opacity: 0.78;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+[data-theme="light"] .gw-orb-hero-img {
+  mix-blend-mode: normal;
+  opacity: 0.9;
+}
+
+.gw-guild-crest-preview {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--mint, #38bdf8) 55%, var(--border));
+  background: rgba(8, 16, 34, 0.85);
+  color: var(--mint, #38bdf8);
+  padding: 4px;
+  flex: none;
+}
+
+[data-theme="light"] .gw-guild-crest-preview {
+  background: #f1f5f9;
+}
+
+.gw-guild-crest-preview > svg {
+  width: 100%;
+  height: 100%;
+}
+
+#sl-guild-crest-select {
+  max-width: 170px !important;
+}
+
+#sl-cut-crest .gw-art-xl {
+  box-shadow: 0 0 38px -4px var(--cut-color, #a855f7);
+  border-width: 2px;
+}
 
 /* Rapid Flashcard Triage Deck Viewport Containment */
 .sl-triage-dialog {

@@ -8,6 +8,11 @@ import { initFindJobsTools } from './find-jobs-tools.js';
 import { initResumeImport } from './resume-import.js';
 import { initApplication } from './application.js';
 import { initAccount } from './account.js';
+import {
+  createItemArtElement,
+  initGateworkDomVectorizer,
+  renderClassArtHtml,
+} from './gatework-visuals.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getWorldRadarEligibility, getWorldRadarRestriction } from './world-radar.js';
 import {
@@ -5500,7 +5505,7 @@ function openClassDialog(currentCls) {
           .map(b => `<span class="sl-branch-mini"><b>${b.stat}</b> · ❓</span>`)
           .join('');
         card.innerHTML = `
-          <span class="sl-class-card-head"><span>${info.crest}</span><span>${cls}</span></span>
+          <span class="sl-class-card-head">${renderClassArtHtml(cls, { size: 'lg', preferHero: true })}<span>${cls}</span></span>
           <p>${info.tagline}</p>
           <div class="sl-branch-preview">${branchChips}</div>
         `;
@@ -5593,15 +5598,34 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
     evolvePathEl.replaceChildren(
       ...nodes.map(st => {
         const el = element('div', '', `sl-evo-stg-node${st.n < five.stage ? ' is-done' : st.n === five.stage ? ' is-current' : ' is-locked'}`);
-        el.innerHTML = `<small>${st.tag}</small><b>${st.name}</b>`;
+        const unlockedArt = st.n <= five.stage
+          ? renderClassArtHtml(st.name, {
+              size: 'xs',
+              preferHero: st.n === 1 || st.n === 5,
+              baseClass: five.baseClass,
+              stage: st.n,
+              stage2Stat: h.stage2Stat || 'INT',
+              stage3Stat: st.n === 3 ? (h.stage3Stat || '') : '',
+            })
+          : '';
+        el.innerHTML = `<small>${st.tag}</small><b class="gw-pill-with-art">${unlockedArt}<span>${st.name}</span></b>`;
         return el;
       })
     );
   }
 
   if (evolveStatusEl) {
+    const activeArt = renderClassArtHtml(vis.name, {
+      size: 'md',
+      preferHero: true,
+      baseClass: five.baseClass,
+      stage: five.stage,
+      stage2Stat: five.history?.stage2Stat || 'INT',
+      stage3Stat: five.history?.stage3Stat || '',
+      primaryColor: vis.color,
+    });
     if (five.stage >= 5) {
-      evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-mythic"><strong>${vis.crest} ${vis.name}</strong><span>All 5 Evolution Stages complete! Path: ${five.baseClass} ▸ ${five.history.stage2 || '—'} ▸ ${five.history.stage3 || '—'} (${five.history.stage3Combo || 'COMBO'}) ▸ ${five.history.stage4 || '—'} ▸ ${vis.name}.</span></div>`;
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner is-mythic"><strong class="gw-card-title-with-art">${activeArt}<span>${vis.name}</span></strong><span>All 5 Evolution Stages complete! Path: ${five.baseClass} ▸ ${five.history.stage2 || '—'} ▸ ${five.history.stage3 || '—'} (${five.history.stage3Combo || 'COMBO'}) ▸ ${five.history.stage4 || '—'} ▸ ${vis.name}.</span></div>`;
     } else {
       const pct = Math.min(100, Math.round((five.xp / Math.max(1, five.nextMinXp)) * 100));
       const rec = five.recommendedNext;
@@ -5613,7 +5637,7 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
         : five.levelReady && !five.statReady
           ? `LV.${five.nextMinLevel} reached ✓ — now allocate <b>${five.statPtsNeeded} more Ability Point(s)</b> into your chosen stat to hit <b>${five.requiredStatPts}/${five.requiredStatPts}</b> (current best: ${rec?.stat || 'STAT'} ${rec?.allocValue || 0}/${five.requiredStatPts}).`
           : `XP: ${five.xp.toLocaleString()}/${five.nextMinXp.toLocaleString()} (+${five.nextXpNeeded.toLocaleString()} XP needed) · Best Stat: <b>${rec?.stat || 'STAT'} ${rec?.allocValue || 0}/${five.requiredStatPts}</b>.${comboExplain}`;
-      evolveStatusEl.innerHTML = `<div class="sl-evo-banner${five.nextReady ? ' is-done' : ''}"><strong>${vis.crest} ACTIVE (${vis.stageShort}): ${vis.name}</strong><span>${bannerCopy}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
+      evolveStatusEl.innerHTML = `<div class="sl-evo-banner${five.nextReady ? ' is-done' : ''}"><strong class="gw-card-title-with-art">${activeArt}<span>ACTIVE (${vis.stageShort}): ${vis.name}</span></strong><span>${bannerCopy}</span><div class="sl-evo-xp-bar"><div style="width:${pct}%"></div></div></div>`;
     }
   }
 
@@ -5664,7 +5688,7 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
         <span class="sl-evolve-stat-pill">STAGE 5 · LV.100 MYTHIC APEX</span>
         <span class="sl-evolve-state">🌌 TRANSCENDENT</span>
       </div>
-      <div class="sl-class-card-head"><span>${vis.crest}</span><span>${vis.name}</span></div>
+      <div class="sl-class-card-head">${renderClassArtHtml(vis.name, { size: 'lg', preferHero: true, baseClass: five.baseClass, stage: 5, primaryColor: vis.color })}<span>${vis.name}</span></div>
       <p>${vis.blurb || 'You have completed all 5 stages of Hunter Evolution.'}</p>
     `;
     evolveGrid.replaceChildren(apexCard);
@@ -5912,6 +5936,16 @@ function openHunterLicense(profileData) {
     if (soloState.licenseFrame && soloState.licenseFrame !== 'default') {
       licenseCard.classList.add(`frame-${soloState.licenseFrame}`);
     }
+  }
+  const licCrestEl = byId('sl-lic-crest');
+  if (licCrestEl) {
+    licCrestEl.innerHTML = renderClassArtHtml(data.hunterClass || data.baseClass || 'ASSASSIN', {
+      size: 'fill',
+      preferHero: true,
+      baseClass: data.baseClass,
+      stage: data.classStage || 1,
+      primaryColor: data.color || '#38bdf8',
+    });
   }
   byId('sl-lic-name').textContent = data.name;
   byId('sl-lic-rank').textContent = soloState?.equippedTitle ? `${data.title} · 🏅 ${soloState.equippedTitle}` : data.title;
@@ -7146,12 +7180,15 @@ function renderJejuRaidPanel() {
   });
   const card = element('div', '', `sl-jeju-card${raid.defeated ? ' is-defeated' : ''}`);
   const head = element('div', '', 'sl-jeju-head');
+  const bossThumb = createItemArtElement('boss-beru', { size: 'lg' });
+  const titleWrap = element('div', '', 'gw-jeju-lead');
   const titleCol = element('div', '');
   titleCol.append(
     element('span', raid.defeated ? '[ ! ] S-RANK RAID CLEARED · JEJU ISLAND' : '[ ! ] S-RANK WEEKLY RAID · JEJU ISLAND', 'sl-jeju-tag'),
-    element('h3', '🐜 ANT KING BERU', 'sl-jeju-title')
+    element('h3', 'ANT KING BERU', 'sl-jeju-title')
   );
-  head.append(titleCol, element('span', `WEEK OF ${raid.weekStart}`, 'mini-pill'));
+  titleWrap.append(bossThumb, titleCol);
+  head.append(titleWrap, element('span', `WEEK OF ${raid.weekStart}`, 'mini-pill'));
 
   const hpBar = element('div', '', 'sl-jeju-hp-bar');
   const hpFill = element('div', '', 'sl-jeju-hp-fill');
@@ -7266,7 +7303,9 @@ function renderSkillsModal() {
       const scopeTag = skill.kind === 'shared'
         ? element('span', `ALL · ${mpCost}% MP`, 'sl-class-lock-pill is-ok')
         : element('span', check.ok ? `✓ ${baseClass} · ${mpCost}% MP` : `🔒 ${skill.allowedBases.join('/')} ONLY`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
-      top.append(element('strong', `${skill.icon} ${skill.name}`), scopeTag);
+      const titleLead = element('strong', '', 'gw-card-title-with-art');
+      titleLead.append(createItemArtElement(skill.id, { size: 'md' }), element('span', skill.name));
+      top.append(titleLead, scopeTag);
 
       const desc = element('p', skill.effect, 'sl-skill-desc');
 
@@ -7532,9 +7571,15 @@ function renderGearModal() {
         const id = gb.equipped?.[slot] || '';
         const item = GEAR_BY_ID[id];
         const box = element('div', '', 'sl-gear-slot-card');
+        const eqTitle = element('strong', '', item ? 'gw-card-title-with-art' : '');
+        if (item) {
+          eqTitle.append(createItemArtElement(item.id, { size: 'sm' }), element('span', item.name));
+        } else {
+          eqTitle.textContent = '— Empty Slot —';
+        }
         box.append(
           element('small', label),
-          element('strong', item ? `${item.icon} ${item.name}` : '— Empty Slot —'),
+          eqTitle,
           element('small', item ? `+${item.xpPct}% XP · +${item.goldPct}% G · -${item.fatiguePct}% Fatigue` : `Equip ${baseClass}-compatible ${slot}`)
         );
         return box;
@@ -7572,7 +7617,8 @@ function renderGearModal() {
       );
       top.append(tierPill, lockPill);
 
-      const title = element('strong', `${item.icon} ${item.name}`);
+      const title = element('strong', '', 'gw-card-title-with-art');
+      title.append(createItemArtElement(item.id, { size: 'lg' }), element('span', item.name));
       const desc = element('p', item.desc, 'sl-gear-desc');
       const perks = element('small', `+${item.xpPct}% XP · +${item.goldPct}% G · -${item.fatiguePct}% Fatigue · ⚡ ${item.power} PWR`, 'sl-admin-foot-note');
 
@@ -7690,8 +7736,10 @@ function renderVaultKeysModal(activeDungeon = null) {
       const card = element('div', '', 'sl-key-card');
       card.style.setProperty('--item-color', tier.color);
       const top = element('div', '', 'sl-key-top');
+      const keyLead = element('strong', '', 'gw-card-title-with-art');
+      keyLead.append(createItemArtElement(`key-${tier.rank}`, { size: 'md' }), element('span', tier.name));
       top.append(
-        element('strong', `${tier.icon} ${tier.name}`),
+        keyLead,
         element('span', `OWNED: ${count}`, 'sl-gear-tier-pill')
       );
       const desc = element('p', `Opens a Secret Instant Dungeon (top 8 hidden-gem roles) and awards +${tier.bonusGold} 🪙 G & +${tier.bonusXp} XP!`, 'sl-skill-desc');
@@ -7843,8 +7891,10 @@ function renderSystemShop() {
       const card = element('div', '', `sl-shop-card${owned ? ' is-owned' : ''}`);
       card.style.setProperty('--item-color', item.color);
       const head = element('div', '', 'sl-shop-card-head');
+      const shopLead = element('strong', '', 'gw-card-title-with-art');
+      shopLead.append(createItemArtElement(item.id, { size: 'md' }), element('span', item.name));
       head.append(
-        element('strong', `${item.icon} ${item.name}`),
+        shopLead,
         element('span', owned ? (equipped ? 'EQUIPPED ✓' : 'OWNED ✓') : `🪙 ${item.price} G`, 'sl-shop-price')
       );
       const desc = element('p', item.desc);
@@ -7988,9 +8038,14 @@ function renderLeaderboardView(data) {
       left.append(element('span', medal, 'sl-lb-rank'));
       const idCol = element('div', '', 'sl-admin-user-id');
       const nameLine = document.createElement('strong');
+      nameLine.className = 'gw-lb-name-line';
       const hunterTag = h.publicHunterId || formatPublicHunterId(`${h.callsign}:${h.rank}`);
+      const activeHunterCls = h.mythicAscended && h.mythicName ? h.mythicName : h.hunterClass;
+      const clsArtWrap = document.createElement('span');
+      clsArtWrap.innerHTML = renderClassArtHtml(activeHunterCls, { size: 'xs', preferHero: true });
+      if (clsArtWrap.firstElementChild) nameLine.append(clsArtWrap.firstElementChild);
       nameLine.append(
-        document.createTextNode(`${h.crest} ${h.callsign}`),
+        document.createTextNode(h.callsign),
         element('span', `#${hunterTag}`, 'sl-hunter-id-tag')
       );
       if (h.equippedTitle) {
@@ -9318,6 +9373,9 @@ jobHunt = initJobHunt({
     if (inp) inp.value = '';
     saveAdminBroadcast('');
   });
+
+  // Activate Universal Solo Leveling Vector Rune Renderer across all live DOM text & mutations
+  initGateworkDomVectorizer();
 
   // #97 Register PWA Service Worker safely on HTTPS / localhost
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

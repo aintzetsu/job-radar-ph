@@ -2271,3 +2271,76 @@ test('Solo Leveling System Dialogs & Forms: zero native browser confirm/alert/pr
     assert.match(tag, /\bnovalidate\b/i, `Every <form> in index.html must carry novalidate so Solo Leveling HUD handles validation: ${tag}`);
   }
 });
+
+test('Custom Solo Leveling 502-Asset System: 28 hero artworks, 246 unique 5-stage evolution crests, 64 arsenal cards, 32 medallions & 100% inline vector coverage', async () => {
+  const vis = await import('../gatework-visuals.js');
+  const { BASE_CLASSES, getStage3Branches, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS } = await import('../gamify.js');
+  const { ACTIVE_SKILLS, DUNGEON_KEY_TIERS, GEAR_CATALOG } = await import('../hunter-arsenal.js');
+  const { SHOP_ITEMS } = await import('../solo-system.js');
+  const { DEMON_CASTLE_FLOORS, HUNTER_TITLES, WEAPON_RUNES } = await import('../hunter-endgame.js');
+
+  // 1) Verify every hero illustration file exists on disk
+  for (const relUrl of [...Object.values(vis.CLASS_HERO_ART), ...Object.values(vis.ITEM_HERO_ART)]) {
+    const abs = path.join(rootDir, relUrl.replace(/^\.\//, ''));
+    const st = await fs.stat(abs);
+    assert.ok(st.size > 1000, `Expected non-empty hero illustration at ${relUrl}`);
+  }
+
+  // 2) Verify all 246 classes (6 Base + 30 Stage 2 + 150 Stage 3 Combos + 30 Stage 4 Monarchs + 30 Stage 5 Mythics) produce 246 distinct SVGs
+  const renderedNormalizedSvgs = new Set();
+  let totalClasses = 0;
+  const norm = svg => svg.replace(/id="(?:bg|fg)-[^"]+"/g, 'id="g"').replace(/url\(#(?:bg|fg)-[^)]+\)/g, 'url(#g)');
+  for (const base of BASE_CLASSES) {
+    totalClasses++;
+    renderedNormalizedSvgs.add(norm(vis.resolveClassEmblemSvg(base)));
+    for (const s2 of STAGE2_CLASSES[base]) {
+      totalClasses++;
+      renderedNormalizedSvgs.add(norm(vis.resolveClassEmblemSvg(s2.name)));
+      for (const s3 of getStage3Branches(base, s2.stat)) {
+        totalClasses++;
+        renderedNormalizedSvgs.add(norm(vis.resolveClassEmblemSvg(s3.name)));
+      }
+    }
+    for (const s4 of STAGE4_MONARCHS[base]) {
+      totalClasses++;
+      renderedNormalizedSvgs.add(norm(vis.resolveClassEmblemSvg(s4.name)));
+    }
+    for (const s5 of STAGE5_MYTHICS[base]) {
+      totalClasses++;
+      renderedNormalizedSvgs.add(norm(vis.resolveClassEmblemSvg(s5.name)));
+    }
+  }
+  assert.equal(totalClasses, 246);
+  assert.equal(renderedNormalizedSvgs.size, 246, 'Every one of the 246 classes across 5 stages must render a visually unique SVG emblem');
+
+  // 3) Verify 100% of Gear, Skills, Shop, Keys, Runes, Bosses, Titles & Shadow Commanders resolve custom art
+  for (const g of GEAR_CATALOG) assert.match(vis.renderItemArtHtml(g.id), /<(?:svg|img)\b/);
+  for (const sk of ACTIVE_SKILLS) assert.match(vis.renderItemArtHtml(sk.id), /<svg\b/);
+  for (const sh of SHOP_ITEMS) assert.match(vis.renderItemArtHtml(sh.id), /<(?:svg|img)\b/);
+  for (const kt of DUNGEON_KEY_TIERS) assert.match(vis.renderItemArtHtml(`key-${kt.rank}`), /<(?:svg|img)\b/);
+  for (const rn of WEAPON_RUNES) assert.match(vis.renderItemArtHtml(`rune-${rn.id}`), /<svg\b/);
+  for (const fl of DEMON_CASTLE_FLOORS) assert.match(vis.renderItemArtHtml(`floor-${fl.floor}`), /<(?:svg|img)\b/);
+  assert.match(vis.renderItemArtHtml('boss-beru'), /<img\b/);
+  for (const t of HUNTER_TITLES) assert.match(vis.renderTitleMedallionHtml(t.id), /<svg\b/);
+  for (const cmd of ['IGRIS', 'BERU', 'BELLION', 'TUSK', 'KAISEL', 'IRON', 'TANK']) {
+    assert.match(vis.renderCommanderCrestHtml(cmd), /<svg\b/);
+  }
+
+  // 4) Verify zero pictographic emojis remain in CSS content: rules and 100% of HTML/JS graphemes map to custom SVG runes
+  const cssTxt = await fs.readFile(path.join(rootDir, 'dashboard.css'), 'utf8');
+  assert.doesNotMatch(cssTxt, /[\u{1F300}-\u{1FAFF}]/u, 'dashboard.css must use SVG masks instead of OS emoji content');
+
+  const seg = new Intl.Segmenter('en', { granularity: 'grapheme' });
+  const pictoRe = /\p{Extended_Pictographic}/u;
+  const skipTypo = new Set(['™', '©', '®']);
+  const entries = await fs.readdir(rootDir, { withFileTypes: true });
+  for (const e of entries) {
+    if (!e.isFile() || !/\.(?:html|js)$/.test(e.name)) continue;
+    const txt = await fs.readFile(path.join(rootDir, e.name), 'utf8');
+    for (const { segment } of seg.segment(txt)) {
+      if (pictoRe.test(segment) && !skipTypo.has(segment)) {
+        assert.ok(vis.getInlineRuneSvgHtml(segment), `Unmapped emoji grapheme "${segment}" in ${e.name}`);
+      }
+    }
+  }
+});

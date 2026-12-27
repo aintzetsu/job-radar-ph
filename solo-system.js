@@ -16,6 +16,7 @@
  */
 
 import { CLASS_PROFILES, getClassRosterMeta, getMythicEvolution, isEvolvedClass } from './gamify.js';
+import { renderClassArtHtml, renderCommanderCrestHtml } from './gatework-visuals.js';
 import { renderWorldRadar } from './world-radar.js';
 
 export const SOLO_STATE_KEY = 'gatework-solo-system-v1';
@@ -690,7 +691,14 @@ export function playAwakeningCutscene({ stage = 'lv20', baseClass, targetClass, 
   overlay.hidden = false;
   if (tagEl) tagEl.textContent = isMythic ? '👑 LV.50 STRONGEST EVOLUTION' : '⚡ LV.20 HIDDEN JOB CHANGE';
   if (crestEl) {
-    crestEl.textContent = isMythic ? mythicForm.crest : (CLASS_PROFILES[targetClass]?.crest || '⚡');
+    const activeName = isMythic ? mythicForm.name : targetClass;
+    crestEl.innerHTML = renderClassArtHtml(activeName, {
+      size: 'xl',
+      preferHero: true,
+      baseClass,
+      stage: isMythic ? 5 : 2,
+      primaryColor: isMythic ? (mythicForm.color || '#fbbf24') : (CLASS_PROFILES[targetClass]?.color || '#a855f7'),
+    });
     crestEl.classList.remove('is-revealed');
   }
   if (nameEl) {
@@ -833,7 +841,10 @@ export function openExtractionModal({ job, status, hunterClass, audio, onConfirm
   if (descEl) {
     descEl.textContent = `Dense mana residue detected at ${job.company || 'Employer'} (${job.title}). Extract this ${status} quest into your ${rm.rosterTitle} as a Named Commander?`;
   }
-  if (gradeEl) gradeEl.textContent = `${grade.icon} ${grade.title} · +30 🪙 G`;
+  if (gradeEl) {
+    const cmdHtml = renderCommanderCrestHtml(grade.title, { size: 'sm' });
+    gradeEl.innerHTML = `${cmdHtml || grade.icon} <span>${grade.title} · +30 🪙 G</span>`;
+  }
   if (confirmBtn) confirmBtn.textContent = isShadow ? '⚡ ARISE — EXTRACT SHADOW' : `⚡ ${rm.surgeLabel} — RECRUIT`;
 
   const cleanup = () => {

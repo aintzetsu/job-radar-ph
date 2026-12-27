@@ -16,8 +16,9 @@
  * - #99 & #103 System Diagnostics, Storage Quota & 5-Point Restore Vault
  */
 
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, MYTHIC_EVOLUTIONS, getBaseClass } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, MYTHIC_EVOLUTIONS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, getBaseClass } from './gamify.js';
 import { GEAR_BY_ID } from './hunter-arsenal.js';
+import { renderClassArtHtml, renderItemArtHtml, renderTitleMedallionHtml } from './gatework-visuals.js';
 
 export const VOICE_KEY = 'gatework-voice-announcer';
 export const SOUND_PACK_KEY = 'gatework-sound-pack';
@@ -330,7 +331,7 @@ export function openHunterTitlesModal({ stats, soloState, hunterState, onEquipTi
       card.style.opacity = t.unlocked ? '1' : '0.62';
       card.innerHTML = `
         <div class="sl-shop-card-head">
-          <strong>${t.icon} ${t.name}</strong>
+          <strong class="gw-card-title-with-art">${renderTitleMedallionHtml(t.id, { size: 'md' })}<span>${t.name}</span></strong>
           <span class="sl-shop-price">+${t.xpPct}% XP · +${t.goldPct}% G</span>
         </div>
         <p>${t.reqText}</p>`;
@@ -385,19 +386,21 @@ export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN' } = {}
         </div>
         <div class="sl-shop-body" style="max-height:70vh;overflow:auto;padding:16px;">
           <div class="gate-rank-pills" style="margin-bottom:12px;">
-            ${BASE_CLASSES.map(b => `<button type="button" data-tree-base="${b}" aria-pressed="${b === selectedBase}">${CLASS_PROFILES[b]?.crest || '⚔'} ${b}</button>`).join('')}
+            ${BASE_CLASSES.map(b => `<button type="button" data-tree-base="${b}" aria-pressed="${b === selectedBase}">${renderClassArtHtml(b, { size: 'xs', preferHero: true })} <span>${b}</span></button>`).join('')}
           </div>
           <p class="sl-class-intro">${baseMeta.tagline || ''} — Allocate Ability Points into a dominant stat to steer your LV.25, LV.50, LV.75 &amp; LV.100 Mythic destiny:</p>
           <div style="display:grid;gap:10px;">
-            ${branches.map(br => {
-              const mythic = MYTHIC_EVOLUTIONS[br.target] || {};
+            ${(STAGE2_CLASSES[selectedBase] || branches).map(br => {
+              const s2Name = br.name || br.target;
+              const s4 = (STAGE4_MONARCHS[selectedBase] || []).find(m => m.stat === br.stat) || {};
+              const s5 = (STAGE5_MYTHICS[selectedBase] || []).find(m => m.stat === br.stat) || MYTHIC_EVOLUTIONS[br.target] || {};
               return `
                 <div class="sl-shop-card" style="padding:12px;">
-                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-                    <strong>[${br.stat} PATH] Stage 1 ${selectedBase} ▸ Stage 2 ${br.target} (LV.25)</strong>
-                    <span class="sl-admin-pill is-mythic">LV.75–100: 👑 ${mythic.name || 'Mythic Form'}</span>
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                    <strong class="gw-card-title-with-art">${renderClassArtHtml(s2Name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 2, stage2Stat: br.stat })}<span>[${br.stat} PATH] Stage 1 ${selectedBase} ▸ Stage 2 ${s2Name} (LV.25)</span></strong>
+                    <span class="sl-admin-pill is-mythic gw-pill-with-art">${renderClassArtHtml(s5.name || s2Name, { size: 'xs', preferHero: true, baseClass: selectedBase, stage: 5, stage2Stat: br.stat })}<span>LV.100: ${s5.name || 'Mythic Form'}</span></span>
                   </div>
-                  <p style="margin:6px 0 0;font-size:.8rem;opacity:.86;">Stage 3 LV.50 Hybrid/Pure Stat-Combo ▸ Stage 4 LV.75 Monarch Ascension ▸ Stage 5 LV.100 ${mythic.title || 'Mythic Sovereign'}</p>
+                  <p style="margin:6px 0 0;font-size:.8rem;opacity:.88;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Stage 3 LV.50 Pure/Hybrid Stat-Combo ▸ ${renderClassArtHtml(s4.name || s2Name, { size: 'xs', preferHero: false, baseClass: selectedBase, stage: 4, stage2Stat: br.stat })} <strong>Stage 4 LV.75 ${s4.name || 'Monarch'}</strong> ▸ Stage 5 LV.100 ${s5.name || 'Mythic Sovereign'}</p>
                 </div>`;
             }).join('')}
           </div>
@@ -452,9 +455,12 @@ export function openDemonCastleModal({ stats, soloState, onClaimFloor }) {
       row.style.flexWrap = 'wrap';
       const rewardLabel = `🪙 +${f.gold} G${f.keyRank ? ` · 🔑 +1 ${f.keyRank}-Key` : ''}`;
       row.innerHTML = `
-        <div>
-          <strong>FLOOR ${f.floor} · ${f.icon} ${f.boss}</strong>
-          <p style="margin:3px 0 0;font-size:.8rem;opacity:.85;">Requirement: ${f.reqText} · Reward: <strong>${rewardLabel}</strong></p>
+        <div class="gw-boss-floor-head">
+          ${renderItemArtHtml(`floor-${f.floor}`, { size: 'md' })}
+          <div>
+            <strong>FLOOR ${f.floor} · ${f.boss}</strong>
+            <p style="margin:3px 0 0;font-size:.8rem;opacity:.85;">Requirement: ${f.reqText} · Reward: <strong>${rewardLabel}</strong></p>
+          </div>
         </div>`;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -522,7 +528,7 @@ export function openBlacksmithAnvilModal({ soloState, getGold, onEnhanceGear, on
         card.className = 'sl-shop-card';
         card.innerHTML = `
           <div class="sl-shop-card-head">
-            <strong>${item.icon} ${item.name} ${lvl > 0 ? `<span style="color:#fbbf24;">+${lvl}</span>` : ''}</strong>
+            <strong class="gw-card-title-with-art">${renderItemArtHtml(item.id, { size: 'md' })}<span>${item.name} ${lvl > 0 ? `<span style="color:#fbbf24;">+${lvl}</span>` : ''}</span></strong>
             <span class="sl-shop-price">${item.slot.toUpperCase()} · Base +${item.xpPct}% XP / +${item.goldPct}% G</span>
           </div>
           <p style="margin:4px 0 8px;">Anvil Bonus: +${lvl * 2}% XP · +${lvl * 2}% Gold · +${lvl * 45} Power</p>`;
@@ -554,7 +560,9 @@ export function openBlacksmithAnvilModal({ soloState, getGold, onEnhanceGear, on
             rBtn.type = 'button';
             rBtn.className = isSocketed ? 'mini-pill is-highlight' : 'mini-pill';
             rBtn.title = rune.desc;
-            rBtn.textContent = isSocketed ? `✓ ${rune.icon} ${rune.name}` : `${rune.icon} Socket ${rune.name} (${rune.price} G)`;
+            rBtn.innerHTML = isSocketed
+              ? `✓ ${renderItemArtHtml(`rune-${rune.id}`, { size: 'xs' })} <span>${rune.name}</span>`
+              : `${renderItemArtHtml(`rune-${rune.id}`, { size: 'xs' })} <span>Socket ${rune.name} (${rune.price} G)</span>`;
             rBtn.disabled = isSocketed;
             rBtn.addEventListener('click', () => {
               onSocketRune?.(item.id, rune);

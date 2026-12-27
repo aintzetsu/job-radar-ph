@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gatework-shell-v7';
+const CACHE_NAME = 'gatework-shell-v8';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const SHELL_ASSETS = [
   './tracker.css',
   './application.css',
   './account.css',
+  './gatework-visuals.js',
   './manifest.webmanifest',
 ];
 

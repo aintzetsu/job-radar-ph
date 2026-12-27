@@ -1,6 +1,7 @@
 import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp } from './jobs.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
+import { renderClassArtHtml, renderCommanderCrestHtml } from './gatework-visuals.js';
 import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META, xpToLevel } from './gamify.js';
 import { getQuestCrmMeta, INTERVIEW_SUBROUNDS, openPhOfferComparatorModal, openWeeklyRetroAndFunnelModal, REJECTION_REASONS, saveQuestCrmMeta } from './ph-comp-engine.js';
 
@@ -1144,7 +1145,15 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     crest.className = `tracker-rank-crest${stageVis.isMythic ? ' is-mythic' : stageVis.isEvolved ? ' is-evolved' : ''}`;
     crest.style.setProperty('--crest-color', crestColor);
     crest.title = `${stageVis.stageShort} · ${stageVis.name} [${rankStats.rank.grade || 'E'}] — Click to inspect Hunter License`;
-    crest.innerHTML = `${getClassCrestSvg({ baseClass, hunterClass, evolved: stageVis.isEvolved, mythic: stageVis.isMythic })}<span class="sl-crest-grade">${rankStats.rank.grade || 'E'}</span>`;
+    crest.innerHTML = `${renderClassArtHtml(stageVis.name || hunterClass, {
+      size: 'fill',
+      preferHero: true,
+      baseClass,
+      stage: stageVis.stage,
+      stage2Stat: classHistory.stage2Stat || '',
+      stage3Stat: classHistory.stage3Stat || '',
+      primaryColor: crestColor,
+    })}<span class="sl-crest-grade">${rankStats.rank.grade || 'E'}</span>`;
     crest.addEventListener('click', () => onOpenLicense?.(buildHunterProfilePayload()));
     const rankInfo = element('div', 'tracker-rank-info');
     const rankHead = element('div', 'tracker-rank-head');
@@ -1649,8 +1658,16 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         btn.className = `sl-summon-pill ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
         const displayTier = cmd ? cmd.title : s.tier;
         const displayIcon = cmd ? cmd.icon : s.icon;
+        const cmdCrestHtml = cmd ? renderCommanderCrestHtml(displayTier, { size: 'xs' }) : '';
         btn.title = `${displayTier} · ${s.entry.job.title} (${s.entry.status}) — Click to inspect`;
-        btn.append(document.createTextNode(`${displayIcon} `), element('b', '', displayTier), document.createTextNode(` · ${s.entry.job.company || s.entry.job.title}`));
+        if (cmdCrestHtml) {
+          const badgeWrap = document.createElement('span');
+          badgeWrap.innerHTML = cmdCrestHtml;
+          if (badgeWrap.firstElementChild) btn.append(badgeWrap.firstElementChild);
+        } else {
+          btn.append(document.createTextNode(`${displayIcon} `));
+        }
+        btn.append(element('b', '', displayTier), document.createTextNode(` · ${s.entry.job.company || s.entry.job.title}`));
         btn.addEventListener('click', () => onOpen?.({ ...s.entry.job }));
         armyList.append(btn);
       });
