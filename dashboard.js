@@ -52,7 +52,9 @@ import {
   computeEquippedTitleBonuses,
   createKeyAlchemyBar,
   cycleSoundPack,
+  cycleVoiceMode,
   getSoundPack,
+  getVoiceMode,
   isPrivacyBlurEnabled,
   isVoiceAnnouncerEnabled,
   openBlacksmithAnvilModal,
@@ -63,6 +65,7 @@ import {
   openShadowPatrolModal,
   setPrivacyBlurEnabled,
   setVoiceAnnouncerEnabled,
+  setVoiceMode,
   transmuteDungeonKeys,
 } from './hunter-endgame.js';
 import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, xpToLevel } from './gamify.js';
@@ -6265,6 +6268,9 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '+ Forge Manual Quest (Add Posting)', hint: 'Custom', run: () => byId('paste-job')?.click() },
     { group: 'SYSTEM ACTIONS', label: '↻ Scan Employer Gates', hint: 'Refresh', run: () => byId('refresh-jobs')?.click() },
     { group: 'SYSTEM ACTIONS', label: sfxEnabled ? '🔇 Mute System HUD Sound Effects' : '🔊 Enable System HUD Sound Effects', hint: 'SFX', run: () => byId('sfx-toggle')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🗣 System Voice · Japanese (Isekai Anime · 告/システム)', hint: 'JP Voice', run: () => { setVoiceMode('jp'); byId('sl-voice-toggle')?.setAttribute('aria-pressed', 'true'); if (byId('sl-voice-toggle')) byId('sl-voice-toggle').textContent = '🗣 Voice: JP'; announceSystemVoice('Japanese Isekai System Voice online.', { forceMode: 'jp' }); showToast('🗣 System Voice: JAPANESE (Isekai Anime)'); } },
+    { group: 'SYSTEM ACTIONS', label: '🗣 System Voice · English (Hunter System Announcer)', hint: 'EN Voice', run: () => { setVoiceMode('en'); byId('sl-voice-toggle')?.setAttribute('aria-pressed', 'true'); if (byId('sl-voice-toggle')) byId('sl-voice-toggle').textContent = '🗣 Voice: EN'; announceSystemVoice('System Notification. English Hunter Voice online.', { forceMode: 'en' }); showToast('🗣 System Voice: ENGLISH (Hunter System)'); } },
+    { group: 'SYSTEM ACTIONS', label: '🗣 System Voice · Mute / Turn Off', hint: 'Voice Off', run: () => { setVoiceMode('off'); byId('sl-voice-toggle')?.setAttribute('aria-pressed', 'false'); if (byId('sl-voice-toggle')) byId('sl-voice-toggle').textContent = '🗣 Voice: Off'; try { window.speechSynthesis?.cancel?.(); } catch {} showToast('🗣 System Voice Announcer OFF'); } },
     { group: 'SYSTEM ACTIONS', label: '🪪 Inspect 3D Hunter Association License', hint: 'L', run: () => openHunterLicense() },
     { group: 'SYSTEM ACTIONS', label: '🔮 Mana Measurement Crystal Orb (Re-Evaluation Test)', hint: 'Orb', run: () => openManaOrbDialog() },
     { group: 'SYSTEM ACTIONS', label: '🗡️ Hunter Arsenal · Class-Restricted Gear & Relics', hint: 'Gear', run: () => openGearDialog() },
@@ -9220,19 +9226,30 @@ jobHunt = initJobHunt({
   byId('sl-diagnostics-btn')?.addEventListener('click', launchDiagnostics);
   byId('account-open-diagnostics')?.addEventListener('click', launchDiagnostics);
 
-  // #87 Voice Announcer, #92 Sound Pack & #96 Streamer Privacy Blur
+  // #87 Dual-Language System Voice Announcer (Off / EN / JP Isekai Anime), #92 Sound Pack & #96 Streamer Privacy Blur
   const voiceBtn = byId('sl-voice-toggle');
   const syncVoiceBtn = () => {
-    const on = isVoiceAnnouncerEnabled();
+    const mode = getVoiceMode();
+    const on = mode !== 'off';
     voiceBtn?.setAttribute('aria-pressed', String(on));
-    if (voiceBtn) voiceBtn.textContent = on ? '🗣 Voice: On' : '🗣 Voice: Off';
+    if (voiceBtn) {
+      voiceBtn.textContent = mode === 'jp' ? '🗣 Voice: JP' : mode === 'en' ? '🗣 Voice: EN' : '🗣 Voice: Off';
+    }
   };
   syncVoiceBtn();
   voiceBtn?.addEventListener('click', () => {
-    const next = setVoiceAnnouncerEnabled(!isVoiceAnnouncerEnabled());
+    const next = cycleVoiceMode();
     syncVoiceBtn();
-    if (next) announceSystemVoice('System Voice Announcer online.');
-    showToast(next ? '🗣 System Voice Announcer ON' : '🗣 System Voice Announcer OFF');
+    if (next === 'jp') {
+      announceSystemVoice('Japanese Isekai System Voice online.', { forceMode: 'jp' });
+      showToast('🗣 System Voice: JAPANESE (Isekai Anime · 告/システム)');
+    } else if (next === 'en') {
+      announceSystemVoice('System Notification. English Hunter Voice online.', { forceMode: 'en' });
+      showToast('🗣 System Voice: ENGLISH (Hunter System)');
+    } else {
+      try { window.speechSynthesis?.cancel?.(); } catch {}
+      showToast('🗣 System Voice Announcer OFF');
+    }
   });
 
   const packBtn = byId('sl-soundpack-btn');

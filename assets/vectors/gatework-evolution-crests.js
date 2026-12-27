@@ -92,7 +92,7 @@ export const GATEWORK_EVOLUTION_VECTORS = {
       <circle cx="13" cy="8" r="1" fill="currentColor"/>`,
   },
   evoBardLyre: {
-    label: 'Bard / Harmonic Resonance Lyre', replaces: ['🎻', '🎼', '🎵', '🎶', '🥁', '🎹'],
+    label: 'Bard / Harmonic Resonance Lyre', replaces: ['🎻', '🎼', '🥁'],
     svg: `<path d="M6.5 5.5C4.5 9.5 6 15.5 12 18.5C18 15.5 19.5 9.5 17.5 5.5" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
       <path d="M10 6.5V17.2M14 6.5V17.2M8 20H16M5.5 5.5H18.5" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>`,
   },

@@ -2274,10 +2274,23 @@ test('Solo Leveling System Dialogs & Forms: zero native browser confirm/alert/pr
 
 test('Custom Solo Leveling 502-Asset System: 28 hero artworks, 246 unique 5-stage evolution crests, 64 arsenal cards, 32 medallions & 100% inline vector coverage', async () => {
   const vis = await import('../gatework-visuals.js');
-  const { BASE_CLASSES, getStage3Branches, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS } = await import('../gamify.js');
+  const { BASE_CLASSES, getStage3Branches, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS } = await import('../gamify.js');
   const { ACTIVE_SKILLS, DUNGEON_KEY_TIERS, GEAR_CATALOG } = await import('../hunter-arsenal.js');
   const { SHOP_ITEMS } = await import('../solo-system.js');
-  const { DEMON_CASTLE_FLOORS, HUNTER_TITLES, WEAPON_RUNES } = await import('../hunter-endgame.js');
+  const { cycleVoiceMode, DEMON_CASTLE_FLOORS, getVoiceMode, HUNTER_TITLES, setVoiceMode, toJapaneseIsekaiSpeech, WEAPON_RUNES } = await import('../hunter-endgame.js');
+
+  // Verify 12-Tier Awakening Ladder uses full-color 48x48 multi-gradient medallions & Dual EN/JP Voice works
+  assert.equal(RANKS.length, 12);
+  for (const r of RANKS) {
+    assert.match(r.icon, /viewBox="0 0 48 48"/, `Rank ${r.grade} must render a bespoke 48x48 gradient medallion`);
+    assert.match(r.icon, /radialGradient/);
+  }
+  assert.equal(setVoiceMode('off'), 'off');
+  assert.equal(cycleVoiceMode(), 'en');
+  assert.equal(cycleVoiceMode(), 'jp');
+  assert.equal(getVoiceMode(), 'jp');
+  assert.match(toJapaneseIsekaiSpeech('ARISE SHADOW EXTRACTED').ja, /アライズ/);
+  assert.equal(cycleVoiceMode(), 'off');
 
   // 1) Verify every hero illustration file exists on disk
   for (const relUrl of [...Object.values(vis.CLASS_HERO_ART), ...Object.values(vis.ITEM_HERO_ART)]) {

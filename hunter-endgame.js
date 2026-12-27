@@ -21,6 +21,7 @@ import { GEAR_BY_ID } from './hunter-arsenal.js';
 import { renderClassArtHtml, renderItemArtHtml, renderTitleMedallionHtml } from './gatework-visuals.js';
 
 export const VOICE_KEY = 'gatework-voice-announcer';
+export const VOICE_MODE_KEY = 'gatework-voice-mode';
 export const SOUND_PACK_KEY = 'gatework-sound-pack';
 export const PRIVACY_BLUR_KEY = 'gatework-privacy-blur';
 
@@ -188,25 +189,234 @@ export function createKeyAlchemyBar({ soloState, onTransmute }) {
   return wrap;
 }
 
-// ===== #87 Web Speech Voice Announcer & #92 Sound Pack & #96 Streamer Privacy Blur =====
+// ===== #87 Web Speech Voice Announcer (Off / English / Japanese Isekai Anime System) & #92 Sound Pack & #96 Streamer Privacy Blur =====
+export const VOICE_MODES = ['off', 'en', 'jp'];
+let memoryVoiceMode = 'off';
+
+let cachedSpeechVoices = [];
+function refreshSpeechVoices() {
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const list = window.speechSynthesis.getVoices();
+      if (Array.isArray(list) && list.length) cachedSpeechVoices = list;
+    }
+  } catch {}
+  return cachedSpeechVoices;
+}
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  refreshSpeechVoices();
+  try {
+    window.speechSynthesis.addEventListener?.('voiceschanged', refreshSpeechVoices);
+  } catch {}
+}
+
+export function getVoiceMode() {
+  try {
+    const savedMode = localStorage.getItem(VOICE_MODE_KEY);
+    if (savedMode && VOICE_MODES.includes(savedMode)) {
+      memoryVoiceMode = savedMode;
+      return savedMode;
+    }
+    if (localStorage.getItem(VOICE_KEY) === '1') {
+      memoryVoiceMode = 'en';
+      return 'en';
+    }
+  } catch {
+    return memoryVoiceMode;
+  }
+  return memoryVoiceMode;
+}
+
+export function setVoiceMode(mode = 'off') {
+  const clean = VOICE_MODES.includes(mode) ? mode : 'off';
+  memoryVoiceMode = clean;
+  try {
+    localStorage.setItem(VOICE_MODE_KEY, clean);
+    localStorage.setItem(VOICE_KEY, clean === 'off' ? '0' : '1');
+  } catch {}
+  return clean;
+}
+
+export function cycleVoiceMode() {
+  const cur = getVoiceMode();
+  const next = VOICE_MODES[(VOICE_MODES.indexOf(cur) + 1) % VOICE_MODES.length];
+  return setVoiceMode(next);
+}
+
 export function isVoiceAnnouncerEnabled() {
-  try { return localStorage.getItem(VOICE_KEY) === '1'; } catch { return false; }
+  return getVoiceMode() !== 'off';
 }
 
 export function setVoiceAnnouncerEnabled(val) {
-  try { localStorage.setItem(VOICE_KEY, val ? '1' : '0'); } catch {}
-  return Boolean(val);
+  const next = typeof val === 'string' && VOICE_MODES.includes(val) ? val : (val ? 'en' : 'off');
+  return setVoiceMode(next) !== 'off';
 }
 
-export function announceSystemVoice(text) {
-  if (!isVoiceAnnouncerEnabled() || !text) return;
+function pickBestVoiceForLang(mode = 'en') {
+  const voices = refreshSpeechVoices();
+  if (!voices.length) return null;
+  if (mode === 'jp') {
+    const jaVoices = voices.filter(v => /^ja(?:-|_|$)/i.test(v.lang || '') || /japanese|日本語/i.test(v.name || ''));
+    if (!jaVoices.length) return null;
+    // Prefer crisp Great-Sage / Isekai Anime System female & neural Japanese voices
+    const preferred = [/nanami/i, /google\s*日本語/i, /kyoko/i, /haruka/i, /sayaka/i, /o-ren/i, /ayumi/i, /natural/i];
+    for (const re of preferred) {
+      const hit = jaVoices.find(v => re.test(v.name || ''));
+      if (hit) return hit;
+    }
+    return jaVoices[0];
+  }
+  const enVoices = voices.filter(v => /^en(?:-|_|$)/i.test(v.lang || ''));
+  if (!enVoices.length) return null;
+  const preferredEn = [/aria/i, /jenny/i, /guy/i, /google us english/i, /samantha/i, /daniel/i, /natural/i];
+  for (const re of preferredEn) {
+    const hit = enVoices.find(v => re.test(v.name || ''));
+    if (hit) return hit;
+  }
+  return enVoices[0];
+}
+
+/** Map GATEWORK English System Alerts to authentic Isekai Anime "Great Sage / System" Japanese lines + phonetic fallback. */
+export function toJapaneseIsekaiSpeech(rawText = '') {
+  const s = String(rawText || '').toUpperCase();
+  if (/VOICE.*ONLINE|ISEKAI|JAPANESE/.test(s)) {
+    return {
+      ja: '告。システム音声、日本語モード起動。ようこそ、プレイヤー。',
+      romaji: 'Koku. Shisutemu onsei, Nihongo moodo kidou. Youkoso, Pureiyaa.',
+    };
+  }
+  if (/CRYSTAL SHATTERED|UNMEASURABLE/.test(s)) {
+    return {
+      ja: '警告！マナ測定クリスタル破損！規格外の魔力を検知しました！',
+      romaji: 'Keikoku! Mana sokutei kurisutaru hason! Kikakugai no maryoku wo kenchi shimashita!',
+    };
+  }
+  if (/JEJU|BERU/.test(s)) {
+    return {
+      ja: '告。済州島エスランクレイド制覇！蟻の王を討伐しました！',
+      romaji: 'Koku. Chejutou esu-ranku reido seiha! Ari no ou wo toubatsu shimashita!',
+    };
+  }
+  if (/STAGE\s*\d|EVOLV|MYTHIC|AWAKENED.*STAGE/.test(s)) {
+    return {
+      ja: '告。クラス進化、封印解放！新たな階位へ覚醒しました！',
+      romaji: 'Koku. Kurasu shinka, fuuin kaihou! Aratana kaii e kakusei shimashita!',
+    };
+  }
+  if (/LEVEL\s*UP|RANK\s*UP/.test(s)) {
+    return {
+      ja: '告。レベルアップ！ステータスが上昇しました。',
+      romaji: 'Koku. Reberu appu! Suteetasu ga joushou shimashita.',
+    };
+  }
+  if (/ARISE|SHADOW EXTRACT|EXTRACTED/.test(s)) {
+    return {
+      ja: 'シャドウ抽出…起きろ、アライズ！',
+      romaji: 'Shadou chuushutsu... Okiro, Araizu!',
+    };
+  }
+  if (/INSTANT DUNGEON/.test(s)) {
+    return {
+      ja: '告。インスタンスダンジョン開放。シークレットゲートへ突入します。',
+      romaji: 'Koku. Insutansu danjon kaihou. Shiikuretto geeto e totsunyuu shimasu.',
+    };
+  }
+  if (/ACTIVE SKILL|SPRINT|RULER'S AUTHORITY|BLOODLUST|STEALTH|OVERCLOCK|BERSERK|FORTRESS|BLESSING|HAWK EYE/.test(s)) {
+    return {
+      ja: '告。ユニークスキル発動！魔力バフを展開します。',
+      romaji: 'Koku. Yuniiku sukiru hatsudou! Maryoku bafu wo tenkai shimasu.',
+    };
+  }
+  if (/DAILY QUEST/.test(s)) {
+    return {
+      ja: '告。デイリークエスト達成！報酬を獲得しました。',
+      romaji: 'Koku. Deirii kuesuto tassei! Houshuu wo kakutoku shimashita.',
+    };
+  }
+  if (/EMERGENCY/.test(s)) {
+    return {
+      ja: '緊急クエスト発生！ただちにゲートを確認してください！',
+      romaji: 'Kinkyuu kuesuto hassei! Tadachini geeto wo kakunin shite kudasai!',
+    };
+  }
+  if (/PENALTY/.test(s)) {
+    return {
+      ja: '警告！ペナルティゾーン発生。至急クエストを遂行してください。',
+      romaji: 'Keikoku! Penaruti zoon hassei. Shikyuu kuesuto wo suikou shite kudasai.',
+    };
+  }
+  if (/BOSS|CRITICAL/.test(s)) {
+    return {
+      ja: '告。ダンジョンボス討伐完了！見事な一撃です。',
+      romaji: 'Koku. Danjon bosu toubatsu kanryou! Migotona ichigeki desu.',
+    };
+  }
+  if (/CLASS:/.test(s)) {
+    return {
+      ja: '告。ジョブチェンジ完了。クラスがシステムに刻印されました。',
+      romaji: 'Koku. Jobu chenji kanryou. Kurasu ga shisutemu ni kokuin saremashita.',
+    };
+  }
+  if (/OFFER/.test(s)) {
+    return {
+      ja: '祝福します！オファー獲得、ダンジョン完全攻略です！',
+      romaji: 'Shukufuku shimasu! Ofaa kakutoku, danjon kanzen kouryaku desu!',
+    };
+  }
+  if (/INTERVIEW/.test(s)) {
+    return {
+      ja: '告。ボス戦、面接フェーズへ進行しました。',
+      romaji: 'Koku. Bosu-sen, mensetsu feezu e shinkou shimashita.',
+    };
+  }
+  if (/QUEST|APPLIED|SAVED/.test(s)) {
+    return {
+      ja: '告。クエストを受諾しました。健闘を祈ります。',
+      romaji: 'Koku. Kuesuto wo judaku shimashita. Kentou wo inorimasu.',
+    };
+  }
+  return {
+    ja: '告。システム通知を確認しました。',
+    romaji: 'Koku. Shisutemu tsuuchi wo kakunin shimashita.',
+  };
+}
+
+export function announceSystemVoice(text, { forceMode = '' } = {}) {
+  const mode = forceMode || getVoiceMode();
+  if (mode === 'off' || !text) return;
   try {
-    if (!('speechSynthesis' in window)) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(String(text).replace(/[^\w\s.,!:-]/g, ' ').replace(/\s+/g, ' ').trim());
-    utter.rate = 1.04;
-    utter.pitch = 0.88;
-    utter.volume = 0.72;
+    if (mode === 'jp') {
+      const jpVoice = pickBestVoiceForLang('jp');
+      const line = toJapaneseIsekaiSpeech(text);
+      const utter = new SpeechSynthesisUtterance(jpVoice ? line.ja : line.romaji);
+      if (jpVoice) {
+        utter.voice = jpVoice;
+        utter.lang = jpVoice.lang || 'ja-JP';
+      } else {
+        utter.lang = 'ja-JP';
+      }
+      // Cool, crystalline Isekai Anime "Great Sage / System" cadence
+      utter.rate = 1.05;
+      utter.pitch = 1.12;
+      utter.volume = 0.82;
+      window.speechSynthesis.speak(utter);
+      return;
+    }
+    const enVoice = pickBestVoiceForLang('en');
+    const cleanEn = String(text).replace(/[^\w\s.,!:-]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleanEn) return;
+    const utter = new SpeechSynthesisUtterance(cleanEn);
+    if (enVoice) {
+      utter.voice = enVoice;
+      utter.lang = enVoice.lang || 'en-US';
+    } else {
+      utter.lang = 'en-US';
+    }
+    utter.rate = 1.03;
+    utter.pitch = 0.9;
+    utter.volume = 0.78;
     window.speechSynthesis.speak(utter);
   } catch {}
 }

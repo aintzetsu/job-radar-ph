@@ -289,13 +289,17 @@
 
 .ladder-ico {
   display: inline-flex;
-  width: 13px;
-  height: 13px;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
 }
 
 .ladder-ico svg {
-  width: 13px;
-  height: 13px;
+  width: 26px;
+  height: 26px;
+  display: block;
 }
 
 .tracker-rank-info,
@@ -1723,14 +1727,15 @@
 .sl-tier-main {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sl-tier-main .ladder-ico {
-  width: 15px;
-  height: 15px;
+  width: 26px;
+  height: 26px;
   flex: none;
   color: var(--tier-color, var(--mint));
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--tier-color, var(--mint)) 55%, transparent));
 }
 
 .sl-tier-name {

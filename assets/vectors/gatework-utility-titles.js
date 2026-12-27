@@ -10,6 +10,20 @@ export const GATEWORK_UTILITY_TITLE_VECTORS = {
     svg: `<polygon points="4,9.5 8,9.5 13,5.5 13,18.5 8,14.5 4,14.5" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
       <path d="M16 9.2C17.4 10.6 17.4 13.4 16 14.8M18.6 6.8C21.2 9.6 21.2 14.4 18.6 17.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
   },
+  soundPackSynth: {
+    label: 'HUD Sound Pack Equalizer', replaces: ['🎹'],
+    svg: `<path d="M6 4.5V19.5M12 4.5V19.5M18 4.5V19.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      <rect x="4" y="8" width="4" height="3.2" rx="0.9" fill="currentColor"/>
+      <rect x="10" y="13" width="4" height="3.2" rx="0.9" fill="currentColor"/>
+      <rect x="16" y="6.5" width="4" height="3.2" rx="0.9" fill="currentColor"/>`,
+  },
+  ambientDroneNote: {
+    label: 'Dungeon Ambient Drone Chime', replaces: ['🎵', '🎶'],
+    svg: `<path d="M9 17.5V6.5L19 4.5V15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M9 9.5L19 7.5" stroke="currentColor" stroke-width="1.5"/>
+      <circle cx="6.8" cy="17.5" r="2.4" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.6"/>
+      <circle cx="16.8" cy="15.5" r="2.4" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.6"/>`,
+  },
   voiceAnnouncer: {
     label: 'System Voice Announcer', replaces: ['🗣'],
     svg: `<path d="M9.5 5C6.8 5 4.8 7.2 4.8 10C4.8 12 5.8 13.5 7 14.5V18.5H12.5V15.5H14.5L15.5 11.5L14 10C13.8 7 12 5 9.5 5Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>

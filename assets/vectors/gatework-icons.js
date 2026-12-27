@@ -70,11 +70,11 @@ export const GATEWORK_VECTOR_ICONS = {
       <line x1="5.5" y1="20.8" x2="18.5" y2="20.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
   },
   ariseSurge: {
-    label: 'ARISE Shadow Surge',
+    label: 'Shadow Patrol Recon Crescent',
     replaces: '🌑',
     category: 'Hunter Modules & Topbar',
-    svg: `<path d="M12 2.5C15.5 6.2 18.5 9.5 18.5 14C18.5 17.9 15.6 21 12 21C8.4 21 5.5 17.9 5.5 14C5.5 11.2 7 8.8 8.8 6.8L10.2 10.2L12 2.5Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-      <polygon points="12,11.5 14.4,15 12,18.5 9.6,15" fill="currentColor"/>`,
+    svg: `<path d="M15.8 3.5C10.2 4 6.2 8.7 6.8 14.2C7.4 18.8 11.5 21.6 16.5 20.4C12.5 19.3 10.3 15.8 10.7 11.7C11.1 7.9 13.1 5.1 15.8 3.5Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <polygon points="16.8,9.2 19.5,12 16.8,14.8 14.1,12" fill="currentColor"/>`,
   },
 
   // ===== GROUP 2: 6 BASE CLASS CREST SIGILS (6) =====
@@ -270,12 +270,11 @@ export const GATEWORK_VECTOR_ICONS = {
       <line x1="12" y1="16" x2="12" y2="20.5" stroke="currentColor" stroke-width="1.8"/>`,
   },
   runeAnvil: {
-    label: 'Blacksmith Rune Anvil',
+    label: 'Blacksmith Rune Anvil & Forge Hammer',
     replaces: '🔨',
     category: 'Endgame Tower & Relics',
-    svg: `<path d="M6.5 5.5H15.5L18 8L15.5 10.5H6.5V5.5Z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
-      <path d="M11 10.5V20.5M8 20.5H14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-      <polygon points="19.5,3.5 20.8,5 19.5,6.5 18.2,5" fill="currentColor"/>`,
+    svg: `<path d="M3 13.5H16.5L21 15.2L16.5 17H14.5L16.2 20.5H6.5L8.2 17H4.8L3 13.5Z" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+      <path d="M6.5 9.5L12.5 3.5M10.5 3L15.2 7.7L13.2 9.7L8.5 5L10.5 3Z" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
   },
   titlesCodex: {
     label: 'Hunter Titles & Chronicle',
