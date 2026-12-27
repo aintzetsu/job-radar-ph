@@ -2331,7 +2331,7 @@ test('Custom Solo Leveling 502-Asset System: 28 hero artworks, 246 unique 5-stag
   assert.doesNotMatch(cssTxt, /[\u{1F300}-\u{1FAFF}]/u, 'dashboard.css must use SVG masks instead of OS emoji content');
 
   const seg = new Intl.Segmenter('en', { granularity: 'grapheme' });
-  const pictoRe = /\p{Extended_Pictographic}/u;
+  const pictoRe = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;
   const skipTypo = new Set(['™', '©', '®']);
   const entries = await fs.readdir(rootDir, { withFileTypes: true });
   for (const e of entries) {

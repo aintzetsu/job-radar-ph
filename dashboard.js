@@ -5097,7 +5097,8 @@ byId('more-jobs').addEventListener('click', () => {
 
 if (jumpTopBtn && results) {
   const syncJumpTop = () => {
-    jumpTopBtn.hidden = (results.scrollTop < 320 && window.scrollY < 700) || activePageName !== 'jobs';
+    const paneTop = results.getBoundingClientRect().top;
+    jumpTopBtn.hidden = (results.scrollTop < 320 && paneTop > -220) || activePageName !== 'jobs';
   };
   results.addEventListener('scroll', syncJumpTop, { passive: true });
   window.addEventListener('scroll', syncJumpTop, { passive: true });

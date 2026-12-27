@@ -1161,8 +1161,10 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const isTopTier = ['S', 'NAT', 'MON'].includes(rankStats.rank.grade) || stageVis.isMonarch;
     const gradeEl = element('span', `sl-hunter-grade${isTopTier ? ' is-monarch' : ''}`, `LV.${hunterLevel} · ${rankStats.rank.grade || 'E'}`);
     const rankBadgeEl = element('span', 'tracker-rank-badge', rankStats.rank.slTitle || rankStats.rank.name);
-    rankBadgeEl.style.background = rankStats.rank.color;
-    rankBadgeEl.style.color = '#030712';
+    const isDarkSlateRank = (rankStats.rank.grade || 'E') === 'E' || rankStats.rank.color === '#64748b';
+    rankBadgeEl.style.background = isDarkSlateRank ? '#1e293b' : rankStats.rank.color;
+    rankBadgeEl.style.color = isDarkSlateRank ? '#f1f5f9' : '#030712';
+    if (isDarkSlateRank) rankBadgeEl.style.border = '1px solid #64748b';
 
     const signedIn = hasSignedAccount();
     const nameBound = isEffectiveNameLocked();

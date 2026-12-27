@@ -453,17 +453,19 @@ export function openDemonCastleModal({ stats, soloState, onClaimFloor }) {
       row.style.alignItems = 'center';
       row.style.gap = '12px';
       row.style.flexWrap = 'wrap';
-      const rewardLabel = `🪙 +${f.gold} G${f.keyRank ? ` · 🔑 +1 ${f.keyRank}-Key` : ''}`;
+      const rewardLabel = `🪙 +${f.gold}\u00A0G${f.keyRank ? ` · 🔑 +1\u00A0${f.keyRank}\u2011Key` : ''}`;
       row.innerHTML = `
-        <div class="gw-boss-floor-head">
+        <div class="gw-boss-floor-head" style="flex:1 1 280px;min-width:0;">
           ${renderItemArtHtml(`floor-${f.floor}`, { size: 'md' })}
-          <div>
+          <div style="min-width:0;">
             <strong>FLOOR ${f.floor} · ${f.boss}</strong>
-            <p style="margin:3px 0 0;font-size:.8rem;opacity:.85;">Requirement: ${f.reqText} · Reward: <strong>${rewardLabel}</strong></p>
+            <p style="margin:3px 0 0;font-size:.8rem;opacity:.85;">Requirement: ${f.reqText} · Reward: <strong style="white-space:nowrap;">${rewardLabel}</strong></p>
           </div>
         </div>`;
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.style.whiteSpace = 'nowrap';
+      btn.style.flexShrink = '0';
       if (f.claimed) {
         btn.className = 'mini-pill';
         btn.textContent = '✓ Chest Claimed';

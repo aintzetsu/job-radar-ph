@@ -249,13 +249,17 @@
 
 .sl-crest-grade {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
+  z-index: 5;
+  right: -4px;
+  bottom: -4px;
+  min-width: 18px;
+  text-align: center;
   padding: 1px 5px;
-  border-radius: 3px;
-  border: 1px solid var(--crest-color, var(--mint));
-  background: #030712;
+  border-radius: 4px;
+  border: 1.5px solid var(--crest-color, var(--mint));
+  background: #04091a;
   color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
   font-family: var(--font-mono);
   font-size: 0.58rem;
   font-weight: 800;

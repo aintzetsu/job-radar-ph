@@ -6597,9 +6597,18 @@ button.is-soft-disabled {
   border: 1.5px dashed color-mix(in srgb, var(--orb-color, #38bdf8) 55%, transparent);
   pointer-events: none;
 }
+.sl-orb-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
 .sl-orb-cracks {
   position: absolute;
   inset: 0;
+  z-index: 2;
   width: 100%;
   height: 100%;
   stroke: #ffffff;
@@ -6614,13 +6623,17 @@ button.is-soft-disabled {
 }
 .sl-orb-readout {
   position: relative;
-  z-index: 2;
+  z-index: 3;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(4, 10, 26, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: 1.18rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   color: #ffffff;
-  text-shadow: 0 0 12px rgba(0, 0, 0, 0.75);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
 }
 .sl-orb-meter-wrap {
   width: 100%;
@@ -8537,14 +8550,16 @@ body.is-shadow-surge .sl-abyss-mist {
 .hero-banner {
   --px: 0px;
   --py: 0px;
+  padding-bottom: 26px !important;
 }
 
 .hero-banner::before {
   content: 'SYS://GATEWORK-PH · SYNC ONLINE';
   position: absolute;
-  bottom: 7px;
+  bottom: 6px;
   right: 16px;
   top: auto;
+  line-height: 1;
   z-index: 2;
 }
 
@@ -9064,9 +9079,18 @@ body.is-shadow-surge .sl-abyss-mist {
   background: #ffffff;
 }
 
-.sl-broadcast-banner span,
-.sl-emergency-banner span {
+.sl-broadcast-banner > span,
+.sl-emergency-banner > span {
   flex: 1 1 240px;
+}
+
+.sl-broadcast-banner button,
+.sl-emergency-banner button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* Track 9 #88: Class-Family Arcane Vector Watermarks in Status Window */
@@ -9125,6 +9149,7 @@ body.is-shadow-surge .sl-abyss-mist {
   width: 1.1em;
   height: 1.1em;
   vertical-align: -0.17em;
+  flex: 0 0 auto !important;
   flex-shrink: 0;
   line-height: 1;
   margin-inline: 0.04em;
@@ -9279,7 +9304,15 @@ body.is-shadow-surge .sl-abyss-mist {
 }
 
 #sl-guild-crest-select {
-  max-width: 170px !important;
+  max-width: 152px !important;
+}
+
+#sl-guild-motto-input {
+  flex: 1 1 280px !important;
+}
+
+.sl-evolve-dialog .sl-class-body {
+  padding-bottom: 18px;
 }
 
 #sl-cut-crest .gw-art-xl {

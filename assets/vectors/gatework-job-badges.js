@@ -152,4 +152,16 @@ export const GATEWORK_JOB_BADGE_VECTORS = {
     svg: `<polygon points="12,3.5 20.5,12 12,20.5 3.5,12" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
       <circle cx="12" cy="12" r="2.6" fill="currentColor"/>`,
   },
+  phArchipelagoSun: {
+    label: 'Philippine 8-Ray Sun & 3-Star Gate Sigil', replaces: ['🇵🇭'],
+    svg: `<polygon points="12,2.4 21.6,12 12,21.6 2.4,12" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+      <circle cx="12" cy="12" r="3" fill="currentColor"/>
+      <path d="M12 5.8V7.6M12 16.4V18.2M5.8 12H7.6M16.4 12H18.2M7.6 7.6L8.9 8.9M15.1 15.1L16.4 16.4M16.4 7.6L15.1 8.9M8.9 15.1L7.6 16.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>`,
+  },
+  bilingualPolyglotRune: {
+    label: 'Bilingual / International Language Gate Sigil', replaces: ['🇯🇵', '🇰🇷', '🇨🇳', '🇪🇸', '🇫🇷', '🇩🇪', '🇬🇧', '🇺🇸', '🇦🇺', '🇸🇬'],
+    svg: `<circle cx="12" cy="12" r="8.4" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7"/>
+      <ellipse cx="12" cy="12" rx="4.2" ry="8.4" fill="none" stroke="currentColor" stroke-width="1.45"/>
+      <path d="M4.2 9.5H19.8M4.2 14.5H19.8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>`,
+  },
 };

@@ -153,7 +153,7 @@ export function renderClassArtHtml(className = 'ASSASSIN', { size = 'md', prefer
   const fallbackSvg = resolveClassEmblemSvg(key, overrides);
   if (heroSrc) {
     return `<span class="gw-art-badge gw-art-${size} has-hero-img" data-gw-art="${key}">
-      <img src="${heroSrc}" alt="" loading="lazy" decoding="async" width="96" height="96" onerror="this.remove()">
+      <img src="${heroSrc}" alt="" decoding="async" width="96" height="96" onerror="this.remove()">
       <span class="gw-art-svg-fallback" aria-hidden="true">${fallbackSvg}</span>
     </span>`;
   }
@@ -170,7 +170,7 @@ export function createItemArtElement(itemId, { size = 'md' } = {}) {
   const svgHtml = vecEntry?.svg || '';
   if (heroSrc) {
     wrap.classList.add('has-hero-img');
-    wrap.innerHTML = `<img src="${heroSrc}" alt="" loading="lazy" decoding="async" width="96" height="96" onerror="this.remove()">${svgHtml ? `<span class="gw-art-svg-fallback">${svgHtml}</span>` : ''}`;
+    wrap.innerHTML = `<img src="${heroSrc}" alt="" decoding="async" width="96" height="96" onerror="this.remove()">${svgHtml ? `<span class="gw-art-svg-fallback">${svgHtml}</span>` : ''}`;
   } else if (svgHtml) {
     wrap.innerHTML = svgHtml;
   }
@@ -182,7 +182,7 @@ export function renderItemArtHtml(itemId, { size = 'md' } = {}) {
   const heroSrc = ITEM_HERO_ART[itemId] || '';
   const svgHtml = GATEWORK_ARSENAL_SVGS[itemId]?.svg || '';
   if (heroSrc) {
-    return `<span class="gw-art-badge gw-art-${size} has-hero-img" aria-hidden="true"><img src="${heroSrc}" alt="" loading="lazy" decoding="async" width="96" height="96" onerror="this.remove()">${svgHtml ? `<span class="gw-art-svg-fallback">${svgHtml}</span>` : ''}</span>`;
+    return `<span class="gw-art-badge gw-art-${size} has-hero-img" aria-hidden="true"><img src="${heroSrc}" alt="" decoding="async" width="96" height="96" onerror="this.remove()">${svgHtml ? `<span class="gw-art-svg-fallback">${svgHtml}</span>` : ''}</span>`;
   }
   if (svgHtml) {
     return `<span class="gw-art-badge gw-art-${size}" aria-hidden="true">${svgHtml}</span>`;
@@ -215,7 +215,7 @@ export function renderCommanderCrestHtml(titleText = '', { size = 'xs' } = {}) {
 // ============================================================================
 
 const EMOJI_REGISTRY = buildUniversalEmojiRegistry();
-const EMOJI_TEST_RE = /[\p{Extended_Pictographic}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+const EMOJI_TEST_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'TITLE', 'NOSCRIPT', 'SVG', 'PATH', 'CODE', 'PRE']);
 
 const GUILD_CREST_NAMES = {
@@ -269,7 +269,7 @@ function scrubPlainTextEmojis(text, { isGuildSelect = false } = {}) {
     .map(seg => {
       if (!EMOJI_TEST_RE.test(seg) || seg === '™' || seg === '©' || seg === '®') return seg;
       const clean = stripVariationSelector(seg);
-      if (EMOJI_REGISTRY.has(clean) || EMOJI_REGISTRY.has(seg) || /\p{Extended_Pictographic}/u.test(seg)) {
+      if (EMOJI_REGISTRY.has(clean) || EMOJI_REGISTRY.has(seg) || /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u.test(seg)) {
         changed = true;
         if (clean === '✓' || clean === '✅' || clean === '☑') return '[OK]';
         if (clean === '✕') return '×';
