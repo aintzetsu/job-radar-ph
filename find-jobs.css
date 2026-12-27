@@ -52,7 +52,8 @@
   box-shadow: none;
   font: inherit;
   text-align: left;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .job-row .fj-job-title:focus-visible {
@@ -572,3 +573,26 @@
 .fj-loading-detail span:nth-child(3) { width: 34%; min-height: 2rem; }
 .fj-loading-detail span:nth-child(4) { margin-top: 1.1rem; width: 90%; }
 .fj-loading-detail span:nth-child(5) { width: 75%; }
+
+@media (max-width: 520px) {
+  #job-results .job-row {
+    gap: .45rem .5rem;
+    padding: .8rem .72rem;
+  }
+  #job-results .row-head-actions {
+    gap: .22rem;
+  }
+  #job-results .row-head-actions .quick-save-pill {
+    min-width: 0;
+    height: 27px;
+    min-height: 27px;
+    padding: 0 .48rem;
+    font-size: .72rem;
+  }
+  #job-results .row-head-actions :is(.quick-hide-pill, .quick-apply-pill) {
+    flex: 0 0 27px;
+    width: 27px;
+    height: 27px;
+    min-height: 27px;
+  }
+}
