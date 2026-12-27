@@ -8556,9 +8556,14 @@ body.is-shadow-surge .sl-abyss-mist {
 .hero-banner::before {
   content: 'SYS://GATEWORK-PH · SYNC ONLINE';
   position: absolute;
-  bottom: 6px;
-  right: 16px;
+  bottom: 7px;
+  right: 18px;
+  left: auto;
   top: auto;
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
   line-height: 1;
   z-index: 2;
 }
