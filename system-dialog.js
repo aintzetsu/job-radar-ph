@@ -29,7 +29,7 @@ function ensureDialog() {
         <a id="sl-sys-link" class="sl-sys-link" target="_blank" rel="noopener noreferrer" hidden></a>
         <div id="sl-sys-field" class="sl-sys-field" hidden>
           <div class="sl-sys-input-wrap">
-            <input id="sl-sys-input" type="text" autocomplete="off" spellcheck="false">
+            <input id="sl-sys-input" name="q_sys_query" type="search" autocomplete="off" autocorrect="off" spellcheck="false" data-form-type="other" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
             <button type="button" id="sl-sys-eye" class="sl-sys-eye" hidden aria-label="Toggle visibility">👁 Show</button>
           </div>
           <div class="sl-sys-field-meta">
@@ -108,7 +108,11 @@ function openSystemDialog(opts) {
   };
 
   if (isPrompt && inputEl) {
-    inputEl.type = masked ? 'password' : 'text';
+    inputEl.type = masked ? 'password' : 'search';
+    inputEl.setAttribute('autocomplete', masked ? 'new-password' : 'off');
+    inputEl.setAttribute('data-form-type', 'other');
+    inputEl.setAttribute('data-1p-ignore', 'true');
+    inputEl.setAttribute('data-lpignore', 'true');
     inputEl.value = String(opts.value ?? '');
     inputEl.placeholder = opts.placeholder || '';
     if (opts.maxLength) inputEl.maxLength = Number(opts.maxLength);
@@ -169,7 +173,7 @@ function openSystemDialog(opts) {
     const onInput = () => updateCount();
     const onToggleEye = () => {
       masked = !masked;
-      if (inputEl) inputEl.type = masked ? 'password' : 'text';
+      if (inputEl) inputEl.type = masked ? 'password' : 'search';
       if (eyeBtn) eyeBtn.textContent = masked ? '👁 Show' : '🙈 Hide';
       inputEl?.focus();
     };

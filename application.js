@@ -1016,8 +1016,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
       <details class="application-options-toggle">
         <summary>⚙ Custom AI instruction, sections &amp; export filename</summary>
         <div class="application-custom-bar">
-          <input type="text" class="application-ai-note" maxlength="160" placeholder="Custom AI instruction (e.g. mention US night shift, keep under 150 words)">
-          <input type="text" class="application-filename" maxlength="80" placeholder="Custom export filename (optional)">
+          <input type="search" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" class="application-ai-note" maxlength="160" placeholder="Custom AI instruction (e.g. mention US night shift, keep under 150 words)">
+          <input type="search" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" class="application-filename" maxlength="80" placeholder="Custom export filename (optional)">
         </div>
         <div class="application-section-toggles">
           <label><input type="checkbox" class="application-opt-target"> Show Target Role banner</label>
@@ -1027,8 +1027,8 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
         </div>
       </details>
       <div class="application-cover-custom" hidden>
-        <input type="text" class="cover-recipient" maxlength="64" placeholder="Recruiter / Hiring Manager name (optional)">
-        <input type="text" class="cover-highlight" maxlength="180" placeholder="Custom highlight or metric to include (optional)">
+        <input type="search" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" class="cover-recipient" maxlength="64" placeholder="Recruiter / Hiring Lead (optional)">
+        <input type="search" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" class="cover-highlight" maxlength="180" placeholder="Custom highlight or metric to include (optional)">
       </div>
       <div class="application-keywords-bar" hidden></div>
       <div class="application-lint-bar" hidden></div>

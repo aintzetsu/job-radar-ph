@@ -2172,9 +2172,9 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     form.className = 'tracker-outreach-form';
     form.noValidate = true;
     form.innerHTML = `
-      <input name="contact" maxlength="80" placeholder="Recruiter / Contact name" required>
-      <input name="company" maxlength="80" placeholder="Company" required>
-      <input name="role" maxlength="120" placeholder="Target role (optional)">
+      <input name="contact" type="search" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" maxlength="80" placeholder="Recruiter / Contact handle" required>
+      <input name="company" type="search" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" maxlength="80" placeholder="Company" required>
+      <input name="role" type="search" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" maxlength="120" placeholder="Target role (optional)">
       <select name="channel">
         <option value="LinkedIn DM">LinkedIn DM</option>
         <option value="Referral">Referral</option>

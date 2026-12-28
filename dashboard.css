@@ -9422,6 +9422,14 @@ body.is-shadow-surge .sl-abyss-mist {
   }
 }
 
+/* Hide native WebKit search clear button on non-searchbar inputs converted to type="search" to block Chrome G-Pay/Card autofill */
+input[type="search"]:not(#topbar-search):not(#sl-console-input):not(#sl-admin-search):not(#mobile-board-search)::-webkit-search-cancel-button,
+input[type="search"]:not(#topbar-search):not(#sl-console-input):not(#sl-admin-search):not(#mobile-board-search)::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 /* Rapid Flashcard Triage Deck Viewport Containment */
 .sl-triage-dialog {
   width: min(760px, 95vw);

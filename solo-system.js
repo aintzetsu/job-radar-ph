@@ -539,10 +539,11 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
   const dlg = document.getElementById('sl-intro-dialog');
   if (!dlg) return false;
   const tagEl = dlg.querySelector('#sl-intro-title');
-  const stepNameForm = dlg.querySelector('#sl-intro-step-name');
-  const nameHeadEl = dlg.querySelector('#sl-intro-name-head');
-  const nameInput = dlg.querySelector('#sl-intro-name-input');
-  const nameCount = dlg.querySelector('#sl-intro-name-count');
+  const stepNameBox = dlg.querySelector('#sl-intro-step-callsign') || dlg.querySelector('#sl-intro-step-name');
+  const nameHeadEl = dlg.querySelector('#sl-intro-callsign-head') || dlg.querySelector('#sl-intro-name-head');
+  const nameInput = dlg.querySelector('#sl-intro-callsign') || dlg.querySelector('#sl-intro-name-input');
+  const nameCount = dlg.querySelector('#sl-intro-callsign-count') || dlg.querySelector('#sl-intro-name-count');
+  const nextBtn = dlg.querySelector('#sl-intro-callsign-next') || dlg.querySelector('#sl-intro-name-next');
   const stepAccept = dlg.querySelector('#sl-intro-step-accept');
   const line1 = dlg.querySelector('#sl-intro-line1');
   const line2 = dlg.querySelector('#sl-intro-line2');
@@ -555,9 +556,9 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
   let declineClicks = 0;
   let ctrl = new AbortController();
 
-  // Reset to Step 1 (Ask Name)
-  if (tagEl) tagEl.textContent = 'STEP 1/3 · HUNTER REGISTRATION';
-  if (stepNameForm) stepNameForm.hidden = false;
+  // Reset to Step 1 (Ask Callsign)
+  if (tagEl) tagEl.textContent = 'STEP 1/3 · HUNTER CALLSIGN';
+  if (stepNameBox) stepNameBox.hidden = false;
   if (stepAccept) stepAccept.hidden = true;
   if (warnEl) warnEl.hidden = true;
   if (line1) line1.textContent = '';
@@ -584,7 +585,7 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
     ctrl.abort();
     ctrl = new AbortController();
     if (tagEl) tagEl.textContent = 'STEP 2/3 · SYSTEM NOTIFICATION';
-    if (stepNameForm) stepNameForm.hidden = true;
+    if (stepNameBox) stepNameBox.hidden = true;
     if (stepAccept) stepAccept.hidden = false;
     audio?.play('unfold');
     (async () => {
@@ -608,9 +609,18 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
     })();
   };
 
+  const handleInputKeydown = e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleNameSubmit(e);
+    }
+  };
+
   const cleanup = () => {
     ctrl.abort();
-    stepNameForm?.removeEventListener('submit', handleNameSubmit);
+    stepNameBox?.removeEventListener('submit', handleNameSubmit);
+    nextBtn?.removeEventListener('click', handleNameSubmit);
+    nameInput?.removeEventListener('keydown', handleInputKeydown);
     nameInput?.removeEventListener('input', syncCount);
     acceptBtn?.removeEventListener('click', handleAccept);
     declineBtn?.removeEventListener('click', handleDecline);
@@ -618,7 +628,7 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
   };
 
   const handleNameSubmit = e => {
-    e.preventDefault();
+    e?.preventDefault?.();
     const cleaned = String(nameInput?.value || '').trim().toUpperCase().slice(0, 24);
     if (!cleaned) {
       if (nameInput) {
@@ -663,7 +673,9 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
     cleanup();
   };
 
-  stepNameForm?.addEventListener('submit', handleNameSubmit);
+  stepNameBox?.addEventListener('submit', handleNameSubmit);
+  nextBtn?.addEventListener('click', handleNameSubmit);
+  nameInput?.addEventListener('keydown', handleInputKeydown);
   nameInput?.addEventListener('input', syncCount);
   acceptBtn?.addEventListener('click', handleAccept);
   declineBtn?.addEventListener('click', handleDecline);

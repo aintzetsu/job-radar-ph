@@ -2266,10 +2266,14 @@ test('Solo Leveling System Dialogs & Forms: zero native browser confirm/alert/pr
 
   const indexHtml = await fs.readFile(path.join(rootDir, 'index.html'), 'utf8');
   const formTags = indexHtml.match(/<form\b[^>]*>/gi) || [];
-  assert.ok(formTags.length >= 7);
+  assert.ok(formTags.length >= 6);
   for (const tag of formTags) {
     assert.match(tag, /\bnovalidate\b/i, `Every <form> in index.html must carry novalidate so Solo Leveling HUD handles validation: ${tag}`);
   }
+  // Ensure Awakening Callsign & System Prompt inputs use type="search" outside payment/name autofill heuristics
+  assert.match(indexHtml, /id="sl-intro-callsign"[^>]*type="search"/);
+  assert.doesNotMatch(indexHtml, /id="sl-intro-name-input"/);
+  assert.match(indexHtml, /id="sl-sys-input"[^>]*type="search"/);
 });
 
 test('Custom Solo Leveling 502-Asset System: 28 hero artworks, 246 unique 5-stage evolution crests, 64 arsenal cards, 32 medallions & 100% inline vector coverage', async () => {

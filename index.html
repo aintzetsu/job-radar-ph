@@ -174,7 +174,7 @@
         <div class="resume-profiles-bar" id="resume-profiles-bar" role="group" aria-label="Saved résumé profiles"></div>
         <div class="resume-vault-bar" id="resume-vault-bar">
           <div class="resume-vault-save">
-            <input id="vault-name-input" type="text" maxlength="48" placeholder="Name this résumé (e.g. AI Annotation 2026)">
+            <input id="vault-name-input" name="q_vault_tag" type="search" maxlength="48" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="Label this résumé (e.g. AI Annotation 2026)">
             <button type="button" id="vault-save-btn">+ Store in Vault</button>
             <button type="button" id="vault-compare-btn" hidden>Compare Vault</button>
           </div>
@@ -222,7 +222,7 @@
             </select>
           </div>
           <div class="input-with-clear">
-            <input id="role" list="fj-role-suggestions" value="" maxlength="120" placeholder='e.g. "Data Annotator" OR annotat* -senior'>
+            <input id="role" name="q_role_filter" type="search" list="fj-role-suggestions" value="" maxlength="120" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder='e.g. "Data Annotator" OR annotat* -senior'>
             <datalist id="fj-role-suggestions"></datalist>
             <button type="button" id="clear-role" class="clear-input-btn" aria-label="Clear keyword" title="Clear keyword">×</button>
           </div>
@@ -259,7 +259,7 @@
         <div class="filter-grid filter-grid-advanced">
           <label class="filter-field">
             <span>Exclude keywords</span>
-            <input id="exclude-role" maxlength="120" placeholder="e.g. senior, director, chinese">
+            <input id="exclude-role" name="q_exclude_filter" type="search" maxlength="120" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="e.g. senior, director, chinese">
           </label>
           <label class="filter-field">
             <span>Voice / call setup</span>
@@ -322,7 +322,7 @@
           </label>
           <label class="filter-field">
             <span>Must-see keyword watchlist</span>
-            <input id="watchlist-input" maxlength="120" placeholder="e.g. RLHF, Deel, 13th month, non-voice">
+            <input id="watchlist-input" name="q_watchlist_filter" type="search" maxlength="120" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="e.g. RLHF, Deel, 13th month, non-voice">
           </label>
         </div>
       </details>
@@ -571,8 +571,8 @@
         </div>
         <form id="account-name-form" class="account-name-row" novalidate>
           <label class="account-field">
-            Display name
-            <input id="account-display-name" type="text" minlength="2" maxlength="60" placeholder="Your name">
+            Hunter handle
+            <input id="account-display-name" name="q_hunter_handle" type="search" minlength="2" maxlength="60" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="Your handle or callsign">
           </label>
           <button type="submit">Save name</button>
         </form>
@@ -603,10 +603,10 @@
         <div class="wide fj-auto-parse-bar">
           <button type="button" id="manual-auto-extract" class="mini-pill">✨ Auto-extract Title, Company &amp; Location from Description below</button>
         </div>
-        <label>Job title<input name="title" required maxlength="160" placeholder="e.g. AI Data Quality Specialist"></label>
-        <label>Company<input name="company" required maxlength="120" placeholder="e.g. RWS / Acme PH"></label>
-        <label>Location<input name="location" maxlength="120" placeholder="e.g. Remote, Philippines"></label>
-        <label>Posting link<input name="url" type="url" maxlength="1200" placeholder="https://…"></label>
+        <label>Job title<input name="title" type="search" required maxlength="160" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="e.g. AI Data Quality Specialist"></label>
+        <label>Company<input name="company" type="search" required maxlength="120" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="e.g. RWS / Acme PH"></label>
+        <label>Location<input name="location" type="search" maxlength="120" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="e.g. Remote, Philippines"></label>
+        <label>Posting link<input name="url" type="url" maxlength="1200" autocomplete="off" data-form-type="other" placeholder="https://…"></label>
         <label class="wide">Job description<textarea name="description" rows="7" required maxlength="30000" placeholder="Paste the employer’s job description here"></textarea></label>
         <p class="wide" id="manual-status" role="status"></p>
         <div class="actions wide"><button type="submit" class="primary">Open and save posting</button></div>
@@ -831,7 +831,7 @@
           <h3>📡 Global System Broadcast Banner (All Hunters)</h3>
           <p class="sl-sandbox-note">Publish a live Association notice banner across the top of GATEWORK for all visitors (leave blank or click Clear to dismiss).</p>
           <div class="sl-sandbox-custom-row">
-            <input id="sl-admin-broadcast-input" type="text" maxlength="240" placeholder="e.g. ⚡ Weekend Double Dungeon Event Active — 49 PH &amp; AI Remote Portals Live!" style="flex:1;min-width:220px;">
+            <input id="sl-admin-broadcast-input" name="q_broadcast_msg" type="search" maxlength="240" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="e.g. ⚡ Weekend Double Dungeon Event Active — 49 PH &amp; AI Remote Portals Live!" style="flex:1;min-width:220px;">
             <button type="button" id="sl-admin-broadcast-save" class="primary">📡 Publish Banner</button>
             <button type="button" id="sl-admin-broadcast-clear">Clear</button>
           </div>
@@ -896,7 +896,7 @@
         <a id="sl-sys-link" class="sl-sys-link" target="_blank" rel="noopener noreferrer" hidden></a>
         <div id="sl-sys-field" class="sl-sys-field" hidden>
           <div class="sl-sys-input-wrap">
-            <input id="sl-sys-input" type="text" autocomplete="off" spellcheck="false">
+            <input id="sl-sys-input" name="q_sys_query" type="search" autocomplete="off" autocorrect="off" spellcheck="false" data-form-type="other" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
             <button type="button" id="sl-sys-eye" class="sl-sys-eye" hidden aria-label="Toggle visibility">👁 Show</button>
           </div>
           <div class="sl-sys-field-meta">
@@ -923,22 +923,22 @@
         <span class="sl-sys-wing" aria-hidden="true"></span>
       </div>
       <div class="sl-sys-body sl-intro-body">
-        <form id="sl-intro-step-name" class="sl-intro-step" novalidate>
-          <p id="sl-intro-name-head" class="sl-intro-headline">IDENTIFY YOURSELF, CANDIDATE.</p>
-          <p class="sl-sys-message">Enter the Hunter Callsign you want inscribed into the System.</p>
+        <div id="sl-intro-step-callsign" class="sl-intro-step" role="group" aria-labelledby="sl-intro-callsign-head">
+          <p id="sl-intro-callsign-head" class="sl-intro-headline">IDENTIFY YOURSELF, CANDIDATE.</p>
+          <p class="sl-sys-message">Choose a custom Hunter Callsign (game alias) to display on your Status Window.</p>
           <div class="sl-sys-field">
             <div class="sl-sys-input-wrap">
-              <input id="sl-intro-name-input" class="is-uppercase" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="E.G. JINWOO" required>
+              <input id="sl-intro-callsign" name="q_hunter_alias" class="is-uppercase" type="search" enterkeyhint="done" maxlength="24" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" data-form-type="other" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" placeholder="E.G. JINWOO" aria-label="Hunter Callsign">
             </div>
             <div class="sl-sys-field-meta">
-              <span class="sl-sys-hint">Max 24 chars · Auto-formatted UPPERCASE</span>
-              <span id="sl-intro-name-count" class="sl-sys-count">0/24</span>
+              <span class="sl-sys-hint">Game alias only (max 24 chars) · 100% free, no payment or real name required</span>
+              <span id="sl-intro-callsign-count" class="sl-sys-count">0/24</span>
             </div>
           </div>
           <div class="sl-sys-actions">
-            <button type="submit" id="sl-intro-name-next" class="sl-sys-btn-confirm">⚡ Register Callsign →</button>
+            <button type="button" id="sl-intro-callsign-next" class="sl-sys-btn-confirm">⚡ Register Callsign →</button>
           </div>
-        </form>
+        </div>
         <div id="sl-intro-step-accept" class="sl-intro-step" hidden>
           <p id="sl-intro-line1" class="sl-intro-headline"></p>
           <p id="sl-intro-line2" class="sl-sys-message"></p>
@@ -1000,7 +1000,7 @@
             <option value="⚡">⚡</option>
             <option value="🛡️">🛡️</option>
           </select>
-          <input id="sl-guild-motto-input" type="text" maxlength="80" placeholder="Guild motto (e.g. Solo We Raid, Together We Clear)" style="flex:1;min-width:180px;">
+          <input id="sl-guild-motto-input" name="q_guild_motto" type="search" maxlength="80" autocomplete="off" data-form-type="other" data-1p-ignore="true" data-lpignore="true" placeholder="Guild motto (e.g. Solo We Raid, Together We Clear)" style="flex:1;min-width:180px;">
           <button type="button" id="sl-guild-meta-save" class="mini-pill primary">Save Banner</button>
         </div>
         <p id="sl-lb-status" class="sl-admin-status" role="status"></p>
