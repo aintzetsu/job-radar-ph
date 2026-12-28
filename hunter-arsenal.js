@@ -230,10 +230,10 @@ export function computeManaReading({ xp = 0, level = 1, resumeWords = 0, gearPow
 
 /** #5 Dungeon Key Tiers & Secret Instant Dungeon Curator. */
 export const DUNGEON_KEY_TIERS = [
-  { rank: 'C', name: 'C-Rank Instant Dungeon Key', icon: '🗝️', color: '#22c55e', price: 200, bonusGold: 6, bonusXp: 3 },
-  { rank: 'B', name: 'B-Rank Red Gate Key', icon: '🔑', color: '#38bdf8', price: 380, bonusGold: 12, bonusXp: 5 },
-  { rank: 'A', name: 'A-Rank High-Pay Vault Key', icon: '🔑', color: '#f43f5e', price: 640, bonusGold: 20, bonusXp: 8 },
-  { rank: 'S', name: 'S-Rank Demon Castle Key', icon: '👑', color: '#fbbf24', price: 1050, bonusGold: 35, bonusXp: 14 },
+  { rank: 'C', name: 'C-Rank Instant Dungeon Key', icon: '🗝️', color: '#22c55e', price: 480, bonusGold: 5, bonusXp: 2 },
+  { rank: 'B', name: 'B-Rank Red Gate Key', icon: '🔑', color: '#38bdf8', price: 920, bonusGold: 9, bonusXp: 4 },
+  { rank: 'A', name: 'A-Rank High-Pay Vault Key', icon: '🔑', color: '#f43f5e', price: 1650, bonusGold: 15, bonusXp: 7 },
+  { rank: 'S', name: 'S-Rank Demon Castle Key', icon: '👑', color: '#fbbf24', price: 2900, bonusGold: 26, bonusXp: 12 },
 ];
 
 export function curateInstantDungeonJobs(matches = [], rank = 'B', limit = 8) {
