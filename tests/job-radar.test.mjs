@@ -2361,3 +2361,100 @@ test('Custom Solo Leveling 502-Asset System: 28 hero artworks, 246 unique 5-stag
     }
   }
 });
+
+test('Endgame Overdrive Batch (#1, #2, #3, #4, #8, #9, #10, #11): Cutscene Fanfare, 3-Piece Set Resonance, Kamish 25k Co-op Raid, Constellation Graph & ATS Bullet Injector', async () => {
+  const { CLASS_GEAR_SETS, computeGearBonuses, computeGearSetResonance, computeKamishGuildRaidState } = await import('../hunter-arsenal.js');
+  const { computeAtsKeywordDiff, injectAtsKeywordBullet } = await import('../application.js');
+  const [soloSrc, dashSrc, endgameSrc, trackerSrc, htmlSrc] = await Promise.all([
+    fs.readFile(path.join(rootDir, 'solo-system.js'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'dashboard.js'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'hunter-endgame.js'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'tracker.js'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'index.html'), 'utf8'),
+  ]);
+
+  // #11 3-Piece Gear Set Resonance + Mythic Overdrive
+  assert.ok(CLASS_GEAR_SETS.ASSASSIN && CLASS_GEAR_SETS.MAGE && CLASS_GEAR_SETS.TANK);
+  const partialSet = computeGearSetResonance({ weapon: 'wpn-kasaka', armor: 'arm-shadowcloak', accessory: '' }, 'ASSASSIN');
+  assert.equal(partialSet.active, false);
+  assert.equal(partialSet.pieces, 2);
+
+  const fullSet = computeGearBonuses(
+    { weapon: 'wpn-kasaka', armor: 'arm-shadowcloak', accessory: 'acc-igrishelm' },
+    'ASSASSIN'
+  );
+  assert.equal(fullSet.xpBonusPct, 26, 'Base gear bonus sum stays unchanged while setBonus is exposed alongside');
+  assert.equal(fullSet.setBonus.active, true);
+  assert.equal(fullSet.setBonus.pieces, 3);
+  assert.ok(fullSet.setBonus.xpBonusPct >= 8);
+
+  const mythicSet = computeGearSetResonance(
+    { weapon: 'wpn-kamish', armor: 'arm-shadowcloak', accessory: 'acc-blackheart' },
+    'ASSASSIN'
+  );
+  assert.equal(mythicSet.active, true);
+  assert.equal(mythicSet.hasMythicResonance, true);
+  assert.ok(mythicSet.xpBonusPct > fullSet.setBonus.xpBonusPct, 'Mythic weapon/armor triggers Mythic Overdrive set bonus');
+
+  // #10 Co-op Guild World Boss Raid (Kamish 25,000 HP)
+  const nowMs = Date.UTC(2026, 11, 28, 4, 0, 0);
+  const raid = computeKamishGuildRaidState({
+    guildRankings: [
+      { name: 'AHJIN GUILD', crest: '🐉', members: 4, totalXp: 3200, totalBossClears: 5, hasSelf: true },
+      { name: 'WHITE TIGER', crest: '⚔', members: 3, totalXp: 1800, totalBossClears: 2 },
+    ],
+    selfGuild: 'AHJIN GUILD',
+    localEntries: [{ status: 'Interviewing', appliedAt: '2026-12-28' }, { status: 'Applied', appliedAt: '2026-12-28' }],
+    localOutreach: [{ date: '2026-12-28' }],
+    localBossClears: 1,
+    claimedWeek: '',
+    nowMs,
+  });
+  assert.equal(raid.maxHp, 25000);
+  assert.ok(raid.personalDamage >= 880);
+  assert.ok(raid.damageDealt > raid.personalDamage);
+  assert.equal(raid.milestoneReady, true);
+  assert.equal(raid.claimed, false);
+  assert.equal(raid.topGuilds[0].name, 'AHJIN GUILD');
+
+  // #8 ATS Keyword Gap Diff & 1-Click Bullet Injector
+  const sampleJob = {
+    title: 'Remote AI Data Evaluator (SQL & Python)',
+    company: 'Scale AI',
+    description: 'Qualifications:\nRequired skills: Python, SQL, rubric evaluation, Labelbox, asynchronous quality assurance.',
+  };
+  const baseResume = [
+    'EDISON HUNTER',
+    'edison@example.com · Remote Philippines',
+    '',
+    'WORK EXPERIENCE',
+    'Operations Analyst — Acme Corp (2023 - Present)',
+    '• Delivered daily asynchronous reports across remote teams.',
+    '',
+    'SKILLS',
+    'Python, Communication',
+  ].join('\n');
+  const diffBefore = computeAtsKeywordDiff(baseResume, sampleJob);
+  assert.ok(diffBefore.matched.some(w => /python/i.test(w)));
+  assert.ok(diffBefore.missing.some(w => /sql|labelbox|rubric/i.test(w)));
+
+  const targetKw = diffBefore.missing[0];
+  const updatedResume = injectAtsKeywordBullet(baseResume, targetKw, { kind: 'resume', job: sampleJob });
+  assert.ok(updatedResume.includes('• '), 'Injected line must be formatted as a résumé bullet');
+  assert.ok(updatedResume.toLowerCase().includes(targetKw.toLowerCase()), 'Injected bullet must weave the missing keyword');
+  const diffAfter = computeAtsKeywordDiff(updatedResume, sampleJob);
+  assert.ok(diffAfter.totalMatched > diffBefore.totalMatched, 'Injecting bullet increases matched ATS keyword count');
+
+  // Cutscene Magic-Seal Arena + 3-Part Fanfare + Constellation Graph + Shadow Legion Dock + Share Dossier wiring
+  assert.match(soloSrc, /evo-charge/);
+  assert.match(soloSrc, /evo-crack/);
+  assert.match(soloSrc, /evo-fanfare/);
+  assert.match(soloSrc, /sl-cut-arena/);
+  assert.match(soloSrc, /export async function exportVictoryCardPng/);
+  assert.match(endgameSrc, /sl-constellation-cols/);
+  assert.match(trackerSrc, /sl-commander-card/);
+  assert.match(trackerSrc, /ステータス/);
+  assert.match(dashSrc, /openPublicDossierModal/);
+  assert.match(dashSrc, /sl-kamish-raid-card/);
+  assert.match(htmlSrc, /id="sl-lic-share"/);
+});

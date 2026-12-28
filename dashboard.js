@@ -11,7 +11,12 @@ import { initAccount } from './account.js';
 import {
   createItemArtElement,
   initGateworkDomVectorizer,
+  loadCanvasArtImage,
   renderClassArtHtml,
+  renderItemArtHtml,
+  renderTitleMedallionHtml,
+  resolveClassCanvasImage,
+  resolveItemCanvasImage,
 } from './gatework-visuals.js';
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getWorldRadarEligibility, getWorldRadarRestriction } from './world-radar.js';
@@ -68,13 +73,14 @@ import {
   setVoiceMode,
   transmuteDungeonKeys,
 } from './hunter-endgame.js';
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, xpToLevel } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, RANKS, xpToLevel } from './gamify.js';
 import {
   ACTIVE_SKILLS,
   canCastSkill,
   canEquipGear,
   computeGearBonuses,
   computeJejuRaidState,
+  computeKamishGuildRaidState,
   computeManaReading,
   computeVitalsMultiplier,
   curateInstantDungeonJobs,
@@ -1018,17 +1024,19 @@ function getActiveGearBonuses() {
   try {
     const cls = typeof tracker !== 'undefined' ? (tracker?.getHunterClass?.() || 'ASSASSIN') : 'ASSASSIN';
     const base = computeGearBonuses(soloState?.equippedGear, cls);
+    const setRes = base.setBonus || { active: false, xpBonusPct: 0, goldBonusPct: 0, fatigueReductionPct: 0, powerScore: 0 };
     const anvil = computeAnvilBonuses(soloState, base.equipped);
     const titleB = computeEquippedTitleBonuses(soloState?.equippedTitle);
     return {
       ...base,
-      xpBonusPct: (base.xpBonusPct || 0) + (anvil.xpBonusPct || 0) + (titleB.xpBonusPct || 0),
-      goldBonusPct: (base.goldBonusPct || 0) + (anvil.goldBonusPct || 0) + (titleB.goldBonusPct || 0),
-      fatigueReductionPct: (base.fatigueReductionPct || 0) + (anvil.fatigueReductionPct || 0),
-      powerScore: (base.powerScore || 0) + (anvil.powerScore || 0),
+      setBonus: setRes,
+      xpBonusPct: (base.xpBonusPct || 0) + (setRes.xpBonusPct || 0) + (anvil.xpBonusPct || 0) + (titleB.xpBonusPct || 0),
+      goldBonusPct: (base.goldBonusPct || 0) + (setRes.goldBonusPct || 0) + (anvil.goldBonusPct || 0) + (titleB.goldBonusPct || 0),
+      fatigueReductionPct: (base.fatigueReductionPct || 0) + (setRes.fatigueReductionPct || 0) + (anvil.fatigueReductionPct || 0),
+      powerScore: (base.powerScore || 0) + (setRes.powerScore || 0) + (anvil.powerScore || 0),
     };
   } catch {
-    return { xpBonusPct: 0, goldBonusPct: 0, fatigueReductionPct: 0, powerScore: 0, items: [] };
+    return { xpBonusPct: 0, goldBonusPct: 0, fatigueReductionPct: 0, powerScore: 0, items: [], setBonus: { active: false, pieces: 0 } };
   }
 }
 
@@ -5764,9 +5772,11 @@ evolveConfirmBtn?.addEventListener('click', async () => {
     evolveDialog?.close();
     playAwakeningCutscene({
       stage: res.stage >= 5 ? 'lv50' : 'lv20',
+      stageNum: res.stage,
       baseClass: res.baseClass,
       targetClass: chosen.name,
       stat: chosen.comboTag || chosen.stat || 'MANA',
+      surgeLabel: chosen.surgeLabel || '',
       mythicForm: res.stage >= 5 ? chosen : null,
       audio: soloAudio,
       onComplete: () => {
@@ -5835,9 +5845,9 @@ document.addEventListener('click', e => {
   }
 });
 
-// 3D Holographic Hunter License Card Modal
+// 3D Holographic Hunter License Card Modal & Shareable Public Hunter Dossier (#1 & #9)
 
-function exportLicensePng(data) {
+async function exportLicensePng(data) {
   if (!data) return;
   const canvas = document.createElement('canvas');
   canvas.width = 880;
@@ -5845,81 +5855,466 @@ function exportLicensePng(data) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const accent = data.color || '#38bdf8';
+  const gb = getActiveGearBonuses();
+  const equipped = data.equippedGear || gb.equipped || {};
+  const setBonus = computeGearBonuses(equipped, data.hunterClass || data.baseClass || 'ASSASSIN')?.setBonus;
+  const rankObj = RANKS.find(r => r.grade === (data.grade || 'E')) || RANKS[0];
+
+  const [crestImg, rankImg, wpnImg, armImg, accImg] = await Promise.all([
+    resolveClassCanvasImage(data.hunterClass || data.baseClass || 'ASSASSIN', {
+      baseClass: data.baseClass,
+      stage: data.classStage || 1,
+      primaryColor: accent,
+    }),
+    loadCanvasArtImage(rankObj?.icon || ''),
+    resolveItemCanvasImage(equipped.weapon || ''),
+    resolveItemCanvasImage(equipped.armor || ''),
+    resolveItemCanvasImage(equipped.accessory || ''),
+  ]);
 
   const bg = ctx.createLinearGradient(0, 0, 880, 500);
-  bg.addColorStop(0, '#071124');
+  bg.addColorStop(0, '#071226');
+  bg.addColorStop(0.55, '#091731');
   bg.addColorStop(1, '#020612');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 880, 500);
+
+  const aura = ctx.createRadialGradient(104, 152, 12, 104, 152, 240);
+  aura.addColorStop(0, `${accent}36`);
+  aura.addColorStop(1, 'transparent');
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, 880, 500);
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+  ctx.lineWidth = 1;
+  for (let x = 24; x < 860; x += 36) {
+    ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, 480); ctx.stroke();
+  }
+  for (let y = 24; y < 480; y += 36) {
+    ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(860, y); ctx.stroke();
+  }
 
   ctx.strokeStyle = accent;
   ctx.lineWidth = 3;
   ctx.strokeRect(18, 18, 844, 464);
 
+  const rail = ctx.createLinearGradient(90, 0, 790, 0);
+  rail.addColorStop(0, 'transparent');
+  rail.addColorStop(0.5, accent);
+  rail.addColorStop(1, 'transparent');
+  ctx.fillStyle = rail;
+  ctx.fillRect(90, 17, 700, 4);
+  ctx.fillRect(90, 479, 700, 4);
+
   ctx.fillStyle = accent;
-  ctx.font = '700 18px monospace';
-  ctx.fillText('HUNTERS ASSOCIATION · GATEWORK', 48, 64);
+  ctx.font = '700 17px monospace';
+  ctx.fillText('HUNTERS ASSOCIATION · GATEWORK', 48, 60);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#93c5fd';
-  ctx.fillText(data.publicHunterId ? `ID #${data.publicHunterId}` : 'GUEST PREVIEW', 832, 64);
+  ctx.fillText(data.publicHunterId ? `ID #${data.publicHunterId}` : 'GUEST PREVIEW', 832, 60);
   ctx.textAlign = 'left';
 
+  // Painted Class / Mythic Crest + Full-Color Rank Medallion
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.roundRect?.(48, 100, 98, 98, 14);
-  if (!ctx.roundRect) ctx.rect(48, 100, 98, 98);
-  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  ctx.roundRect?.(48, 92, 108, 108, 16);
+  if (!ctx.roundRect) ctx.rect(48, 92, 108, 108);
+  ctx.fillStyle = 'rgba(8, 18, 42, 0.9)';
   ctx.fill();
+  if (crestImg) {
+    ctx.save();
+    ctx.clip();
+    ctx.drawImage(crestImg, 48, 92, 108, 108);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = accent;
+    ctx.font = '800 44px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(data.grade || 'E').slice(0, 3), 102, 160);
+    ctx.textAlign = 'left';
+  }
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.roundRect?.(48, 92, 108, 108, 16);
+  if (!ctx.roundRect) ctx.rect(48, 92, 108, 108);
   ctx.stroke();
 
-  ctx.fillStyle = accent;
-  ctx.font = '800 44px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(String(data.grade || 'E').slice(0, 3), 97, 165);
-  ctx.textAlign = 'left';
+  if (rankImg) {
+    ctx.drawImage(rankImg, 122, 166, 42, 42);
+  } else {
+    ctx.fillStyle = '#071124';
+    ctx.fillRect(120, 170, 42, 28);
+    ctx.strokeStyle = accent;
+    ctx.strokeRect(120, 170, 42, 28);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 15px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(data.grade || 'E').slice(0, 3), 141, 189);
+    ctx.textAlign = 'left';
+  }
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 34px sans-serif';
-  ctx.fillText(String(data.name || 'HUNTER').slice(0, 22), 170, 134);
+  ctx.font = '800 32px sans-serif';
+  ctx.fillText(String(data.name || 'HUNTER').slice(0, 20), 178, 128);
   ctx.fillStyle = accent;
-  ctx.font = '700 22px sans-serif';
-  ctx.fillText(String(data.title || 'Hunter').slice(0, 36), 170, 168);
+  ctx.font = '700 20px sans-serif';
+  ctx.fillText(String(data.title || 'Hunter').slice(0, 34), 178, 160);
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 16px monospace';
-  ctx.fillText(`GUILD: ${data.guild} · CLASS: ${data.hunterClass}`, 170, 198);
+  ctx.font = '600 15px monospace';
+  ctx.fillText(`GUILD: ${String(data.guild || 'SOLO HUNTER').slice(0, 18)} · CLASS: ${String(data.hunterClass || 'ASSASSIN').slice(0, 22)}`, 178, 192);
+
+  // Equipped Arsenal Icons (Top-Right Showcase)
+  const slotImgs = [wpnImg, armImg, accImg];
+  slotImgs.forEach((img, idx) => {
+    const sx = 648 + idx * 64;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect?.(sx, 98, 56, 56, 10);
+    if (!ctx.roundRect) ctx.rect(sx, 98, 56, 56);
+    ctx.fill();
+    if (img) {
+      ctx.save();
+      ctx.clip();
+      ctx.drawImage(img, sx, 98, 56, 56);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.font = '700 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(['WPN', 'ARM', 'REL'][idx], sx + 28, 130);
+      ctx.textAlign = 'left';
+    }
+    ctx.strokeStyle = img ? 'rgba(251, 191, 36, 0.72)' : 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(sx, 98, 56, 56);
+  });
+  ctx.textAlign = 'right';
+  ctx.fillStyle = setBonus?.active ? '#fbbf24' : '#94a3b8';
+  ctx.font = '700 12px monospace';
+  ctx.fillText(
+    setBonus?.active ? `[3/3] ${String(setBonus.name || 'REGALIA SET').toUpperCase().slice(0, 26)}` : `ARSENAL ${setBonus?.pieces || 0}/3 EQUIPPED`,
+    832,
+    176
+  );
+  ctx.textAlign = 'left';
 
   const stats = Array.isArray(data.stats) ? data.stats : [];
   stats.forEach(([k, v], idx) => {
-    const x = 48 + idx * 158;
-    ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    ctx.fillRect(x, 244, 144, 96);
+    const x = 48 + idx * 161;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+    ctx.fillRect(x, 238, 148, 98);
     ctx.strokeStyle = 'rgba(148,163,184,0.35)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(x, 244, 144, 96);
+    ctx.strokeRect(x, 238, 148, 98);
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, 238, 148, 3);
     ctx.fillStyle = '#93c5fd';
     ctx.font = '700 15px monospace';
-    ctx.fillText(k, x + 16, 276);
+    ctx.fillText(k, x + 16, 270);
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 32px sans-serif';
-    ctx.fillText(String(v), x + 16, 320);
+    ctx.fillText(String(v), x + 16, 316);
   });
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '700 18px monospace';
-  const titleSuffix = soloState?.equippedTitle ? ` · 🏅 ${soloState.equippedTitle}` : '';
-  ctx.fillText(`LV.${data.level} · ${Number(data.xp || 0).toLocaleString()} XP · STREAK ${data.streak}d${titleSuffix}`.slice(0, 62), 48, 396);
+  // Mana Verification Strip
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(48, 354, 784, 28);
   ctx.fillStyle = accent;
-  ctx.font = '700 16px monospace';
+  for (let bx = 58; bx < 520; bx += 8) {
+    const w = (bx * 7) % 5 === 0 ? 4 : 2;
+    ctx.fillRect(bx, 360, w, 16);
+  }
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = '700 12px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText('MANA SIGNATURE VERIFIED · GATEWORK REGISTRY', 820, 373);
+  ctx.textAlign = 'left';
+
+  const eqTitle = data.equippedTitle ?? soloState?.equippedTitle ?? '';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '700 17px monospace';
+  const titleSuffix = eqTitle ? ` · TITLE: ${eqTitle}` : '';
+  ctx.fillText(`LV.${data.level} · ${Number(data.xp || 0).toLocaleString()} XP · STREAK ${data.streak || 0}D${titleSuffix}`.slice(0, 66), 48, 418);
+  ctx.fillStyle = accent;
+  ctx.font = '700 15px monospace';
   const sealId = data.publicHunterId ? ` · VERIFIED #${data.publicHunterId}` : '';
-  const sealText = `${data.bound ? 'ACCOUNT BOUND' : 'GUEST PREVIEW'} · ${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0}${sealId}`;
-  ctx.fillText(sealText, 48, 434);
+  const sealText = `${data.bound ? 'ACCOUNT BOUND' : 'PUBLIC DOSSIER'} · ${data.rosterTitle || 'ROSTER'}: ${data.activeUnits ?? 0}${sealId}`;
+  ctx.fillText(sealText, 48, 450);
 
   const link = document.createElement('a');
   const slug = String(data.name || 'hunter').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   link.href = canvas.toDataURL('image/png');
   link.download = `gatework-license-${slug || 'hunter'}.png`;
   link.click();
+}
+
+function encodePublicDossier(data) {
+  if (!data) return '';
+  try {
+    const eq = data.equippedGear || getActiveGearBonuses().equipped || {};
+    const payload = {
+      v: 1,
+      n: String(data.name || data.callsign || 'HUNTER').slice(0, 28),
+      id: String(data.publicHunterId || '').slice(0, 16),
+      cls: String(data.hunterClass || 'ASSASSIN').slice(0, 48),
+      base: String(data.baseClass || getBaseClass(data.hunterClass || 'ASSASSIN')).slice(0, 20),
+      stg: Math.max(1, Math.min(5, Number(data.classStage) || 1)),
+      grd: String(data.grade || data.rankGrade || 'E').slice(0, 6),
+      ttl: String(data.title || 'Hunter').slice(0, 44),
+      eqt: String(data.equippedTitle ?? soloState?.equippedTitle ?? '').slice(0, 44),
+      lv: Math.max(1, Number(data.level) || 1),
+      xp: Math.max(0, Number(data.xp) || 0),
+      str: Math.max(0, Number(data.streak) || 0),
+      gld: String(data.guild || 'SOLO HUNTER').slice(0, 32),
+      col: String(data.color || '#38bdf8').slice(0, 16),
+      flr: Math.max(0, Number(data.towerFloor ?? soloState?.towerHighestFloor) || 0),
+      bst: Math.max(0, Number(data.bossClears ?? soloState?.bossClears) || 0),
+      gear: [eq.weapon || '', eq.armor || '', eq.accessory || ''],
+      st: Array.isArray(data.stats) ? data.stats.slice(0, 5) : [],
+    };
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  } catch {
+    return '';
+  }
+}
+
+function decodePublicDossier(token) {
+  try {
+    const clean = String(token || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+    if (!clean) return null;
+    const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4);
+    const bin = atob(padded);
+    const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    if (!obj || typeof obj !== 'object') return null;
+    return {
+      name: String(obj.n || 'HUNTER').slice(0, 28),
+      publicHunterId: String(obj.id || '').slice(0, 16),
+      hunterClass: String(obj.cls || 'ASSASSIN').slice(0, 48),
+      baseClass: String(obj.base || getBaseClass(obj.cls || 'ASSASSIN')).slice(0, 20),
+      classStage: Math.max(1, Math.min(5, Number(obj.stg) || 1)),
+      grade: String(obj.grd || 'E').slice(0, 6),
+      title: String(obj.ttl || 'Hunter').slice(0, 44),
+      equippedTitle: String(obj.eqt || '').slice(0, 44),
+      level: Math.max(1, Number(obj.lv) || 1),
+      xp: Math.max(0, Number(obj.xp) || 0),
+      streak: Math.max(0, Number(obj.str) || 0),
+      guild: String(obj.gld || 'SOLO HUNTER').slice(0, 32),
+      color: /^#[0-9a-f]{3,8}$/i.test(obj.col || '') ? obj.col : '#38bdf8',
+      towerFloor: Math.max(0, Number(obj.flr) || 0),
+      bossClears: Math.max(0, Number(obj.bst) || 0),
+      equippedGear: Array.isArray(obj.gear)
+        ? { weapon: obj.gear[0] || '', armor: obj.gear[1] || '', accessory: obj.gear[2] || '' }
+        : { weapon: '', armor: '', accessory: '' },
+      stats: Array.isArray(obj.st) ? obj.st.slice(0, 5) : [],
+      bound: Boolean(obj.id),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function leaderboardRowToDossier(h) {
+  if (!h) return null;
+  const activeCls = h.mythicAscended && h.mythicName ? h.mythicName : h.hunterClass || 'ASSASSIN';
+  const baseCls = getBaseClass(h.hunterClass || 'ASSASSIN');
+  const prof = CLASS_PROFILES[baseCls] || {};
+  const rankMeta = RANKS.find(r => r.grade === h.rankGrade) || RANKS[0];
+  return {
+    name: h.callsign || 'HUNTER',
+    publicHunterId: h.publicHunterId || '',
+    hunterClass: activeCls,
+    baseClass: baseCls,
+    classStage: h.classStage || (h.mythicAscended ? 5 : 1),
+    grade: h.rankGrade || 'E',
+    title: rankMeta?.title || `${h.rankGrade || 'E'}-Rank Hunter`,
+    equippedTitle: h.equippedTitle || '',
+    level: h.level || 1,
+    xp: h.xp || 0,
+    streak: h.streak || 0,
+    guild: h.guild || 'SOLO HUNTER',
+    color: h.mythicAscended ? '#fbbf24' : prof.color || '#38bdf8',
+    towerFloor: h.towerFloor || 0,
+    bossClears: h.bossClears || 0,
+    equippedGear: h.equippedGear || { weapon: '', armor: '', accessory: '' },
+    stats: [],
+    bound: Boolean(h.publicHunterId),
+  };
+}
+
+function buildPublicDossierUrl(data) {
+  const token = encodePublicDossier(data);
+  const origin = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+    ? `${location.origin}${location.pathname || '/'}`
+    : 'https://gatework-app.vercel.app/';
+  const idPart = data?.publicHunterId ? `hunter=${encodeURIComponent(data.publicHunterId)}&` : '';
+  return `${origin}?${idPart}dossier=${token}`;
+}
+
+function openPublicDossierModal(rawDossier) {
+  if (!rawDossier) return;
+  let dlg = byId('sl-dossier-dialog');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'sl-dossier-dialog';
+    dlg.className = 'sl-system-modal sl-dossier-dialog';
+    dlg.addEventListener('click', e => {
+      if (e.target === dlg) dlg.close();
+    });
+    document.body.append(dlg);
+  }
+  const accent = rawDossier.color || '#38bdf8';
+  dlg.style.setProperty('--dossier-accent', accent);
+  const eq = rawDossier.equippedGear || { weapon: '', armor: '', accessory: '' };
+  const gearCalc = computeGearBonuses(eq, rawDossier.hunterClass || rawDossier.baseClass || 'ASSASSIN');
+  const setBonus = gearCalc?.setBonus;
+  const rankObj = RANKS.find(r => r.grade === (rawDossier.grade || 'E')) || RANKS[0];
+  const shareUrl = buildPublicDossierUrl(rawDossier);
+
+  const shell = element('div', '', 'sl-dossier-shell');
+  const head = element('header', '', 'sl-dossier-head');
+  const kicker = element('div', '', 'sl-dossier-kicker');
+  kicker.append(
+    element('span', '◈ HUNTERS ASSOCIATION · PUBLIC DOSSIER', 'sl-dossier-tag'),
+    element('span', rawDossier.publicHunterId ? `VERIFIED #${rawDossier.publicHunterId}` : 'PUBLIC SNAPSHOT', 'sl-dossier-id-pill')
+  );
+  const closeBtn = button('✕', () => dlg.close(), 'sl-close-btn');
+  closeBtn.setAttribute('aria-label', 'Close Hunter Dossier');
+  head.append(kicker, closeBtn);
+
+  const hero = element('div', '', 'sl-dossier-hero');
+  const crestWrap = element('div', '', 'sl-dossier-crest-wrap');
+  crestWrap.innerHTML = renderClassArtHtml(rawDossier.hunterClass || rawDossier.baseClass || 'ASSASSIN', {
+    size: 'fill',
+    preferHero: true,
+    baseClass: rawDossier.baseClass,
+    stage: rawDossier.classStage || 1,
+    primaryColor: accent,
+  });
+  const rankBadge = element('span', '', 'sl-dossier-rank-medallion');
+  rankBadge.title = `${rawDossier.grade || 'E'}-Rank`;
+  if (rankObj?.icon?.trim().startsWith('<svg')) {
+    rankBadge.innerHTML = rankObj.icon;
+  } else {
+    rankBadge.textContent = rawDossier.grade || 'E';
+  }
+  crestWrap.append(rankBadge);
+
+  const meta = element('div', '', 'sl-dossier-meta');
+  const titleRow = element('div', '', 'sl-dossier-name-row');
+  titleRow.append(
+    element('h3', rawDossier.name || 'HUNTER'),
+    element('span', `STAGE ${rawDossier.classStage || 1}`, 'sl-admin-pill is-mythic')
+  );
+  const subTitle = element('div', '', 'sl-dossier-subtitle');
+  subTitle.textContent = rawDossier.title || 'Hunter';
+  if (rawDossier.equippedTitle) {
+    const medSpan = document.createElement('span');
+    medSpan.className = 'sl-dossier-codex-title';
+    medSpan.innerHTML = `${renderTitleMedallionHtml(rawDossier.equippedTitle, { size: 'xs' })}<span>${rawDossier.equippedTitle}</span>`;
+    subTitle.append(document.createTextNode(' · '), medSpan);
+  }
+  const classLine = element(
+    'p',
+    `CLASS: ${rawDossier.hunterClass} · GUILD: ${rawDossier.guild || 'SOLO HUNTER'}`,
+    'sl-dossier-class-line'
+  );
+  const pills = element('div', '', 'sl-dossier-pills');
+  pills.append(
+    element('span', `LV.${rawDossier.level} [${rawDossier.grade}-RANK]`, 'sl-admin-pill'),
+    element('span', `${Number(rawDossier.xp || 0).toLocaleString()} XP`, 'sl-admin-pill'),
+    element('span', `🔥 ${rawDossier.streak || 0}d Streak`, 'sl-admin-pill')
+  );
+  if (rawDossier.towerFloor) pills.append(element('span', `🏰 Demon Castle F-${rawDossier.towerFloor}`, 'sl-admin-pill'));
+  if (rawDossier.bossClears) pills.append(element('span', `⚔ ${rawDossier.bossClears} Bosses`, 'sl-admin-pill'));
+  meta.append(titleRow, subTitle, classLine, pills);
+  hero.append(crestWrap, meta);
+
+  // Equipped Arsenal Strip
+  const arsenalSec = element('div', '', 'sl-dossier-arsenal');
+  const arsenalHead = element('div', '', 'sl-dossier-arsenal-head');
+  arsenalHead.append(
+    element('strong', 'EQUIPPED HUNTER ARSENAL'),
+    element(
+      'span',
+      setBonus?.active
+        ? `👑 3/3 ${setBonus.name}${setBonus.hasMythicResonance ? ' · MYTHIC OVERDRIVE' : ''}`
+        : `${setBonus?.pieces || 0}/3 Set Pieces`,
+      `sl-dossier-set-chip${setBonus?.active ? ' is-active' : ''}`
+    )
+  );
+  const slotGrid = element('div', '', 'sl-dossier-gear-grid');
+  [
+    ['weapon', 'WEAPON'],
+    ['armor', 'ARMOR'],
+    ['accessory', 'RELIC'],
+  ].forEach(([slotKey, slotLabel]) => {
+    const item = GEAR_BY_ID[eq[slotKey] || ''];
+    const cell = element('div', '', `sl-dossier-gear-cell${item ? ' is-equipped' : ''}`);
+    if (item) {
+      const artWrap = element('div', '', 'sl-dossier-gear-art');
+      artWrap.innerHTML = renderItemArtHtml(item.id, { size: 'md' });
+      const textCol = element('div', '', 'sl-dossier-gear-info');
+      textCol.append(
+        element('small', `${slotLabel} · ${item.rarity || 'RARE'}`),
+        element('strong', item.name)
+      );
+      cell.append(artWrap, textCol);
+    } else {
+      cell.append(
+        element('div', '', 'sl-dossier-gear-info')
+      );
+      cell.firstChild.append(element('small', slotLabel), element('strong', '— Unslotted —'));
+    }
+    slotGrid.append(cell);
+  });
+  arsenalSec.append(arsenalHead, slotGrid);
+
+  shell.append(head, hero, arsenalSec);
+
+  if (Array.isArray(rawDossier.stats) && rawDossier.stats.length) {
+    const stGrid = element('div', '', 'sl-dossier-stats-grid');
+    rawDossier.stats.forEach(([k, v]) => {
+      const box = element('div', '', 'sl-dossier-stat');
+      box.append(element('span', k), element('strong', String(v)));
+      stGrid.append(box);
+    });
+    shell.append(stGrid);
+  }
+
+  const privacyNote = element(
+    'p',
+    '🔒 Privacy-Verified Public Dossier — Only Hunter rank, class crest, stats, and equipped arsenal are encoded. Emails, résumés, and private job notes are never shared.',
+    'sl-dossier-privacy'
+  );
+
+  const actions = element('footer', '', 'sl-dossier-actions');
+  const copyLinkBtn = button('🔗 Copy Shareable Link', async () => {
+    try {
+      await navigator.clipboard?.writeText(shareUrl);
+      playSystemChime('quest');
+      showToast('🔗 Public Hunter Dossier URL copied to clipboard!');
+    } catch {
+      showToast(shareUrl);
+    }
+  }, 'primary');
+  const pngBtn = button('🖼 Download PNG Card', async () => {
+    await exportLicensePng(rawDossier);
+    playSystemChime('reward');
+    showToast('Downloaded Illustrated Hunter Dossier PNG');
+  }, 'mini-pill');
+  const closeFooterBtn = button('Close', () => dlg.close(), 'mini-pill');
+  actions.append(copyLinkBtn, pngBtn, closeFooterBtn);
+  shell.append(privacyNote, actions);
+
+  dlg.replaceChildren(shell);
+  playSystemChime('unfold');
+  if (!dlg.open) dlg.showModal();
 }
 
 function openHunterLicense(profileData) {
@@ -5991,24 +6386,49 @@ function openHunterLicense(profileData) {
   }
 }
 
-byId('sl-lic-export')?.addEventListener('click', () => {
+byId('sl-lic-export')?.addEventListener('click', async () => {
   if (!lastLicenseData) return;
-  exportLicensePng(lastLicenseData);
-  showToast('Downloaded Hunter License PNG card');
+  await exportLicensePng({
+    ...lastLicenseData,
+    equippedGear: getActiveGearBonuses().equipped,
+    equippedTitle: soloState?.equippedTitle || '',
+  });
+  showToast('Downloaded Illustrated Hunter License PNG card');
 });
-byId('sl-lic-victory')?.addEventListener('click', () => {
+byId('sl-lic-victory')?.addEventListener('click', async () => {
   const data = lastLicenseData || tracker.getHunterProfile?.();
   if (!data) return;
   const offer = tracker.list().find(e => e.status === 'Offer');
-  exportVictoryCardPng({
+  await exportVictoryCardPng({
     profile: data,
     mythicForm: tracker.getMythicForm?.(),
     company: offer?.job?.company || data.guild,
     role: offer?.job?.title || '',
     frame: soloState.licenseFrame,
+    equippedGear: getActiveGearBonuses().equipped,
   });
   playSystemChime('reward');
-  showToast('Downloaded "DUNGEON GATE CLEARED!" Victory Card PNG');
+  showToast('Downloaded Illustrated "DUNGEON GATE CLEARED!" Victory Card PNG');
+});
+byId('sl-lic-share')?.addEventListener('click', async () => {
+  const data = lastLicenseData || tracker.getHunterProfile?.();
+  if (!data) return;
+  const fullDossier = {
+    ...data,
+    equippedGear: getActiveGearBonuses().equipped,
+    equippedTitle: soloState?.equippedTitle || '',
+    towerFloor: soloState?.towerHighestFloor || 0,
+    bossClears: soloState?.bossClears || 0,
+  };
+  const url = buildPublicDossierUrl(fullDossier);
+  try {
+    await navigator.clipboard?.writeText(url);
+    showToast('🔗 Copied Shareable Hunter Dossier Link!');
+  } catch {
+    showToast('Opened Shareable Hunter Dossier');
+  }
+  licenseDialog?.close();
+  openPublicDossierModal(fullDossier);
 });
 
 // 12-Tier Class Awakening Ladder & 7 Titles Inspector Modal
@@ -7562,9 +7982,19 @@ function renderGearModal() {
   const gb = getActiveGearBonuses();
   if (goldBadge) goldBadge.textContent = `🪙 ${goldInfo.gold.toLocaleString()} G`;
   if (banner) {
+    const sb = gb.setBonus || { active: false, pieces: 0, name: `${baseClass} Regalia`, previewText: '' };
+    const setBadge = element(
+      'div',
+      sb.active
+        ? `👑 [ 3/3 SET RESONANCE ACTIVE${sb.hasMythicResonance ? ' · MYTHIC OVERDRIVE' : ''} ] ${sb.name} (+${sb.xpBonusPct}% XP · +${sb.goldBonusPct}% G · -${sb.fatigueReductionPct}% Fatigue · +${sb.powerScore} PWR)`
+        : `◈ SET RESONANCE (${sb.pieces}/3): Equip 1 Weapon + 1 Armor + 1 Relic to awaken ${sb.name} (${sb.previewText})`,
+      `sl-gear-set-banner${sb.active ? ' is-active' : ''}`
+    );
+    if (sb.color) setBadge.style.setProperty('--set-color', sb.color);
     banner.replaceChildren(
       element('span', `ACTIVE BASE CLASS: ${baseClass} · STRICT CLASS WEAPON & ARMOR LOCK ENABLED`),
-      element('span', `BONUSES: +${gb.xpBonusPct}% XP · +${gb.goldBonusPct}% GOLD · -${gb.fatigueReductionPct}% FATIGUE · ⚡ ${gb.powerScore} PWR`)
+      element('span', `TOTAL BONUSES: +${gb.xpBonusPct}% XP · +${gb.goldBonusPct}% GOLD · -${gb.fatigueReductionPct}% FATIGUE · ⚡ ${gb.powerScore} PWR`),
+      setBadge
     );
   }
   if (slotsEl) {
@@ -7992,13 +8422,83 @@ function renderLeaderboardView(data) {
   if (mottoIn && document.activeElement !== mottoIn) mottoIn.value = soloState?.guildMotto || '';
 
   if (activeLeaderboardTab === 'guilds') {
-    if (lbBadgeEl) lbBadgeEl.textContent = `${guilds.length} GUILDS`;
+    if (lbBadgeEl) lbBadgeEl.textContent = `${guilds.length} GUILDS · RAID LIVE`;
     if (lbStatusEl) {
       lbStatusEl.textContent = guilds.length
-        ? `Showing top ${guilds.length} Hunter Guilds ranked by combined Guild XP.`
-        : 'No Hunter Guilds formed yet — set your Guild name on your Status Window to found #1!';
+        ? `Co-op World Boss Raid active + Top ${guilds.length} Hunter Guilds ranked by combined Guild XP.`
+        : 'Co-op World Boss Raid active — set your Guild name on your Status Window to found #1!';
     }
+    const raid = computeKamishGuildRaidState({
+      guildRankings: guilds,
+      selfGuild: tracker.getHunterProfile?.()?.guild || '',
+      localEntries: tracker.list?.() || [],
+      localOutreach: readLocal('gatework-outreach-v1', []) || [],
+      localBossClears: soloState.bossClears || 0,
+      claimedWeek: soloState.kamishClaimedWeek || '',
+    });
+    const raidCard = element('section', '', `sl-kamish-raid-card${raid.defeated ? ' is-defeated' : ''}`);
+    const raidHead = element('div', '', 'sl-kamish-raid-head');
+    const raidArt = createItemArtElement('wpn-kamish', { size: 'lg' });
+    const raidTitleCol = element('div', '', 'sl-kamish-title-col');
+    raidTitleCol.append(
+      element('span', `🐉 CO-OP GUILD WORLD BOSS · WEEK OF ${raid.weekStart}`, 'sl-kamish-kicker'),
+      element('strong', "KAMISH · HUMANITY'S GREATEST CALAMITY"),
+      element('small', 'All Hunter Guild Applications (+160), Interviews (+360), Offers (+800) & Boss Clears (+240) deal shared World Raid damage!')
+    );
+    const raidHpBadge = element(
+      'span',
+      raid.defeated ? '⚡ CALAMITY SLAIN!' : `${raid.hp.toLocaleString()} / ${raid.maxHp.toLocaleString()} HP`,
+      `sl-kamish-hp-badge${raid.defeated ? ' is-slain' : ''}`
+    );
+    raidHead.append(raidArt, raidTitleCol, raidHpBadge);
+
+    const hpTrack = element('div', '', 'sl-kamish-hp-track');
+    const hpFill = element('div', '', 'sl-kamish-hp-fill');
+    hpFill.style.width = `${raid.hpPct}%`;
+    hpTrack.append(hpFill);
+
+    const dmgRow = element('div', '', 'sl-kamish-dmg-row');
+    dmgRow.append(
+      element('span', `⚔ Your DMG: ${raid.personalDamage.toLocaleString()}`, 'sl-admin-pill'),
+      element('span', `🛡 Guild DMG: ${raid.selfGuildDamage.toLocaleString()}`, 'sl-admin-pill'),
+      ...raid.topGuilds.map((cg, idx) =>
+        element('span', `#${idx + 1} ${cg.crest} ${cg.name}: ${cg.damage.toLocaleString()} DMG`, 'sl-admin-pill is-mythic')
+      )
+    );
+
+    const raidFoot = element('div', '', 'sl-kamish-foot');
+    if (raid.claimed) {
+      const doneBtn = button(`✓ Dragon-Scale Chest Claimed (${raid.weekStart})`, () => {}, 'mini-pill is-soft-disabled');
+      doneBtn.disabled = true;
+      raidFoot.append(doneBtn);
+    } else if (raid.milestoneReady) {
+      const claimBtn = button('🎁 Claim Kamish Dragon-Scale Chest (+120 G · +25 XP · +1 A-Key)', () => {
+        if (soloState.kamishClaimedWeek === raid.weekStart) return;
+        soloState.kamishClaimedWeek = raid.weekStart;
+        soloState.bonusGold = (soloState.bonusGold || 0) + 120;
+        soloState.bonusXp = (soloState.bonusXp || 0) + 25;
+        addSessionXp(25);
+        const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+        soloState.dungeonKeys = { ...curK, A: (curK.A || 0) + 1 };
+        saveSoloState({ sync: true });
+        tracker.refreshIdentity?.();
+        playSystemChime('evo-fanfare');
+        triggerShockwave('#f43f5e');
+        announceSystemVoice("Kamish World Raid Bounty claimed. Dragon-Scale Chest unlocked.");
+        showToast('🐉 Claimed Kamish Dragon-Scale Chest! +120 G · +25 XP · +1 A-Rank Key!');
+        renderLeaderboardView(data);
+      }, 'primary sl-kamish-claim-btn');
+      raidFoot.append(claimBtn);
+    } else {
+      const needed = Math.max(0, 480 - raid.personalDamage);
+      raidFoot.append(
+        element('span', `Deal ${needed.toLocaleString()} more Personal DMG (or reach 1,500 Guild DMG) this week to unlock Kamish's Dragon-Scale Chest!`, 'sl-kamish-hint')
+      );
+    }
+    raidCard.append(raidHead, hpTrack, dmgRow, raidFoot);
+
     lbListEl.replaceChildren(
+      raidCard,
       ...guilds.map(g => {
         const row = element('div', '', `sl-lb-row${g.hasSelf ? ' is-self' : ''}`);
         const left = element('div', '', 'sl-lb-left');
@@ -8071,6 +8571,19 @@ function renderLeaderboardView(data) {
         element('span', `${h.xp.toLocaleString()} XP`, 'sl-admin-pill')
       );
       if (h.bossClears) right.append(element('span', `⚔ ${h.bossClears} Bosses`, 'sl-admin-pill'));
+      right.append(element('span', 'Dossier ↗', 'sl-admin-pill sl-dossier-open-chip'));
+      row.classList.add('is-clickable-dossier');
+      row.tabIndex = 0;
+      row.setAttribute('role', 'button');
+      row.title = `Inspect ${h.callsign}'s Public Hunter Dossier`;
+      const openRowDossier = () => openPublicDossierModal(leaderboardRowToDossier(h));
+      row.addEventListener('click', openRowDossier);
+      row.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openRowDossier();
+        }
+      });
       row.append(left, right);
       return row;
     })
@@ -9391,6 +9904,30 @@ jobHunt = initJobHunt({
     if (inp) inp.value = '';
     saveAdminBroadcast('');
   });
+
+  // #9 Auto-open Shareable Public Hunter Dossier when ?dossier= or ?hunter= URL param is visited
+  try {
+    const bootSearch = typeof location !== 'undefined' ? String(location.search || '') : '';
+    if (bootSearch) {
+      const bootParams = new URLSearchParams(bootSearch);
+      const rawDossier = bootParams.get('dossier');
+      const rawHunterId = (bootParams.get('hunter') || '').replace(/^#/, '').trim();
+      if (rawDossier) {
+        const parsed = decodePublicDossier(rawDossier);
+        if (parsed) setTimeout(() => openPublicDossierModal(parsed), 240);
+      } else if (rawHunterId) {
+        fetch('/api/leaderboard', { credentials: 'same-origin' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => {
+            const hit = (d?.rankings || []).find(
+              x => String(x.publicHunterId || '').toUpperCase() === rawHunterId.toUpperCase()
+            );
+            if (hit) openPublicDossierModal(leaderboardRowToDossier(hit));
+          })
+          .catch(() => {});
+      }
+    }
+  } catch {}
 
   // Activate Universal Solo Leveling Vector Rune Renderer across all live DOM text & mutations
   initGateworkDomVectorizer();

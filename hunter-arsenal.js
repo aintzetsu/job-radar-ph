@@ -85,6 +85,41 @@ export function sanitizeEquippedGear(equipped = {}, hunterClass = 'ASSASSIN') {
   return out;
 }
 
+/** #11 3-Piece Class Regalia Set Resonance Definitions (Weapon + Armor + S-Rank/Mythic Relic). */
+export const CLASS_GEAR_SETS = {
+  ASSASSIN: { id: 'set-assassin', name: "Shadow Monarch's Regalia", xpBonusPct: 12, goldBonusPct: 15, fatigueReductionPct: 8, powerScore: 160, color: '#a855f7' },
+  MAGE: { id: 'set-mage', name: "Architect's Astral Regalia", xpBonusPct: 14, goldBonusPct: 12, fatigueReductionPct: 8, powerScore: 160, color: '#38bdf8' },
+  FIGHTER: { id: 'set-fighter', name: "Dragon Emperor's Regalia", xpBonusPct: 12, goldBonusPct: 15, fatigueReductionPct: 8, powerScore: 170, color: '#ef4444' },
+  TANK: { id: 'set-tank', name: 'Immortal Iron Bastion Set', xpBonusPct: 10, goldBonusPct: 12, fatigueReductionPct: 15, powerScore: 170, color: '#cbd5e1' },
+  HEALER: { id: 'set-healer', name: 'Brilliant Light Sanctuary Set', xpBonusPct: 12, goldBonusPct: 16, fatigueReductionPct: 10, powerScore: 160, color: '#fde047' },
+  RANGER: { id: 'set-ranger', name: 'Monarch of Fangs Regalia', xpBonusPct: 12, goldBonusPct: 15, fatigueReductionPct: 8, powerScore: 165, color: '#22d3ee' },
+};
+
+export function computeGearSetResonance(equipped = {}, hunterClass = 'ASSASSIN') {
+  const base = getBaseClass(hunterClass);
+  const clean = sanitizeEquippedGear(equipped, hunterClass);
+  const setDef = CLASS_GEAR_SETS[base] || CLASS_GEAR_SETS.ASSASSIN;
+  const pieces = ['weapon', 'armor', 'accessory'].filter(slot => Boolean(GEAR_BY_ID[clean[slot]])).length;
+  const hasMythicPiece = ['weapon', 'armor', 'accessory'].some(slot => GEAR_BY_ID[clean[slot]]?.tier === 'MYTHIC');
+  const active = pieces === 3;
+  const mythicBoost = active && hasMythicPiece ? 4 : 0;
+  return {
+    active,
+    pieces,
+    requiredPieces: 3,
+    hasMythicResonance: Boolean(active && hasMythicPiece),
+    id: setDef.id,
+    name: setDef.name,
+    baseClass: base,
+    color: setDef.color,
+    xpBonusPct: active ? setDef.xpBonusPct + mythicBoost : 0,
+    goldBonusPct: active ? setDef.goldBonusPct + mythicBoost : 0,
+    fatigueReductionPct: active ? setDef.fatigueReductionPct : 0,
+    powerScore: active ? setDef.powerScore + (hasMythicPiece ? 60 : 0) : 0,
+    previewText: `+${setDef.xpBonusPct}% XP · +${setDef.goldBonusPct}% Gold · -${setDef.fatigueReductionPct}% Fatigue · +${setDef.powerScore} PWR`,
+  };
+}
+
 /** Sum passive perks from currently equipped class-valid gear. */
 export function computeGearBonuses(equipped = {}, hunterClass = 'ASSASSIN') {
   const clean = sanitizeEquippedGear(equipped, hunterClass);
@@ -102,7 +137,8 @@ export function computeGearBonuses(equipped = {}, hunterClass = 'ASSASSIN') {
     fatigueReductionPct += item.fatiguePct || 0;
     powerScore += item.power || 0;
   }
-  return { xpBonusPct, goldBonusPct, fatigueReductionPct, powerScore, items, equipped: clean };
+  const setBonus = computeGearSetResonance(clean, hunterClass);
+  return { xpBonusPct, goldBonusPct, fatigueReductionPct, powerScore, items, equipped: clean, setBonus };
 }
 
 /**
@@ -262,5 +298,75 @@ export function computeJejuRaidState({ entries = [], outreach = [], bossClearsTh
     defeated,
     claimed,
     stats: { appliedWeek, interviewWeek, offerWeek, outreachWeek },
+  };
+}
+
+/** #10 Co-op Guild World Boss Raid ("KAMISH, HUMANITY'S GREATEST CALAMITY" — 25,000 HP Shared Guild Raid). */
+export function computeKamishGuildRaidState({
+  guildRankings = [],
+  selfGuild = '',
+  localEntries = [],
+  localOutreach = [],
+  localBossClears = 0,
+  claimedWeek = '',
+  nowMs = Date.now(),
+} = {}) {
+  const weekStart = getPhtWeekKey(nowMs);
+  const maxHp = 25000;
+  let personalDamage = 0;
+  for (const e of localEntries) {
+    const d = e?.appliedAt || e?.savedAt || '';
+    if (!d || d < weekStart) continue;
+    if (e.status === 'Offer') personalDamage += 800;
+    else if (e.status === 'Interviewing') personalDamage += 360;
+    else if (e.status === 'Applied') personalDamage += 160;
+  }
+  personalDamage += localOutreach.filter(o => (o?.date || '') >= weekStart).length * 120;
+  personalDamage += Math.max(0, Number(localBossClears) || 0) * 240;
+
+  let worldGuildDamage = 0;
+  let selfGuildDamage = personalDamage;
+  const cleanSelf = String(selfGuild || '').trim().toUpperCase();
+  const contributors = [];
+
+  for (const g of Array.isArray(guildRankings) ? guildRankings : []) {
+    const gDmg =
+      Math.round((Number(g.totalXp) || 0) * 1.8) +
+      (Number(g.totalBossClears ?? g.totalBosses) || 0) * 260 +
+      (Number(g.totalOffers) || 0) * 700;
+    if (gDmg <= 0) continue;
+    worldGuildDamage += gDmg;
+    const isMyGuild = Boolean(g.hasSelf || (cleanSelf && String(g.name || g.guild || '').trim().toUpperCase() === cleanSelf));
+    if (isMyGuild) selfGuildDamage = Math.max(selfGuildDamage, gDmg + personalDamage);
+    contributors.push({
+      name: g.name || g.guild || 'Hunter Guild',
+      crest: g.crest || '🐉',
+      members: g.members || 1,
+      damage: gDmg,
+      isSelf: isMyGuild,
+    });
+  }
+
+  const totalDamage = Math.max(personalDamage, worldGuildDamage + personalDamage);
+  const damageDealt = Math.min(maxHp, totalDamage);
+  const hp = Math.max(0, maxHp - damageDealt);
+  const hpPct = Math.round((hp / maxHp) * 100);
+  const defeated = hp <= 0;
+  const milestoneReady = defeated || personalDamage >= 480 || selfGuildDamage >= 1500;
+  const claimed = claimedWeek === weekStart;
+
+  contributors.sort((a, b) => b.damage - a.damage);
+  return {
+    weekStart,
+    maxHp,
+    hp,
+    hpPct,
+    damageDealt,
+    personalDamage,
+    selfGuildDamage,
+    defeated,
+    milestoneReady,
+    claimed,
+    topGuilds: contributors.slice(0, 3),
   };
 }

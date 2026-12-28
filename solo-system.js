@@ -15,8 +15,9 @@
  *  - #12 Typewriter System Narration
  */
 
-import { CLASS_PROFILES, getClassRosterMeta, getMythicEvolution, isEvolvedClass } from './gamify.js';
-import { renderClassArtHtml, renderCommanderCrestHtml } from './gatework-visuals.js';
+import { CLASS_PROFILES, getClassRosterMeta, getMythicEvolution, isEvolvedClass, RANKS } from './gamify.js';
+import { loadCanvasArtImage, renderClassArtHtml, renderCommanderCrestHtml, resolveClassCanvasImage, resolveItemCanvasImage } from './gatework-visuals.js';
+import { announceSystemVoice } from './hunter-endgame.js';
 import { renderWorldRadar } from './world-radar.js';
 
 export const SOLO_STATE_KEY = 'gatework-solo-system-v1';
@@ -241,6 +242,7 @@ export function defaultSoloState(todayPht = getPhtDateString()) {
     skillCooldowns: {},
     skillActiveUntil: {},
     jejuClaimedWeek: '',
+    kamishClaimedWeek: '',
     orbBestGrade: '',
     lastSRankReconDate: '',
     equippedTitle: '',
@@ -305,6 +307,7 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
     skillCooldowns: cleanTimers(raw.skillCooldowns),
     skillActiveUntil: cleanTimers(raw.skillActiveUntil),
     jejuClaimedWeek: typeof raw.jejuClaimedWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.jejuClaimedWeek) ? raw.jejuClaimedWeek : '',
+    kamishClaimedWeek: typeof raw.kamishClaimedWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.kamishClaimedWeek) ? raw.kamishClaimedWeek : '',
     orbBestGrade: typeof raw.orbBestGrade === 'string' ? raw.orbBestGrade.slice(0, 24) : '',
     lastSRankReconDate: typeof raw.lastSRankReconDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastSRankReconDate) ? raw.lastSRankReconDate : '',
     equippedTitle: typeof raw.equippedTitle === 'string' ? raw.equippedTitle.trim().slice(0, 60) : '',
@@ -448,11 +451,75 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
       } else if (kind === 'penalty') {
         playNote(155.56, 0, 0.24, 'sawtooth', 0.05);
         playNote(146.83, 0.22, 0.32, 'sawtooth', 0.055);
-      } else if (kind === 'cutscene') {
-        playNote(110, 0, 0.9, 'sawtooth', 0.055);
-        playNote(220, 0.12, 0.85, 'triangle', 0.048);
-        playNote(440, 0.28, 0.8, 'sine', 0.05);
-        playNote(880, 0.48, 0.9, 'sine', 0.042);
+      } else if (kind === 'cutscene' || kind === 'evo-charge') {
+        // Deep sub-bass rumble + rising harmonic mana swell
+        const riser = ctx.createOscillator();
+        const rFilter = ctx.createBiquadFilter();
+        const rGain = ctx.createGain();
+        riser.type = 'sawtooth';
+        riser.frequency.setValueAtTime(55 * pitchMult, now);
+        riser.frequency.exponentialRampToValueAtTime(220 * pitchMult, now + 1.55);
+        rFilter.type = 'lowpass';
+        rFilter.frequency.setValueAtTime(140, now);
+        rFilter.frequency.exponentialRampToValueAtTime(1800, now + 1.55);
+        rGain.gain.setValueAtTime(0.0001, now);
+        rGain.gain.exponentialRampToValueAtTime(0.075 * volMult, now + 0.18);
+        rGain.gain.exponentialRampToValueAtTime(0.095 * volMult, now + 1.4);
+        rGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.65);
+        riser.connect(rFilter);
+        rFilter.connect(rGain);
+        rGain.connect(ctx.destination);
+        riser.start(now);
+        riser.stop(now + 1.7);
+        [110, 164.81, 220, 329.63, 440, 659.25].forEach((f, idx) =>
+          playNote(f, idx * 0.22, 0.45, 'triangle', 0.048)
+        );
+      } else if (kind === 'evo-crack') {
+        // High-tension rune fracture chimes + rapid heartbeat double-thump
+        playNote(68, 0, 0.18, 'sine', 0.11);
+        playNote(62, 0.16, 0.22, 'sine', 0.095);
+        [880, 1174.66, 1396.91, 1760, 2093].forEach((f, idx) =>
+          playNote(f, idx * 0.13, 0.24, 'sawtooth', 0.045)
+        );
+      } else if (kind === 'evo-fanfare') {
+        // 1) Crystalline Seal-Shatter Noise Burst
+        const bufLen = Math.floor(ctx.sampleRate * 0.38);
+        const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.11));
+        const noise = ctx.createBufferSource();
+        noise.buffer = noiseBuf;
+        const nFilter = ctx.createBiquadFilter();
+        nFilter.type = 'bandpass';
+        nFilter.frequency.setValueAtTime(2400, now);
+        nFilter.Q.value = 1.4;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.16 * volMult, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+        noise.connect(nFilter);
+        nFilter.connect(nGain);
+        nGain.connect(ctx.destination);
+        noise.start(now);
+
+        // 2) Monarch 808 Sub-Bass Impact Drop
+        const sub = ctx.createOscillator();
+        const subG = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(120, now);
+        sub.frequency.exponentialRampToValueAtTime(42, now + 0.45);
+        subG.gain.setValueAtTime(0.18 * volMult, now);
+        subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+        sub.connect(subG);
+        subG.connect(ctx.destination);
+        sub.start(now);
+        sub.stop(now + 1.0);
+
+        // 3) Heroic Orchestral Synth Brass / Choir Fanfare Chords + Celestial Bell Run
+        const chord1 = [146.83, 220, 293.66, 369.99, 587.33]; // D Major Sovereign Chord
+        chord1.forEach(f => playNote(f, 0.04, 1.35, 'sawtooth', 0.042));
+        chord1.forEach(f => playNote(f * 1.004, 0.05, 1.4, 'triangle', 0.046));
+        const arpeggio = [587.33, 739.99, 880, 1174.66, 1479.98, 1760];
+        arpeggio.forEach((f, idx) => playNote(f, 0.08 + idx * 0.075, 0.75, 'sine', 0.052));
       } else if (kind === 'arise') {
         [146.8, 220, 440, 659.25].forEach((f, idx) => playNote(f, idx * 0.06, 0.72, idx === 0 ? 'sawtooth' : 'sine', 0.06));
       } else {
@@ -557,7 +624,7 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
   let ctrl = new AbortController();
 
   // Reset to Step 1 (Ask Callsign)
-  if (tagEl) tagEl.textContent = 'STEP 1/3 · HUNTER CALLSIGN';
+  if (tagEl) tagEl.textContent = 'STEP 1/3 · HUNTER CALLSIGN · 覚醒登録';
   if (stepNameBox) stepNameBox.hidden = false;
   if (stepAccept) stepAccept.hidden = true;
   if (warnEl) warnEl.hidden = true;
@@ -584,10 +651,11 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
   const goStep2 = () => {
     ctrl.abort();
     ctrl = new AbortController();
-    if (tagEl) tagEl.textContent = 'STEP 2/3 · SYSTEM NOTIFICATION';
+    if (tagEl) tagEl.textContent = 'STEP 2/3 · SYSTEM INVITATION · 資格獲得';
     if (stepNameBox) stepNameBox.hidden = true;
     if (stepAccept) stepAccept.hidden = false;
     audio?.play('unfold');
+    announceSystemVoice(`Player qualification acquired. Welcome, ${chosenName}. Will you accept the System invitation?`);
     (async () => {
       await typewriteText(
         line1,
@@ -666,6 +734,7 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
           : declineClicks === 2
             ? '[ ! ] SYSTEM OVERRIDE: 0.01 SECONDS REMAINING — ACCEPT TO AWAKEN!'
             : '[ ! ] THE SYSTEM HAS CHOSEN YOU. PRESS [ ✓ ACCEPT & CHOOSE CLASS ] TO CONTINUE.';
+      announceSystemVoice('Penalty Warning! Refusal will terminate player heart in zero point zero two seconds.');
     }
   };
 
@@ -683,44 +752,130 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
   return true;
 }
 
-/** #10 Dramatic Full-Screen LV.20 / LV.50 Awakening Cutscene with Typewriter Narration. */
-export function playAwakeningCutscene({ stage = 'lv20', baseClass, targetClass, stat, mythicForm = null, audio, onComplete } = {}) {
+/** #10 Cinematic Full-Screen 5-Stage Evolution Awakening Sequence with Spinning Seal Shatter, Fanfare & Voice Acting. */
+export function playAwakeningCutscene({
+  stage = 'lv20',
+  stageNum = 0,
+  baseClass = 'ASSASSIN',
+  targetClass = 'SHADOW MONARCH',
+  stat = 'MANA',
+  surgeLabel = '',
+  mythicForm = null,
+  audio,
+  onComplete,
+} = {}) {
   const overlay = document.getElementById('sl-cutscene-overlay');
   if (!overlay) {
     onComplete?.();
     return;
   }
+  const inner = overlay.querySelector('.sl-cutscene-inner');
   const tagEl = overlay.querySelector('#sl-cut-tag');
   const narEl = overlay.querySelector('#sl-cut-narration');
   const crestEl = overlay.querySelector('#sl-cut-crest');
   const nameEl = overlay.querySelector('#sl-cut-name');
   const subEl = overlay.querySelector('#sl-cut-sub');
   const skipBtn = overlay.querySelector('#sl-cut-skip');
-  const isMythic = stage === 'lv50' && mythicForm;
+  const isMythic = (stage === 'lv50' || stageNum >= 5) && Boolean(mythicForm || targetClass);
+  const resolvedStage = stageNum || (isMythic ? 5 : 2);
+  const activeName = isMythic && mythicForm?.name ? mythicForm.name : targetClass;
+  const cutColor = (isMythic && mythicForm?.color) || CLASS_PROFILES[targetClass]?.color || CLASS_PROFILES[baseClass]?.color || '#a855f7';
 
-  overlay.dataset.stage = isMythic ? 'mythic' : 'lv20';
-  overlay.style.setProperty('--cut-color', isMythic ? (mythicForm.color || '#fbbf24') : (CLASS_PROFILES[targetClass]?.color || '#a855f7'));
+  const stageHeaders = {
+    2: '⚡ STAGE 2 · 2ND CLASS AWAKENING · 二次覚醒',
+    3: '✦ STAGE 3 · STAT-COMBO MASTERY · 三次極致',
+    4: '👑 STAGE 4 · SOVEREIGN MONARCH ASCENSION · 君主覚醒',
+    5: '🌌 STAGE 5 · TRANSCENDENT MYTHIC · 神話超越',
+  };
+
+  overlay.dataset.stage = isMythic ? 'mythic' : `stg${resolvedStage}`;
+  overlay.style.setProperty('--cut-color', cutColor);
+  overlay.classList.remove('is-quaking', 'is-shattered');
   overlay.hidden = false;
-  if (tagEl) tagEl.textContent = isMythic ? '👑 LV.50 STRONGEST EVOLUTION' : '⚡ LV.20 HIDDEN JOB CHANGE';
+
+  if (tagEl) tagEl.textContent = stageHeaders[resolvedStage] || stageHeaders[2];
+
+  // Mount live Spinning Magic Seal + Flash + Shockring + Hype Unlock Pills stage around #sl-cut-crest
+  let sealArena = overlay.querySelector('.sl-cut-arena');
+  if (!sealArena && crestEl && inner) {
+    sealArena = document.createElement('div');
+    sealArena.className = 'sl-cut-arena';
+    crestEl.before(sealArena);
+    sealArena.append(crestEl);
+  }
+  let sealSvgWrap = overlay.querySelector('.sl-cut-seal-wrap');
+  if (!sealSvgWrap && sealArena) {
+    sealSvgWrap = document.createElement('div');
+    sealSvgWrap.className = 'sl-cut-seal-wrap';
+    sealArena.prepend(sealSvgWrap);
+  }
+  if (sealSvgWrap) {
+    sealSvgWrap.className = 'sl-cut-seal-wrap is-charging';
+    const shards = Array.from({ length: 12 }, (_, i) => {
+      const ang = i * 30;
+      return `<span class="sl-cut-shard" style="--ang:${ang}deg;--dist:${95 + (i % 3) * 28}px"></span>`;
+    }).join('');
+    const embers = Array.from({ length: 14 }, (_, i) =>
+      `<span class="sl-cut-ember" style="--ex:${-84 + i * 13}px;--ed:${0.9 + (i % 4) * 0.35}s;--edelay:${(i % 5) * 0.14}s"></span>`
+    ).join('');
+    sealSvgWrap.innerHTML = `
+      <div class="sl-cut-shockring" aria-hidden="true"></div>
+      <div class="sl-cut-embers" aria-hidden="true">${embers}</div>
+      <div class="sl-cut-shards" aria-hidden="true">${shards}</div>
+      <svg class="sl-cut-magic-circle" viewBox="0 0 220 220" fill="none" aria-hidden="true">
+        <circle cx="110" cy="110" r="98" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.8" stroke-dasharray="10 6"/>
+        <circle cx="110" cy="110" r="82" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.5"/>
+        <polygon class="sl-cut-hex-a" points="110,24 184,153 36,153" stroke="currentColor" stroke-width="1.8" fill="currentColor" fill-opacity="0.07"/>
+        <polygon class="sl-cut-hex-b" points="110,196 184,67 36,67" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.6" fill="none"/>
+        <polygon points="110,56 164,110 110,164 56,110" stroke="currentColor" stroke-width="2" fill="currentColor" fill-opacity="0.14"/>
+        <circle cx="110" cy="110" r="22" fill="currentColor" fill-opacity="0.32" stroke="#ffffff" stroke-width="2"/>
+        <path class="sl-cut-cracks" d="M110 12L102 68L52 84M102 68L156 54M110 110L142 162L186 176M110 110L68 168L38 192M110 110L116 204" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    `;
+  }
+
+  let flashEl = overlay.querySelector('.sl-cut-flash');
+  if (!flashEl) {
+    flashEl = document.createElement('div');
+    flashEl.className = 'sl-cut-flash';
+    overlay.append(flashEl);
+  }
+  flashEl.classList.remove('is-burst');
+
+  let perksRow = overlay.querySelector('.sl-cut-perks');
+  if (!perksRow && subEl) {
+    perksRow = document.createElement('div');
+    perksRow.className = 'sl-cut-perks';
+    subEl.after(perksRow);
+  }
+  if (perksRow) {
+    const activeSurge = surgeLabel || mythicForm?.surgeLabel || 'NEW CLASS SURGE';
+    perksRow.classList.remove('is-revealed');
+    perksRow.innerHTML = `
+      <span class="sl-cut-perk-chip" style="--pi:0">⚡ 12-TIER LADDER EVOLVED</span>
+      <span class="sl-cut-perk-chip" style="--pi:1">✦ SURGE: ${String(activeSurge).replace(/</g, '&lt;')}</span>
+      <span class="sl-cut-perk-chip" style="--pi:2">👑 STAGE ${resolvedStage}/5 SEAL BROKEN</span>
+    `;
+  }
+
   if (crestEl) {
-    const activeName = isMythic ? mythicForm.name : targetClass;
     crestEl.innerHTML = renderClassArtHtml(activeName, {
       size: 'xl',
       preferHero: true,
       baseClass,
-      stage: isMythic ? 5 : 2,
-      primaryColor: isMythic ? (mythicForm.color || '#fbbf24') : (CLASS_PROFILES[targetClass]?.color || '#a855f7'),
+      stage: resolvedStage,
+      primaryColor: cutColor,
     });
     crestEl.classList.remove('is-revealed');
   }
   if (nameEl) {
-    nameEl.textContent = isMythic ? mythicForm.name : targetClass;
+    nameEl.textContent = activeName;
     nameEl.classList.remove('is-revealed');
   }
   if (subEl) {
-    subEl.textContent = isMythic
-      ? `${baseClass} ▸ ${targetClass} ▸ ${mythicForm.name} · ${mythicForm.surgeLabel}`
-      : `${baseClass} ▸ ${targetClass} · 12-TIER LADDER TRANSFORMED!`;
+    subEl.textContent = isMythic && mythicForm?.name && mythicForm.name !== targetClass
+      ? `${baseClass} ▸ ${targetClass} ▸ ${activeName} · MYTHIC TRANSCENDENCE!`
+      : `${baseClass} ▸ ${activeName} (${stat || 'MANA'} RESONANCE) · NEW POWER AWAKENED!`;
     subEl.classList.remove('is-revealed');
   }
 
@@ -731,32 +886,52 @@ export function playAwakeningCutscene({ stage = 'lv20', baseClass, targetClass, 
     finished = true;
     ctrl.abort();
     skipBtn?.removeEventListener('click', finish);
+    overlay.classList.remove('is-quaking', 'is-shattered');
     overlay.hidden = true;
     onComplete?.();
   };
   skipBtn?.addEventListener('click', finish);
 
-  audio?.play('cutscene');
+  // Phase 1: Deep Mana Charge & Voice Buildup
+  audio?.play('evo-charge');
+  announceSystemVoice(`Evolution Seal Resonance confirmed. Preparing Stage ${resolvedStage} Class Awakening.`);
+
   (async () => {
-    const beat1 = isMythic
-      ? `THE ARCHITECT RECOGNIZES YOUR LV.50 SOVEREIGNTY, ${targetClass}...`
-      : `THE SYSTEM RECOGNIZES YOUR DOMINANT ${stat || 'MANA'} RESONANCE...`;
-    await typewriteText(narEl, beat1, { speed: 22, onTick: () => audio?.play('tick'), signal: ctrl.signal });
+    const beat1 = resolvedStage >= 5
+      ? `THE ARCHITECT RECOGNIZES YOUR TRANSCENDENT SOVEREIGNTY, ${baseClass}...`
+      : `DOMINANT [ ${stat || 'MANA'} ] RESONANCE CONFIRMED — CHARGING STAGE ${resolvedStage} SEAL...`;
+    await typewriteText(narEl, beat1, { speed: 18, onTick: () => audio?.play('tick'), signal: ctrl.signal });
     if (finished) return;
-    await new Promise(r => setTimeout(r, 550));
-    if (finished) return;
-
-    const beat2 = isMythic
-      ? 'SHATTERING THE FINAL MYTHIC SEAL — BEHOLD YOUR STRONGEST FORM!'
-      : 'BREAKING THE HIDDEN EVOLUTION SEAL — ARISE INTO YOUR NEW CLASS!';
-    await typewriteText(narEl, beat2, { speed: 20, onTick: () => audio?.play('tick'), signal: ctrl.signal });
+    await new Promise(r => setTimeout(r, 340));
     if (finished) return;
 
-    audio?.play('arise');
+    // Phase 2: Rune Seal Cracking & Quake!
+    sealSvgWrap?.classList.add('is-cracking');
+    overlay.classList.add('is-quaking');
+    audio?.play('evo-crack');
+
+    const beat2 = resolvedStage >= 5
+      ? 'SHATTERING THE FINAL MYTHIC SEAL — BEHOLD YOUR ULTIMATE FORM!'
+      : `SHATTERING THE STAGE ${resolvedStage} EVOLUTION SEAL — A R I S E !`;
+    await typewriteText(narEl, beat2, { speed: 17, onTick: () => audio?.play('tick'), signal: ctrl.signal });
+    if (finished) return;
+    await new Promise(r => setTimeout(r, 240));
+    if (finished) return;
+
+    // Phase 3: Prismatic Whiteout Shatter + Heroic Monarch Fanfare + Giant Crest Slam!
+    overlay.classList.remove('is-quaking');
+    overlay.classList.add('is-shattered');
+    sealSvgWrap?.classList.remove('is-charging', 'is-cracking');
+    sealSvgWrap?.classList.add('is-shattered');
+    flashEl?.classList.add('is-burst');
+    audio?.play('evo-fanfare');
+    announceSystemVoice(`Stage ${resolvedStage} Class Evolved! Awakened into ${activeName}!`);
+
     crestEl?.classList.add('is-revealed');
     nameEl?.classList.add('is-revealed');
     subEl?.classList.add('is-revealed');
-    await new Promise(r => setTimeout(r, 2300));
+    perksRow?.classList.add('is-revealed');
+    await new Promise(r => setTimeout(r, 2900));
     finish();
   })();
 }
@@ -848,8 +1023,9 @@ export function openExtractionModal({ job, status, hunterClass, audio, onConfirm
   const confirmBtn = dlg.querySelector('#sl-ext-confirm');
   const skipBtn = dlg.querySelector('#sl-ext-skip');
 
-  if (tagEl) tagEl.textContent = isShadow ? 'SHADOW EXTRACTION POSSIBLE' : `${hunterClass} RECRUITMENT POSSIBLE`;
-  if (titleEl) titleEl.textContent = isShadow ? 'A R I S E' : rm.surgeTitle;
+  if (tagEl) tagEl.textContent = isShadow ? 'SHADOW EXTRACTION · 影の抽出' : `${hunterClass} RECRUITMENT · 精鋭招集`;
+  if (titleEl) titleEl.textContent = isShadow ? 'A R I S E · 起きろ' : rm.surgeTitle;
+  announceSystemVoice(isShadow ? 'Shadow Extraction ready. Command: Arise!' : `Elite Commander recruitment ready for ${rm.rosterTitle}.`);
   if (descEl) {
     descEl.textContent = `Dense mana residue detected at ${job.company || 'Employer'} (${job.title}). Extract this ${status} quest into your ${rm.rosterTitle} as a Named Commander?`;
   }
@@ -1191,8 +1367,8 @@ export function renderManaRadar(container, matches, opts = {}) {
   return updateSelection;
 }
 
-/** #11 Export 1200x630 "GATE CLEARED!" Social Victory Card PNG (LinkedIn / Discord ready). */
-export function exportVictoryCardPng({ profile, mythicForm = null, company = '', role = '', frame = 'default' } = {}) {
+/** #11 & #1 Export Illustrated 1200x630 "GATE CLEARED!" Social Victory Card PNG with Painted Crest, Rank Medallion & Equipped Arsenal. */
+export async function exportVictoryCardPng({ profile, mythicForm = null, company = '', role = '', frame = 'default', equippedGear = null } = {}) {
   if (!profile) return;
   const canvas = document.createElement('canvas');
   canvas.width = 1200;
@@ -1202,15 +1378,30 @@ export function exportVictoryCardPng({ profile, mythicForm = null, company = '',
 
   const isGold = frame === 'goldfoil' || Boolean(mythicForm);
   const accent = isGold ? '#fbbf24' : frame === 'glitch' ? '#c084fc' : profile.color || '#38bdf8';
+  const activeClassName = mythicForm?.name || profile.hunterClass || 'ASSASSIN';
+  const rankObj = RANKS.find(r => r.grade === (profile.grade || 'E')) || RANKS[0];
+
+  const [crestImg, rankImg, wpnImg, armImg, accImg] = await Promise.all([
+    resolveClassCanvasImage(activeClassName, { baseClass: profile.baseClass, stage: profile.classStage || (mythicForm ? 5 : 1), primaryColor: accent }),
+    loadCanvasArtImage(rankObj?.icon || ''),
+    resolveItemCanvasImage(equippedGear?.weapon || ''),
+    resolveItemCanvasImage(equippedGear?.armor || ''),
+    resolveItemCanvasImage(equippedGear?.accessory || ''),
+  ]);
 
   const bg = ctx.createLinearGradient(0, 0, 1200, 630);
   bg.addColorStop(0, '#040a1a');
-  bg.addColorStop(0.5, '#07142e');
+  bg.addColorStop(0.5, '#081530');
   bg.addColorStop(1, '#02050f');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1200, 630);
 
-  // Subtle blueprint grid
+  const glow = ctx.createRadialGradient(200, 330, 15, 200, 330, 360);
+  glow.addColorStop(0, `${accent}33`);
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 1200, 630);
+
   ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
   ctx.lineWidth = 1;
   for (let x = 0; x <= 1200; x += 40) {
@@ -1220,7 +1411,6 @@ export function exportVictoryCardPng({ profile, mythicForm = null, company = '',
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1200, y); ctx.stroke();
   }
 
-  // Outer energy frame & glowing top/bottom projection rails
   ctx.strokeStyle = accent;
   ctx.lineWidth = 3;
   ctx.strokeRect(26, 26, 1148, 578);
@@ -1235,63 +1425,91 @@ export function exportVictoryCardPng({ profile, mythicForm = null, company = '',
   ctx.fillRect(120, 24, 960, 5);
   ctx.fillRect(120, 601, 960, 5);
 
-  // Header kicker
   ctx.fillStyle = accent;
-  ctx.font = '700 22px monospace';
+  ctx.font = '700 21px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('[ ! ] SYSTEM NOTIFICATION  ·  GATEWORK HUNTER SYSTEM', 600, 88);
+  ctx.fillText('[ ! ] SYSTEM NOTIFICATION  ·  GATEWORK HUNTER SYSTEM', 600, 82);
 
-  // Main Headline
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 66px sans-serif';
-  ctx.fillText('DUNGEON GATE CLEARED!', 600, 174);
+  ctx.font = '800 64px sans-serif';
+  ctx.fillText('DUNGEON GATE CLEARED!', 600, 164);
 
-  // Guild / Offer Line
   const targetCompany = company || (profile.guild && profile.guild !== 'SOLO HUNTER' ? profile.guild : 'NEW CAREER MILESTONE');
   ctx.fillStyle = accent;
-  ctx.font = '700 30px sans-serif';
-  ctx.fillText(role ? `${role.toUpperCase().slice(0, 44)}  @  ${targetCompany.toUpperCase().slice(0, 26)}` : `GUILD JOINED: ${targetCompany.toUpperCase()}`, 600, 232);
+  ctx.font = '700 28px sans-serif';
+  ctx.fillText(role ? `${role.toUpperCase().slice(0, 44)}  @  ${targetCompany.toUpperCase().slice(0, 26)}` : `GUILD JOINED: ${targetCompany.toUpperCase()}`, 600, 218);
 
-  // Hunter identity block
-  const classLabel = mythicForm ? `${mythicForm.name} [LV.50 MYTHIC]` : profile.hunterClass;
-  ctx.fillStyle = 'rgba(255,255,255,0.05)';
-  ctx.fillRect(90, 272, 1020, 116);
+  // Hunter Identity Block with Real Painted Class Crest & Equipped Arsenal!
+  const classLabel = mythicForm ? `${mythicForm.name} [MYTHIC]` : activeClassName;
+  ctx.fillStyle = 'rgba(7, 16, 38, 0.85)';
+  ctx.fillRect(90, 254, 1020, 134);
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(90, 272, 1020, 116);
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(90, 254, 1020, 134);
+
+  // Draw 106x106 Painted Class/Mythic Crest
+  if (crestImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect?.(106, 268, 106, 106, 14);
+    if (!ctx.roundRect) ctx.rect(106, 268, 106, 106);
+    ctx.clip();
+    ctx.drawImage(crestImg, 106, 268, 106, 106);
+    ctx.restore();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(106, 268, 106, 106);
+  }
+  if (rankImg) {
+    ctx.drawImage(rankImg, 186, 344, 38, 38);
+  }
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = accent;
-  ctx.font = '800 44px sans-serif';
-  ctx.fillText(`[${profile.grade || 'E'}]`, 124, 344);
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 34px sans-serif';
-  ctx.fillText(`PLAYER: ${profile.name}`, 250, 326);
+  ctx.fillText(`${profile.name}  [${profile.grade || 'E'}-RANK]`, 236, 314);
   ctx.fillStyle = '#bae6fd';
-  ctx.font = '600 22px monospace';
-  ctx.fillText(`CLASS: ${classLabel}  ·  LV.${profile.level}  ·  ${Number(profile.xp || 0).toLocaleString()} XP`, 250, 364);
+  ctx.font = '600 21px monospace';
+  ctx.fillText(`CLASS: ${classLabel}  ·  LV.${profile.level}  ·  ${Number(profile.xp || 0).toLocaleString()} XP`, 236, 354);
+
+  // Draw Equipped Arsenal Art Icons on the right side of the identity bar
+  const gearImgs = [wpnImg, armImg, accImg].filter(Boolean);
+  gearImgs.forEach((gImg, idx) => {
+    const gx = 1030 - idx * 72;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect?.(gx, 290, 62, 62, 10);
+    if (!ctx.roundRect) ctx.rect(gx, 290, 62, 62);
+    ctx.clip();
+    ctx.drawImage(gImg, gx, 290, 62, 62);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(gx, 290, 62, 62);
+  });
 
   // 5 Stats Strip
   const stats = Array.isArray(profile.stats) ? profile.stats : [];
   stats.forEach(([k, v], i) => {
     const bx = 90 + i * 208;
     ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-    ctx.fillRect(bx, 418, 188, 102);
+    ctx.fillRect(bx, 414, 188, 104);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-    ctx.strokeRect(bx, 418, 188, 102);
+    ctx.strokeRect(bx, 414, 188, 104);
+    ctx.fillStyle = accent;
+    ctx.fillRect(bx, 414, 188, 3);
     ctx.fillStyle = '#93c5fd';
     ctx.font = '700 18px monospace';
-    ctx.fillText(k, bx + 20, 452);
+    ctx.fillText(k, bx + 20, 448);
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 36px sans-serif';
-    ctx.fillText(String(v), bx + 20, 500);
+    ctx.fillText(String(v), bx + 20, 498);
   });
 
-  // Footer
   ctx.textAlign = 'center';
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 18px monospace';
-  ctx.fillText(`GATEWORK-APP.VERCEL.APP  ·  STREAK ${profile.streak || 0}D  ·  HUNTER VICTORY RECORD`, 600, 572);
+  ctx.fillText(`GATEWORK-APP.VERCEL.APP  ·  STREAK ${profile.streak || 0}D  ·  ILLUSTRATED HUNTER VICTORY RECORD`, 600, 572);
 
   const a = document.createElement('a');
   const slug = String(profile.name || 'hunter').toLowerCase().replace(/[^a-z0-9]+/g, '-');

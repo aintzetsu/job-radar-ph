@@ -1171,7 +1171,9 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const classBound = isEffectiveClassLocked();
 
     const sysHeader = element('div', 'sl-sys-titlebar');
-    sysHeader.innerHTML = `<span class="sl-sys-line"></span><span class="sl-sys-title">[ STATUS ]</span><span class="sl-sys-line"></span>`;
+    const setResActive = Boolean(gearBonuses?.setBonus?.active);
+    rankCard.classList.toggle('has-set-resonance', setResActive);
+    sysHeader.innerHTML = `<span class="sl-sys-line"></span><span class="sl-sys-title">[ STATUS · ステータス ]${setResActive ? ` <em class="sl-set-res-chip">👑 ${gearBonuses.setBonus.name} (3/3)</em>` : ''}</span><span class="sl-sys-line"></span>`;
 
     const idGrid = element('div', 'sl-sys-id-grid');
     const makeIdCell = (lbl, ctrl) => {
@@ -1641,35 +1643,43 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       titlesRow.append(chip);
     }
 
-    // Class-specific Active Roster
+    // #4 Animated Shadow Legion & Collectible Commander Showcase Dock
     const summons = [
       ...entries.filter(e => e.status === 'Offer').map(e => ({ entry: e, tier: e.extracted ? rosterMeta.offerTiers[0] : rosterMeta.offerTiers[1], cls: 'is-offer', icon: e.extracted ? '⚜' : '👑' })),
       ...entries.filter(e => e.status === 'Interviewing').map(e => ({ entry: e, tier: e.extracted ? rosterMeta.interviewTiers[0] : rosterMeta.interviewTiers[1], cls: 'is-boss', icon: e.extracted ? '🔥' : '⚡' })),
       ...entries.filter(e => e.status === 'Applied').slice(0, 4).map(e => ({ entry: e, tier: rosterMeta.appliedTier, cls: 'is-shadow', icon: '◈' })),
     ].slice(0, 6);
-    const armyWrap = element('div', 'sl-shadow-army');
+    const extractedCount = entries.filter(e => e.extracted).length;
+    const squadSynergyPct = Math.min(12, summons.length * 1 + extractedCount * 2);
+    const armyWrap = element('div', 'sl-shadow-army sl-legion-dock');
     armyWrap.style.setProperty('--roster-color', rosterMeta.color);
-    armyWrap.append(element('span', 'sl-army-label', `${rosterMeta.rosterTitle} (${summons.length} ${rosterMeta.unitPlural})`));
+    const armyHead = element('div', 'sl-legion-dock-head');
+    armyHead.append(
+      element('span', 'sl-army-label', `${rosterMeta.rosterTitle} · 軍団 (${summons.length} ${rosterMeta.unitPlural})`),
+      element('span', `sl-legion-synergy-pill${squadSynergyPct > 0 ? ' is-online' : ''}`, squadSynergyPct > 0 ? `⚡ +${squadSynergyPct}% SQUAD RESONANCE` : 'EXTRACT VIA ARISE')
+    );
+    armyWrap.append(armyHead);
     if (summons.length) {
-      const armyList = element('div', 'sl-army-list');
+      const armyList = element('div', 'sl-legion-cards-grid');
       summons.forEach((s, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.style.setProperty('--unit-i', String(idx));
         const cmd = s.entry.extracted ? getCommanderGrade(hunterClass, s.entry.status, idx) : null;
-        btn.className = `sl-summon-pill ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
+        btn.className = `sl-summon-pill sl-commander-card ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
         const displayTier = cmd ? cmd.title : s.tier;
-        const displayIcon = cmd ? cmd.icon : s.icon;
-        const cmdCrestHtml = cmd ? renderCommanderCrestHtml(displayTier, { size: 'xs' }) : '';
+        const gradeBadge = cmd ? cmd.rank : (s.entry.status === 'Offer' ? 'APEX' : s.entry.status === 'Interviewing' ? 'ELITE' : 'VANGUARD');
+        const cmdCrestHtml = (cmd ? renderCommanderCrestHtml(displayTier, { size: 'sm' }) : '') ||
+          renderClassArtHtml(stageVis.name || hunterClass, { size: 'sm', preferHero: false, baseClass, stage: stageVis.stage, primaryColor: rosterMeta.color });
         btn.title = `${displayTier} · ${s.entry.job.title} (${s.entry.status}) — Click to inspect`;
-        if (cmdCrestHtml) {
-          const badgeWrap = document.createElement('span');
-          badgeWrap.innerHTML = cmdCrestHtml;
-          if (badgeWrap.firstElementChild) btn.append(badgeWrap.firstElementChild);
-        } else {
-          btn.append(document.createTextNode(`${displayIcon} `));
-        }
-        btn.append(element('b', '', displayTier), document.createTextNode(` · ${s.entry.job.company || s.entry.job.title}`));
+        btn.innerHTML = `
+          <span class="sl-cmd-portrait">${cmdCrestHtml}<span class="sl-cmd-wisp" aria-hidden="true"></span></span>
+          <span class="sl-cmd-meta">
+            <small class="sl-cmd-grade">${gradeBadge}${s.entry.extracted ? ' · ARISEN' : ''}</small>
+            <b class="sl-cmd-name">${String(displayTier).replace(/</g, '&lt;')}</b>
+            <span class="sl-cmd-target">${String(s.entry.job.company || s.entry.job.title || 'Dungeon Gate').replace(/</g, '&lt;')}</span>
+          </span>
+        `;
         btn.addEventListener('click', () => onOpen?.({ ...s.entry.job }));
         armyList.append(btn);
       });

@@ -72,9 +72,10 @@ export async function GET(request, { sqlClient = null } = {}) {
       const weeklyGoal = Number(clean.filters?.weeklyGoal) || 15;
       const goalStats = computeWeeklyGoalAndStreak({ entries: clean.applications, outreach, weeklyGoal });
       const gearBonuses = computeGearBonuses(ss?.equippedGear, hunterClass);
+      const setRes = gearBonuses.setBonus || { xpBonusPct: 0 };
       const anvilBonuses = computeAnvilBonuses(ss, gearBonuses.equipped);
       const titleBonuses = computeEquippedTitleBonuses(ss?.equippedTitle);
-      const totalXpPct = (gearBonuses.xpBonusPct || 0) + (anvilBonuses.xpBonusPct || 0) + (titleBonuses.xpBonusPct || 0);
+      const totalXpPct = (gearBonuses.xpBonusPct || 0) + (setRes.xpBonusPct || 0) + (anvilBonuses.xpBonusPct || 0) + (titleBonuses.xpBonusPct || 0);
       const baseBonusXp = Number(ss?.bonusXp) || 0;
       const preGearStats = computeRankProgress({
         entries: clean.applications,
@@ -126,6 +127,9 @@ export async function GET(request, { sqlClient = null } = {}) {
         appliedCount,
         offersCount,
         bossClears: ss?.bossClears || 0,
+        classStage: stageNum,
+        towerFloor: Number(ss?.towerClaimedFloor) || 0,
+        equippedGear: gearBonuses.equipped || { weapon: '', armor: '', accessory: '' },
       });
     }
 

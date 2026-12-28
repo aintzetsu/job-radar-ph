@@ -16,7 +16,7 @@
  * - #99 & #103 System Diagnostics, Storage Quota & 5-Point Restore Vault
  */
 
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, MYTHIC_EVOLUTIONS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, getBaseClass } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getStage3Branches, MYTHIC_EVOLUTIONS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS } from './gamify.js';
 import { GEAR_BY_ID } from './hunter-arsenal.js';
 import { renderClassArtHtml, renderItemArtHtml, renderTitleMedallionHtml } from './gatework-visuals.js';
 
@@ -297,10 +297,28 @@ export function toJapaneseIsekaiSpeech(rawText = '') {
       romaji: 'Koku. Chejutou esu-ranku reido seiha! Ari no ou wo toubatsu shimashita!',
     };
   }
+  if (/QUALIFICATION|ACCEPT THE SYSTEM/.test(s)) {
+    return {
+      ja: '告。プレイヤーとなる資格を獲得しました。システムの招待を受諾しますか？',
+      romaji: 'Koku. Pureiyaa to naru shikaku wo kakutoku shimashita. Shisutemu no shoutai wo judaku shimasu ka?',
+    };
+  }
+  if (/HEART|ZERO POINT ZERO TWO/.test(s)) {
+    return {
+      ja: '警告！拒否すれば、ゼロコンマゼロ二秒後に心臓が停止します！受諾してください！',
+      romaji: 'Keikoku! Kyohi sureba, zero konma zero ni byougo ni shinzou ga teishi shimasu!',
+    };
+  }
+  if (/SEAL RESONANCE|PREPARING STAGE/.test(s)) {
+    return {
+      ja: '告。魔力共鳴を確認。クラス進化の封印解放を開始します！',
+      romaji: 'Koku. Maryoku kyoumei wo kakunin. Kurasu shinka no fuuin kaihou wo kaishi shimasu!',
+    };
+  }
   if (/STAGE\s*\d|EVOLV|MYTHIC|AWAKENED.*STAGE/.test(s)) {
     return {
-      ja: '告。クラス進化、封印解放！新たな階位へ覚醒しました！',
-      romaji: 'Koku. Kurasu shinka, fuuin kaihou! Aratana kaii e kakusei shimashita!',
+      ja: '封印破砕！クラス進化完了！新たな階位へ覚醒せよ！',
+      romaji: 'Fuuin hasai! Kurasu shinka kanryou! Aratana kaii e kakusei seyo!',
     };
   }
   if (/LEVEL\s*UP|RANK\s*UP/.test(s)) {
@@ -579,50 +597,178 @@ export function openHunterTitlesModal({ stats, soloState, hunterState, onEquipTi
   if (!dlg.open) dlg.showModal();
 }
 
-// #95 Interactive 5-Stage Evolution Tree Map Preview
+// #95 & #2 Interactive 5-Stage Constellation Class Evolution Graph (All 246 Classes!)
 export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN' } = {}) {
-  const dlg = ensureEndgameModal('sl-evotree-dialog', '5-Stage Secret Class Evolution Tree');
+  const dlg = ensureEndgameModal('sl-evotree-dialog', '5-Stage Constellation Class Evolution Graph');
   let selectedBase = getBaseClass(currentClass) || 'ASSASSIN';
+  let selectedS2Stat = (STAGE2_CLASSES[selectedBase]?.[0]?.stat) || 'INT';
+  let inspectedNode = null;
+
+  const syncDefaultInspect = () => {
+    const s5 = (STAGE5_MYTHICS[selectedBase] || []).find(m => m.stat === selectedS2Stat) || STAGE5_MYTHICS[selectedBase]?.[0] || {};
+    inspectedNode = {
+      name: s5.name || selectedBase,
+      stage: 5,
+      req: `LV.100 (11,880 XP) · 100 ${selectedS2Stat}`,
+      surge: s5.surgeLabel || 'MYTHIC SURGE',
+      blurb: s5.blurb || CLASS_PROFILES[selectedBase]?.tagline || '',
+      s2Stat: selectedS2Stat,
+      s3Stat: '',
+      color: s5.color || '#c084fc',
+    };
+  };
+  syncDefaultInspect();
 
   const render = () => {
-    const branches = CLASS_EVOLUTIONS[selectedBase] || [];
     const baseMeta = CLASS_PROFILES[selectedBase] || {};
+    const s2List = STAGE2_CLASSES[selectedBase] || [];
+    if (!s2List.some(b => b.stat === selectedS2Stat) && s2List[0]) {
+      selectedS2Stat = s2List[0].stat;
+      syncDefaultInspect();
+    }
+    const s3List = getStage3Branches(selectedBase, selectedS2Stat) || [];
+    const s4List = STAGE4_MONARCHS[selectedBase] || [];
+    const s5List = STAGE5_MYTHICS[selectedBase] || [];
+    const activeS2Idx = Math.max(0, s2List.findIndex(b => b.stat === selectedS2Stat));
+    const activeY = 20 + activeS2Idx * 20; // % anchor for SVG circuit beams
+
+    const insp = inspectedNode || { name: selectedBase, stage: 1, req: 'LV.1 · Starting Class', surge: 'CLASS SURGE', blurb: baseMeta.tagline || '', s2Stat: selectedS2Stat, s3Stat: '', color: baseMeta.color || '#38bdf8' };
+
     dlg.innerHTML = `
-      <div class="sl-console-shell" style="max-width:860px;">
+      <div class="sl-console-shell" style="max-width:1040px;width:min(1040px,96vw);">
         <div class="sl-console-head">
-          <span class="sl-diamond" aria-hidden="true"><span>🌳</span></span>
-          <strong>5-STAGE SECRET CLASS EVOLUTION TREE</strong>
-          <kbd>${selectedBase}</kbd>
+          <span class="sl-diamond" aria-hidden="true"><span>🌌</span></span>
+          <strong>5-STAGE CONSTELLATION EVOLUTION GRAPH · 246 CLASSES</strong>
+          <kbd>${selectedBase} · [${selectedS2Stat}] LINEAGE</kbd>
         </div>
-        <div class="sl-shop-body" style="max-height:70vh;overflow:auto;padding:16px;">
+        <div class="sl-shop-body" style="max-height:76vh;overflow:auto;padding:16px;">
           <div class="gate-rank-pills" style="margin-bottom:12px;">
             ${BASE_CLASSES.map(b => `<button type="button" data-tree-base="${b}" aria-pressed="${b === selectedBase}">${renderClassArtHtml(b, { size: 'xs', preferHero: true })} <span>${b}</span></button>`).join('')}
           </div>
-          <p class="sl-class-intro">${baseMeta.tagline || ''} — Allocate Ability Points into a dominant stat to steer your LV.25, LV.50, LV.75 &amp; LV.100 Mythic destiny:</p>
-          <div style="display:grid;gap:10px;">
-            ${(STAGE2_CLASSES[selectedBase] || branches).map(br => {
-              const s2Name = br.name || br.target;
-              const s4 = (STAGE4_MONARCHS[selectedBase] || []).find(m => m.stat === br.stat) || {};
-              const s5 = (STAGE5_MYTHICS[selectedBase] || []).find(m => m.stat === br.stat) || MYTHIC_EVOLUTIONS[br.target] || {};
-              return `
-                <div class="sl-shop-card" style="padding:12px;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                    <strong class="gw-card-title-with-art">${renderClassArtHtml(s2Name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 2, stage2Stat: br.stat })}<span>[${br.stat} PATH] Stage 1 ${selectedBase} ▸ Stage 2 ${s2Name} (LV.25)</span></strong>
-                    <span class="sl-admin-pill is-mythic gw-pill-with-art">${renderClassArtHtml(s5.name || s2Name, { size: 'xs', preferHero: true, baseClass: selectedBase, stage: 5, stage2Stat: br.stat })}<span>LV.100: ${s5.name || 'Mythic Form'}</span></span>
-                  </div>
-                  <p style="margin:6px 0 0;font-size:.8rem;opacity:.88;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Stage 3 LV.50 Pure/Hybrid Stat-Combo ▸ ${renderClassArtHtml(s4.name || s2Name, { size: 'xs', preferHero: false, baseClass: selectedBase, stage: 4, stage2Stat: br.stat })} <strong>Stage 4 LV.75 ${s4.name || 'Monarch'}</strong> ▸ Stage 5 LV.100 ${s5.name || 'Mythic Sovereign'}</p>
-                </div>`;
-            }).join('')}
+
+          <div class="sl-constellation-inspector" style="--insp-color:${insp.color || '#38bdf8'}">
+            ${renderClassArtHtml(insp.name, { size: 'lg', preferHero: insp.stage === 1 || insp.stage === 5, baseClass: selectedBase, stage: insp.stage, stage2Stat: insp.s2Stat || selectedS2Stat, stage3Stat: insp.s3Stat || '', primaryColor: insp.color })}
+            <div class="sl-constellation-insp-meta">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="sl-admin-pill is-mythic">STAGE ${insp.stage} / 5</span>
+                <strong style="font-size:1.05rem;letter-spacing:.08em;">${insp.name}</strong>
+                <span class="sl-admin-pill">${insp.req}</span>
+                ${insp.surge ? `<span class="sl-admin-pill">SURGE: ${insp.surge}</span>` : ''}
+              </div>
+              <p style="margin:4px 0 0;font-size:.81rem;opacity:.9;">${insp.blurb}</p>
+            </div>
+          </div>
+
+          <div class="sl-constellation-wrap">
+            <svg class="sl-constellation-svg" viewBox="0 0 1000 320" preserveAspectRatio="none" aria-hidden="true">
+              ${s2List.map((b, i) => {
+                const y = 36 + i * 62;
+                const isAct = b.stat === selectedS2Stat;
+                return `<path d="M 110 160 C 175 160, 195 ${y}, 265 ${y}" stroke="${isAct ? (b.color || '#38bdf8') : 'rgba(148,163,184,0.22)'}" stroke-width="${isAct ? '3' : '1.4'}" fill="none" ${isAct ? '' : 'stroke-dasharray="4 4"'}/>`;
+              }).join('')}
+              ${s3List.map((c, i) => {
+                const y2 = 36 + activeS2Idx * 62;
+                const y3 = 36 + i * 62;
+                return `<path d="M 355 ${y2} C 415 ${y2}, 435 ${y3}, 495 ${y3}" stroke="${c.color || '#38bdf8'}" stroke-opacity="0.65" stroke-width="1.9" fill="none"/>
+                        <path d="M 585 ${y3} C 640 ${y3}, 660 ${y2}, 715 ${y2}" stroke="${c.color || '#a855f7'}" stroke-opacity="0.45" stroke-width="1.5" fill="none" stroke-dasharray="4 3"/>`;
+              }).join('')}
+              <path d="M 795 ${36 + activeS2Idx * 62} L 895 ${36 + activeS2Idx * 62}" stroke="#fde047" stroke-width="3.2" fill="none"/>
+            </svg>
+
+            <div class="sl-constellation-cols">
+              <div class="sl-const-col">
+                <small class="sl-const-head">STG 1 · LV.1 BASE</small>
+                <button type="button" class="sl-const-node is-active" data-const-node="base" style="--node-color:${baseMeta.color || '#38bdf8'}">
+                  ${renderClassArtHtml(selectedBase, { size: 'md', preferHero: true })}
+                  <span><b>${selectedBase}</b><small>0 XP · Start</small></span>
+                </button>
+              </div>
+
+              <div class="sl-const-col">
+                <small class="sl-const-head">STG 2 · LV.25 (CLICK STAT)</small>
+                ${s2List.map(b => `
+                  <button type="button" class="sl-const-node${b.stat === selectedS2Stat ? ' is-active' : ''}" data-s2-stat="${b.stat}" style="--node-color:${b.color || '#38bdf8'}">
+                    ${renderClassArtHtml(b.name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 2, stage2Stat: b.stat, primaryColor: b.color })}
+                    <span><b>${b.name}</b><small>[${b.stat} 25] Click branch</small></span>
+                  </button>`).join('')}
+              </div>
+
+              <div class="sl-const-col">
+                <small class="sl-const-head">STG 3 · LV.50 (${selectedS2Stat}×STAT)</small>
+                ${s3List.map(c => `
+                  <button type="button" class="sl-const-node${insp.name === c.name ? ' is-focused' : ''}" data-s3-stat="${c.stat}" style="--node-color:${c.color || '#38bdf8'}">
+                    ${renderClassArtHtml(c.name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 3, stage2Stat: selectedS2Stat, stage3Stat: c.stat, primaryColor: c.color })}
+                    <span><b>${c.name}</b><small>${c.comboTag} · ${c.isPure ? 'Pure' : 'Hybrid'}</small></span>
+                  </button>`).join('')}
+              </div>
+
+              <div class="sl-const-col">
+                <small class="sl-const-head">STG 4 · LV.75 MONARCH</small>
+                ${s4List.map(m => `
+                  <button type="button" class="sl-const-node${m.stat === selectedS2Stat ? ' is-active' : ''}" data-s4-stat="${m.stat}" style="--node-color:${m.color || '#a855f7'}">
+                    ${renderClassArtHtml(m.name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 4, stage2Stat: m.stat, primaryColor: m.color })}
+                    <span><b>${m.name}</b><small>[${m.stat} 75] Monarch</small></span>
+                  </button>`).join('')}
+              </div>
+
+              <div class="sl-const-col">
+                <small class="sl-const-head">STG 5 · LV.100 MYTHIC</small>
+                ${s5List.map(m => `
+                  <button type="button" class="sl-const-node is-mythic-node${m.stat === selectedS2Stat ? ' is-active' : ''}" data-s5-stat="${m.stat}" style="--node-color:${m.color || '#fde047'}">
+                    ${renderClassArtHtml(m.name, { size: 'sm', preferHero: true, baseClass: selectedBase, stage: 5, stage2Stat: m.stat, primaryColor: m.color })}
+                    <span><b>${m.name}</b><small>[${m.stat} 100] Mythic</small></span>
+                  </button>`).join('')}
+              </div>
+            </div>
           </div>
         </div>
         <div class="sl-console-foot sl-class-foot">
-          <span class="sl-admin-foot-note">Active Hunter Class: ${currentClass}</span>
+          <span class="sl-admin-foot-note">Click any Stage 2 Stat Node to re-route the Constellation Circuits &amp; reveal all 5 Stage-3 Pure/Hybrid Stat-Combos · Active: ${currentClass}</span>
           <button type="button" class="primary" data-close-dlg>Close</button>
         </div>
       </div>`;
+
     dlg.querySelectorAll('[data-tree-base]').forEach(btn => {
       btn.addEventListener('click', () => {
         selectedBase = btn.dataset.treeBase;
+        selectedS2Stat = STAGE2_CLASSES[selectedBase]?.[0]?.stat || 'INT';
+        syncDefaultInspect();
+        render();
+      });
+    });
+    dlg.querySelector('[data-const-node="base"]')?.addEventListener('click', () => {
+      inspectedNode = { name: selectedBase, stage: 1, req: 'LV.1 (0 XP) · Starting Base Class', surge: CLASS_PROFILES[selectedBase]?.tagline?.slice(0, 28) || 'BASE', blurb: baseMeta.tagline || '', s2Stat: selectedS2Stat, s3Stat: '', color: baseMeta.color || '#38bdf8' };
+      render();
+    });
+    dlg.querySelectorAll('[data-s2-stat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedS2Stat = btn.dataset.s2Stat;
+        const hit = s2List.find(x => x.stat === selectedS2Stat) || {};
+        inspectedNode = { name: hit.name, stage: 2, req: `LV.25 (2,880 XP) · 25 ${selectedS2Stat}`, surge: hit.surgeLabel || '', blurb: hit.blurb || '', s2Stat: selectedS2Stat, s3Stat: '', color: hit.color || '#38bdf8' };
+        render();
+      });
+    });
+    dlg.querySelectorAll('[data-s3-stat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const st3 = btn.dataset.s3Stat;
+        const hit = s3List.find(x => x.stat === st3) || {};
+        inspectedNode = { name: hit.name, stage: 3, req: `LV.50 (5,880 XP) · ${hit.comboTag} (50 ${st3})`, surge: hit.comboTag || '', blurb: hit.blurb || '', s2Stat: selectedS2Stat, s3Stat: st3, color: hit.color || '#38bdf8' };
+        render();
+      });
+    });
+    dlg.querySelectorAll('[data-s4-stat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedS2Stat = btn.dataset.s4Stat;
+        const hit = s4List.find(x => x.stat === selectedS2Stat) || {};
+        inspectedNode = { name: hit.name, stage: 4, req: `LV.75 (8,880 XP) · 75 ${selectedS2Stat}`, surge: hit.surgeLabel || '', blurb: hit.blurb || '', s2Stat: selectedS2Stat, s3Stat: '', color: hit.color || '#a855f7' };
+        render();
+      });
+    });
+    dlg.querySelectorAll('[data-s5-stat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedS2Stat = btn.dataset.s5Stat;
+        const hit = s5List.find(x => x.stat === selectedS2Stat) || {};
+        inspectedNode = { name: hit.name, stage: 5, req: `LV.100 (11,880 XP) · 100 ${selectedS2Stat}`, surge: hit.surgeLabel || '', blurb: hit.blurb || '', s2Stat: selectedS2Stat, s3Stat: '', color: hit.color || '#fde047' };
         render();
       });
     });

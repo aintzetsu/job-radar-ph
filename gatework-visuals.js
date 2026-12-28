@@ -210,6 +210,54 @@ export function renderCommanderCrestHtml(titleText = '', { size = 'xs' } = {}) {
   return '';
 }
 
+/** Load a hero URL (`.jpg`/`.svg`) or inline `<svg>...</svg>` string into an HTMLImageElement for 2D Canvas export. */
+export function loadCanvasArtImage(srcOrSvg = '') {
+  return new Promise(resolve => {
+    if (!srcOrSvg || typeof Image === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(null), 1600);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    const trimmed = String(srcOrSvg).trim();
+    if (trimmed.startsWith('<svg')) {
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+    } else {
+      img.src = trimmed;
+    }
+  });
+}
+
+/** Load the Hunter's Painted Class/Mythic Crest (with 246-Class SVG fallback) for Canvas PNG export. */
+export async function resolveClassCanvasImage(className = 'ASSASSIN', overrides = {}) {
+  const key = String(className || 'ASSASSIN').trim().toUpperCase();
+  if (CLASS_HERO_ART[key]) {
+    const heroImg = await loadCanvasArtImage(CLASS_HERO_ART[key]);
+    if (heroImg) return heroImg;
+  }
+  return loadCanvasArtImage(resolveClassEmblemSvg(key, overrides));
+}
+
+/** Load any Arsenal Weapon/Armor/Relic/Key/Boss artwork for Canvas PNG export. */
+export async function resolveItemCanvasImage(itemId = '') {
+  if (!itemId) return null;
+  if (ITEM_HERO_ART[itemId]) {
+    const heroImg = await loadCanvasArtImage(ITEM_HERO_ART[itemId]);
+    if (heroImg) return heroImg;
+  }
+  const svg = GATEWORK_ARSENAL_SVGS[itemId]?.svg || '';
+  return svg ? loadCanvasArtImage(svg) : null;
+}
+
 // ============================================================================
 // LAYER 2: UNIVERSAL LIVE DOM EMOJI -> SOLO LEVELING 24x24 VECTOR RUNE ENGINE
 // ============================================================================

@@ -75,6 +75,115 @@ function score(value, keywords) {
   return [...new Set(tokens(value).map(wordRoot))].reduce((total, word) => total + (keywords.get(word) || 0), 0);
 }
 
+const UPPER_TECH_TOKENS = new Set([
+  'ai', 'api', 'ats', 'aws', 'b2b', 'b2c', 'bi', 'bpo', 'ci', 'cd', 'crm', 'csat', 'css', 'csv',
+  'dns', 'erp', 'etl', 'gcp', 'git', 'html', 'hr', 'hris', 'http', 'ide', 'ios', 'it', 'json',
+  'jwt', 'kpi', 'kpis', 'llm', 'llms', 'ml', 'mvp', 'nlp', 'ocr', 'okr', 'pdf', 'php', 'qa',
+  'qc', 'rest', 'rlhf', 'roi', 'saas', 'sdk', 'seo', 'sft', 'sla', 'slas', 'sme', 'sop', 'sops',
+  'sql', 'ssh', 'sso', 'tts', 'ui', 'ux', 'va', 'vpn', 'xml',
+]);
+
+function formatKeywordDisplay(rawWord) {
+  const clean = String(rawWord || '').trim();
+  if (!clean) return '';
+  if (UPPER_TECH_TOKENS.has(clean.toLowerCase())) return clean.toUpperCase();
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+/** #8 Compute live ATS Keyword Gap Diff (Matched vs Missing employer keywords + coverage %). */
+export function computeAtsKeywordDiff(docText = '', job = null) {
+  if (!job) return { matched: [], missing: [], totalMatched: 0, totalKeywords: 0, coveragePct: 100 };
+  const resumeRoots = new Set(tokens(String(docText || '')).map(wordRoot));
+  const kwMap = jobKeywords(job);
+  const seenRoots = new Set();
+  const candidates = [];
+  for (const rawWord of tokens(`${job.title || ''} ${job.description || ''}`)) {
+    const root = wordRoot(rawWord);
+    const weight = kwMap.get(root) || 0;
+    if (weight < 3 || seenRoots.has(root) || !/^[a-z0-9+#.-]{3,}$/i.test(rawWord)) continue;
+    seenRoots.add(root);
+    candidates.push({ word: rawWord, root, weight, hit: resumeRoots.has(root) });
+  }
+  candidates.sort((a, b) => b.weight - a.weight);
+  const top = candidates.slice(0, 14);
+  const matched = top.filter(c => c.hit).map(c => c.word);
+  const missing = top.filter(c => !c.hit).map(c => c.word);
+  const totalKeywords = top.length;
+  const totalMatched = matched.length;
+  const coveragePct = totalKeywords ? Math.round((totalMatched / totalKeywords) * 100) : 100;
+  return {
+    matched: matched.slice(0, 8),
+    missing: missing.slice(0, 6),
+    totalMatched,
+    totalKeywords,
+    coveragePct,
+  };
+}
+
+/** #8 1-Click ATS Bullet Injector: weave a truthful, editable bullet containing `keyword` into Experience / Cover Letter. */
+export function injectAtsKeywordBullet(docText = '', keyword = '', { kind = 'resume', job = null } = {}) {
+  const cleanKw = String(keyword || '').trim();
+  const baseText = String(docText || '');
+  if (!cleanKw) return baseText;
+  const kwLabel = formatKeywordDisplay(cleanKw);
+  const fam = detectRoleFamily(job);
+  const sentence =
+    fam === 'ai'
+      ? `Applied ${kwLabel} across daily evaluation and QA workflows with documented rubric compliance and turnaround accuracy.`
+      : fam === 'tech'
+        ? `Leveraged ${kwLabel} in production workflows to maintain reliable delivery, clean documentation, and measurable quality standards.`
+        : fam === 'ops'
+          ? `Utilized ${kwLabel} across high-volume remote operations to uphold SLA targets, clear communication, and consistent accuracy.`
+          : `Applied ${kwLabel} across daily deliverables with documented quality control, clear reporting, and on-time execution.`;
+
+  if (baseText.toLowerCase().includes(sentence.toLowerCase())) return baseText;
+
+  if (kind === 'cover') {
+    const bulletLine = `• ${sentence}`;
+    if (/\n(Sincerely,|Respectfully yours,|Best regards,|Best,)/i.test(baseText)) {
+      return baseText.replace(/\n(Sincerely,|Respectfully yours,|Best regards,|Best,)/i, `\n${bulletLine}\n\n$1`);
+    }
+    return `${baseText.trimEnd()}\n\n${bulletLine}`;
+  }
+
+  if (kind === 'dm' || kind === 'linkedin') {
+    return `${baseText.trimEnd()}\n• ${sentence}`;
+  }
+
+  // Résumé: weave directly after the first bullet cluster under WORK EXPERIENCE (or before SKILLS / at end)
+  const lines = baseText.split('\n');
+  const expHeadingRe = /^(?:WORK\s+EXPERIENCE|PROFESSIONAL\s+EXPERIENCE|EMPLOYMENT\s+HISTORY|EXPERIENCE|RELEVANT\s+EXPERIENCE(?:\s+HIGHLIGHTS)?)\s*:?\s*$/i;
+  let inExp = false;
+  let lastFirstRoleBulletIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = cleanMarkdownHeading(lines[i]).replace(/\*\*/g, '').trim();
+    if (!inExp && expHeadingRe.test(trimmed)) {
+      inExp = true;
+      continue;
+    }
+    if (inExp) {
+      if (trimmed && isHeading(trimmed) && !expHeadingRe.test(trimmed)) break;
+      if (bullet.test(trimmed)) {
+        lastFirstRoleBulletIdx = i;
+      } else if (lastFirstRoleBulletIdx !== -1 && trimmed === '') {
+        break;
+      }
+    }
+  }
+  const bulletLine = `• ${sentence}`;
+  if (lastFirstRoleBulletIdx !== -1) {
+    lines.splice(lastFirstRoleBulletIdx + 1, 0, bulletLine);
+    return lines.join('\n');
+  }
+
+  const skillsIdx = lines.findIndex(l => /^(?:CORE\s+COMPETENCIES|SKILLS|TECHNICAL\s+SKILLS|TOOLS\s*&\s*SKILLS)\b/i.test(l.trim()));
+  if (skillsIdx > 0) {
+    lines.splice(skillsIdx, 0, bulletLine, '');
+    return lines.join('\n');
+  }
+  return `${baseText.trimEnd()}\n${bulletLine}`;
+}
+
 function isHeading(value) {
   const cleaned = String(value || '').replace(/^#{1,6}\s+/, '').replace(/\*\*/g, '').replace(/[:\s]+$/, '');
   return standardHeadings.test(cleaned);
@@ -1147,20 +1256,10 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     return text;
   }
 
+  let kwInjectMode = 'bullet';
+
   function getMissingKeywords(text) {
-    if (!job) return [];
-    const resumeRoots = new Set(tokens(text).map(wordRoot));
-    const kwMap = jobKeywords(job);
-    const missing = [];
-    for (const rawWord of tokens(`${job.title || ''} ${job.description || ''}`)) {
-      const root = wordRoot(rawWord);
-      if (resumeRoots.has(root) || (kwMap.get(root) || 0) < 3) continue;
-      if (!missing.some(w => wordRoot(w) === root) && /^[a-z0-9+#.-]{3,}$/i.test(rawWord)) {
-        missing.push(rawWord);
-      }
-      if (missing.length >= 6) break;
-    }
-    return missing;
+    return computeAtsKeywordDiff(text, job).missing;
   }
 
   function insertKeywordsIntoDraft(words) {
@@ -1177,29 +1276,80 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     }
     draft[kind] = next;
     if (editing) editText.value = next;
+    highlightKw = true;
+    kwHighlightBtn?.setAttribute('aria-pressed', 'true');
     drawPaper();
+    renderMissingKeywords();
+    renderLint();
+  }
+
+  function injectKeywordBulletIntoDraft(word) {
+    if (!word || !draft) return;
+    const next = injectAtsKeywordBullet(draft[kind] || '', word, { kind, job });
+    draft[kind] = next;
+    if (editing) editText.value = next;
+    highlightKw = true;
+    kwHighlightBtn?.setAttribute('aria-pressed', 'true');
+    drawPaper();
+    triggerPaperTransmutation();
     renderMissingKeywords();
     renderLint();
   }
 
   function renderMissingKeywords() {
     if (!keywordsBar || !job) return;
-    const missing = getMissingKeywords(currentDocText());
-    if (!missing.length) {
+    const diff = computeAtsKeywordDiff(currentDocText(), job);
+    if (!diff.totalKeywords) {
       keywordsBar.hidden = true;
       keywordsBar.replaceChildren();
       return;
     }
     keywordsBar.hidden = false;
-    const label = document.createElement('span');
-    label.className = 'application-keywords-label';
-    label.textContent = 'Missing ATS keywords:';
-    const pills = missing.map(word => {
+
+    const scoreBadge = document.createElement('span');
+    scoreBadge.className = `application-kw-score${diff.missing.length === 0 ? ' is-complete' : ''}`;
+    scoreBadge.textContent = `ATS GAP DIFF · ${diff.totalMatched}/${diff.totalKeywords} (${diff.coveragePct}%)`;
+
+    const modeToggle = document.createElement('div');
+    modeToggle.className = 'application-kw-mode-group';
+    const bulletModeBtn = document.createElement('button');
+    bulletModeBtn.type = 'button';
+    bulletModeBtn.className = `application-kw-mode-btn${kwInjectMode === 'bullet' ? ' is-active' : ''}`;
+    bulletModeBtn.textContent = '⚡ +Bullet';
+    bulletModeBtn.title = '1-click weaves a truthful editable Experience / Cover bullet containing the keyword';
+    bulletModeBtn.addEventListener('click', () => {
+      kwInjectMode = 'bullet';
+      renderMissingKeywords();
+    });
+    const skillModeBtn = document.createElement('button');
+    skillModeBtn.type = 'button';
+    skillModeBtn.className = `application-kw-mode-btn${kwInjectMode === 'skill' ? ' is-active' : ''}`;
+    skillModeBtn.textContent = '+Skill';
+    skillModeBtn.title = '1-click appends the keyword into your Skills section';
+    skillModeBtn.addEventListener('click', () => {
+      kwInjectMode = 'skill';
+      renderMissingKeywords();
+    });
+    modeToggle.append(bulletModeBtn, skillModeBtn);
+
+    const matchedChips = diff.matched.slice(0, 4).map(word => {
+      const chip = document.createElement('span');
+      chip.className = 'application-kw-matched';
+      chip.textContent = `✓ ${word}`;
+      chip.title = `Matched in current draft: "${word}"`;
+      return chip;
+    });
+
+    const pills = diff.missing.map(word => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'application-kw-pill';
-      btn.textContent = `+ ${word}`;
-      btn.title = editing ? `Insert "${word}" at cursor` : `Add "${word}" to Skills`;
+      btn.className = `application-kw-pill${kwInjectMode === 'bullet' ? ' is-bullet-mode' : ''}`;
+      btn.textContent = kwInjectMode === 'bullet' ? `⚡ + ${word}` : `+ ${word}`;
+      btn.title = editing
+        ? `Insert "${word}" at cursor`
+        : kwInjectMode === 'bullet'
+          ? `1-click weave an editable Experience bullet with "${word}"`
+          : `Add "${word}" to Skills`;
       btn.addEventListener('click', () => {
         if (editing) {
           const start = editText.selectionStart ?? editText.value.length;
@@ -1210,21 +1360,43 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
           renderMissingKeywords();
           renderLint();
           editText.focus();
+        } else if (kwInjectMode === 'bullet') {
+          injectKeywordBulletIntoDraft(word);
         } else {
           insertKeywordsIntoDraft([word]);
         }
       });
       return btn;
     });
-    const addAllBtn = document.createElement('button');
-    addAllBtn.type = 'button';
-    addAllBtn.className = 'application-kw-pill application-kw-all';
-    addAllBtn.textContent = `+ Add All (${missing.length})`;
-    addAllBtn.title = 'Insert all missing ATS keywords into your Skills / Summary';
-    addAllBtn.addEventListener('click', () => {
-      insertKeywordsIntoDraft(missing);
-    });
-    keywordsBar.replaceChildren(label, addAllBtn, ...pills);
+
+    const children = [scoreBadge];
+    if (diff.missing.length) {
+      children.push(modeToggle);
+      const addAllBtn = document.createElement('button');
+      addAllBtn.type = 'button';
+      addAllBtn.className = 'application-kw-pill application-kw-all';
+      addAllBtn.textContent = kwInjectMode === 'bullet' ? `⚡ Weave Top + Skills (${diff.missing.length})` : `+ Add All Skills (${diff.missing.length})`;
+      addAllBtn.title = kwInjectMode === 'bullet'
+        ? 'Weave top missing keyword as an Experience bullet and add remaining keywords to Skills'
+        : 'Insert all missing ATS keywords into your Skills section';
+      addAllBtn.addEventListener('click', () => {
+        if (kwInjectMode === 'bullet') {
+          const [first, ...rest] = diff.missing;
+          if (first) injectKeywordBulletIntoDraft(first);
+          if (rest.length) insertKeywordsIntoDraft(rest);
+        } else {
+          insertKeywordsIntoDraft(diff.missing);
+        }
+      });
+      children.push(addAllBtn, ...pills);
+    } else {
+      const clearSpan = document.createElement('span');
+      clearSpan.className = 'application-kw-complete-note';
+      clearSpan.textContent = '✦ Full ATS Resonance — All top employer keywords matched!';
+      children.push(clearSpan);
+    }
+    children.push(...matchedChips);
+    keywordsBar.replaceChildren(...children);
   }
 
   function currentDocText() {

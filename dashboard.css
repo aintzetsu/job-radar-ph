@@ -6285,7 +6285,7 @@ button.is-soft-disabled {
 .sl-lb-row:nth-child(2) .sl-lb-rank { color: #e2e8f0; }
 .sl-lb-row:nth-child(3) .sl-lb-rank { color: #f97316; }
 
-/* #10 Full-Screen Dramatic LV.20 / LV.50 Awakening Cutscene */
+/* #10 Full-Screen Dramatic 5-Stage Evolution Awakening Cutscene (Spinning Seal Shatter + Fanfare + Embers) */
 .sl-cutscene-overlay {
   position: fixed;
   inset: 0;
@@ -6293,70 +6293,243 @@ button.is-soft-disabled {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--cut-color, #a855f7) 26%, rgba(2, 5, 16, 0.96)), rgba(1, 3, 10, 0.99) 72%);
-  backdrop-filter: blur(14px);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--cut-color, #a855f7) 34%, rgba(4, 8, 24, 0.96)), rgba(1, 3, 10, 0.99) 70%);
+  backdrop-filter: blur(16px);
 }
 .sl-cutscene-overlay[hidden] {
   display: none !important;
 }
+.sl-cutscene-overlay.is-quaking .sl-cutscene-inner {
+  animation: slCutQuake 110ms linear infinite;
+}
+@keyframes slCutQuake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-4px, 3px, 0); }
+  50% { transform: translate3d(4px, -3px, 0); }
+  75% { transform: translate3d(-3px, -2px, 0); }
+}
+.sl-cut-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 48%, #ffffff 0%, color-mix(in srgb, var(--cut-color, #a855f7) 65%, #fde047) 42%, transparent 78%);
+  z-index: 4;
+}
+.sl-cut-flash.is-burst {
+  animation: slCutFlashBurst 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes slCutFlashBurst {
+  0% { opacity: 0.95; transform: scale(0.85); }
+  22% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
 .sl-cutscene-inner {
-  width: min(640px, 94vw);
+  position: relative;
+  z-index: 2;
+  width: min(680px, 94vw);
   text-align: center;
   display: grid;
-  gap: 14px;
+  gap: 12px;
   justify-items: center;
 }
 .sl-cut-tag {
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 800;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.22em;
   color: var(--cut-color, #a855f7);
+  text-shadow: 0 0 16px var(--cut-color, #a855f7);
 }
 .sl-cut-narration {
   margin: 0;
-  min-height: 2.6em;
+  min-height: 2.5em;
   font-family: var(--font-mono);
-  font-size: 0.95rem;
+  font-size: 0.96rem;
+  font-weight: 700;
   line-height: 1.5;
-  color: #e0f2fe;
+  color: #f0f9ff;
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
 }
-.sl-cut-crest {
-  font-size: 4rem;
+.sl-cut-arena {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  display: grid;
+  place-items: center;
+  margin: 4px auto;
+}
+.sl-cut-seal-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--cut-color, #a855f7);
+  pointer-events: none;
+}
+.sl-cut-magic-circle {
+  width: 214px;
+  height: 214px;
+  filter: drop-shadow(0 0 22px var(--cut-color, #a855f7));
+  animation: slCutSpin 7s linear infinite;
+  transition: opacity 380ms ease, transform 480ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sl-cut-hex-b {
+  transform-origin: 110px 110px;
+  animation: slCutSpinRev 5s linear infinite;
+}
+.sl-cut-cracks {
   opacity: 0;
-  transform: scale(0.4);
-  transition: opacity 420ms ease, transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
-  filter: drop-shadow(0 0 28px var(--cut-color, #a855f7));
+  stroke-dasharray: 140;
+  stroke-dashoffset: 140;
+  transition: opacity 180ms ease, stroke-dashoffset 450ms ease;
+}
+.sl-cut-seal-wrap.is-cracking .sl-cut-magic-circle {
+  animation-duration: 1.35s;
+  filter: drop-shadow(0 0 36px #ffffff) drop-shadow(0 0 48px var(--cut-color, #a855f7));
+}
+.sl-cut-seal-wrap.is-cracking .sl-cut-cracks {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+.sl-cut-seal-wrap.is-shattered .sl-cut-magic-circle {
+  opacity: 0.22;
+  transform: scale(1.28);
+  animation-duration: 18s;
+}
+.sl-cut-seal-wrap.is-shattered .sl-cut-cracks {
+  opacity: 0;
+}
+@keyframes slCutSpin { to { transform: rotate(360deg); } }
+@keyframes slCutSpinRev { to { transform: rotate(-360deg); } }
+
+.sl-cut-shockring {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 32px var(--cut-color, #a855f7), inset 0 0 24px var(--cut-color, #a855f7);
+  opacity: 0;
+}
+.sl-cut-seal-wrap.is-shattered .sl-cut-shockring {
+  animation: slCutShockExpand 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes slCutShockExpand {
+  0% { opacity: 1; transform: scale(0.5); }
+  100% { opacity: 0; transform: scale(4.6); }
+}
+
+.sl-cut-shards,
+.sl-cut-embers {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.sl-cut-shard {
+  position: absolute;
+  width: 10px;
+  height: 18px;
+  background: linear-gradient(180deg, #ffffff, var(--cut-color, #a855f7));
+  clip-path: polygon(50% 0%, 100% 55%, 50% 100%, 0% 45%);
+  opacity: 0;
+}
+.sl-cut-seal-wrap.is-shattered .sl-cut-shard {
+  animation: slCutShardFly 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes slCutShardFly {
+  0% { opacity: 1; transform: rotate(var(--ang, 0deg)) translateY(0) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--ang, 0deg)) translateY(calc(-1 * var(--dist, 120px))) scale(0.3); }
+}
+
+.sl-cut-ember {
+  position: absolute;
+  bottom: 18px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fde047;
+  box-shadow: 0 0 10px var(--cut-color, #a855f7);
+  transform: translateX(var(--ex, 0px));
+  animation: slCutEmberRise var(--ed, 1.3s) ease-in infinite var(--edelay, 0s);
+}
+@keyframes slCutEmberRise {
+  0% { opacity: 0; transform: translate3d(var(--ex, 0px), 16px, 0) scale(0.6); }
+  30% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate3d(var(--ex, 0px), -170px, 0) scale(1.25); }
+}
+
+.sl-cut-crest {
+  position: relative;
+  z-index: 3;
+  opacity: 0;
+  transform: scale(0.28) rotate(-10deg);
+  transition: opacity 320ms ease, transform 560ms cubic-bezier(0.18, 1.28, 0.32, 1);
+  filter: drop-shadow(0 0 34px var(--cut-color, #a855f7));
+}
+.sl-cut-crest .gw-art-xl {
+  width: 136px;
+  height: 136px;
+  border-radius: 20px;
 }
 .sl-cut-name {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2rem, 6vw, 3.3rem);
+  font-size: clamp(2rem, 5.8vw, 3.2rem);
   font-weight: 800;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   color: #ffffff;
-  text-shadow: 0 0 36px var(--cut-color, #a855f7), 0 0 70px var(--cut-color, #a855f7);
+  text-shadow: 0 0 34px var(--cut-color, #a855f7), 0 0 68px var(--cut-color, #a855f7);
   opacity: 0;
-  transform: translateY(16px) scale(0.9);
-  transition: opacity 480ms ease, transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(18px) scale(0.88);
+  transition: opacity 420ms ease, transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .sl-cut-sub {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 0.82rem;
+  font-weight: 700;
   letter-spacing: 0.1em;
   color: #fde68a;
   opacity: 0;
-  transition: opacity 540ms ease 180ms;
+  transition: opacity 480ms ease 120ms;
+}
+.sl-cut-perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  pointer-events: none;
+}
+.sl-cut-perk-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  background: color-mix(in srgb, var(--cut-color, #a855f7) 28%, rgba(7, 14, 34, 0.92));
+  border: 1px solid color-mix(in srgb, var(--cut-color, #a855f7) 75%, #fde047);
+  box-shadow: 0 0 18px -4px var(--cut-color, #a855f7);
+  opacity: 0;
+  transform: translateY(10px) scale(0.92);
+  transition: opacity 380ms ease calc(180ms + var(--pi, 0) * 120ms), transform 420ms cubic-bezier(0.16, 1, 0.3, 1) calc(180ms + var(--pi, 0) * 120ms);
 }
 .sl-cut-crest.is-revealed,
 .sl-cut-name.is-revealed,
-.sl-cut-sub.is-revealed {
+.sl-cut-sub.is-revealed,
+.sl-cut-perks.is-revealed .sl-cut-perk-chip {
   opacity: 1;
   transform: none;
 }
 .sl-cut-skip {
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 [data-fx="calm"] .sl-radar-sweep {
@@ -9430,6 +9603,282 @@ input[type="search"]:not(#topbar-search):not(#sl-console-input):not(#sl-admin-se
   display: none;
 }
 
+/* ===== #11 3-Piece Gear Set Resonance & #4 Animated Shadow Legion Dock ===== */
+.sl-gear-set-banner {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  background: rgba(7, 14, 30, 0.65);
+  color: var(--muted);
+}
+[data-theme="light"] .sl-gear-set-banner {
+  background: #f1f5f9;
+}
+.sl-gear-set-banner.is-active {
+  border-style: solid;
+  border-color: var(--set-color, #fbbf24);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--set-color, #a855f7) 24%, rgba(8, 15, 34, 0.92)), rgba(251, 191, 36, 0.16));
+  color: #fef08a;
+  box-shadow: 0 0 22px -6px var(--set-color, #a855f7);
+}
+[data-theme="light"] .sl-gear-set-banner.is-active {
+  color: #78350f;
+  background: linear-gradient(90deg, rgba(254, 243, 199, 0.9), rgba(243, 232, 255, 0.9));
+}
+
+.sl-set-res-chip {
+  font-style: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  color: #fef08a;
+  background: rgba(168, 85, 247, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 14px -3px rgba(251, 191, 36, 0.65);
+}
+[data-theme="light"] .sl-set-res-chip {
+  color: #78350f;
+  background: #fef3c7;
+}
+.tracker-rank-card.has-set-resonance {
+  box-shadow:
+    0 0 34px -8px color-mix(in srgb, var(--class-color, #a855f7) 75%, #fbbf24),
+    inset 0 0 22px color-mix(in srgb, var(--class-color, #a855f7) 18%, transparent);
+}
+
+.sl-legion-dock-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.sl-legion-synergy-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: var(--muted);
+}
+.sl-legion-synergy-pill.is-online {
+  border-color: color-mix(in srgb, var(--roster-color, #a855f7) 70%, #38bdf8);
+  background: color-mix(in srgb, var(--roster-color, #a855f7) 18%, rgba(6, 12, 28, 0.85));
+  color: #e0f2fe;
+}
+[data-theme="light"] .sl-legion-synergy-pill.is-online {
+  background: color-mix(in srgb, var(--roster-color, #a855f7) 14%, #ffffff);
+  color: #1e1b4b;
+}
+.sl-legion-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 8px;
+}
+.sl-commander-card {
+  position: relative;
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px !important;
+  border-radius: 9px !important;
+  text-align: left;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--roster-color, #a855f7) 48%, rgba(148, 163, 184, 0.24)) !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--roster-color, #a855f7) 14%, rgba(6, 12, 28, 0.92)), rgba(4, 8, 20, 0.96)) !important;
+  transition: transform 150ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+[data-theme="light"] .sl-commander-card {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--roster-color, #a855f7) 10%, #ffffff), #f8fafc) !important;
+}
+.sl-commander-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--roster-color, #a855f7) !important;
+  box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--roster-color, #a855f7) 65%, transparent);
+}
+.sl-commander-card.is-extracted {
+  border-color: color-mix(in srgb, var(--roster-color, #a855f7) 85%, #fde047) !important;
+  box-shadow: 0 0 20px -6px var(--roster-color, #a855f7);
+}
+.sl-cmd-portrait {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+.sl-cmd-wisp {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--roster-color, #a855f7) 65%, transparent);
+  opacity: 0.55;
+  animation: slCrestAura 2.6s ease-out infinite;
+  pointer-events: none;
+}
+.sl-cmd-meta {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.sl-cmd-grade {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--roster-color, #c084fc);
+}
+.sl-cmd-name {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-cmd-target {
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ===== #2 Interactive 5-Stage Constellation Evolution Graph ===== */
+.sl-constellation-inspector {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--insp-color, #38bdf8) 68%, rgba(255, 255, 255, 0.2));
+  background: radial-gradient(circle at 10% 50%, color-mix(in srgb, var(--insp-color, #38bdf8) 20%, rgba(7, 14, 32, 0.94)), rgba(4, 8, 22, 0.96));
+  box-shadow: 0 0 24px -8px var(--insp-color, #38bdf8);
+}
+[data-theme="light"] .sl-constellation-inspector {
+  background: radial-gradient(circle at 10% 50%, color-mix(in srgb, var(--insp-color, #38bdf8) 14%, #ffffff), #f8fafc);
+}
+.sl-constellation-insp-meta {
+  min-width: 0;
+  flex: 1;
+}
+.sl-constellation-wrap {
+  position: relative;
+  overflow-x: auto;
+  padding: 10px 4px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.06), rgba(3, 7, 18, 0.92));
+}
+[data-theme="light"] .sl-constellation-wrap {
+  background: #f1f5f9;
+}
+.sl-constellation-svg {
+  position: absolute;
+  inset: 28px 0 10px 0;
+  width: 960px;
+  height: calc(100% - 38px);
+  pointer-events: none;
+  z-index: 1;
+}
+.sl-constellation-cols {
+  position: relative;
+  z-index: 2;
+  min-width: 940px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: center;
+  padding: 0 8px;
+}
+.sl-const-col {
+  display: grid;
+  gap: 7px;
+}
+.sl-const-head {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--mint, #38bdf8);
+  text-align: center;
+  margin-bottom: 2px;
+}
+.sl-const-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--node-color, #38bdf8) 34%, rgba(148, 163, 184, 0.2));
+  background: rgba(6, 13, 30, 0.9);
+  color: var(--ink);
+  transition: transform 140ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+[data-theme="light"] .sl-const-node {
+  background: #ffffff;
+}
+.sl-const-node:hover {
+  transform: translateY(-1px);
+  border-color: var(--node-color, #38bdf8);
+}
+.sl-const-node.is-active,
+.sl-const-node.is-focused {
+  border-color: var(--node-color, #38bdf8);
+  background: color-mix(in srgb, var(--node-color, #38bdf8) 20%, rgba(7, 15, 34, 0.95));
+  box-shadow: 0 0 18px -4px var(--node-color, #38bdf8);
+}
+[data-theme="light"] .sl-const-node.is-active,
+[data-theme="light"] .sl-const-node.is-focused {
+  background: color-mix(in srgb, var(--node-color, #38bdf8) 14%, #ffffff);
+}
+.sl-const-node.is-mythic-node.is-active {
+  border-color: #fde047;
+  box-shadow: 0 0 22px -3px rgba(250, 204, 21, 0.75);
+}
+.sl-const-node > span:last-child {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.sl-const-node b {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-const-node small {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Rapid Flashcard Triage Deck Viewport Containment */
 .sl-triage-dialog {
   width: min(760px, 95vw);
@@ -9785,4 +10234,397 @@ html.is-privacy-blur .tracker-notes:focus {
   .mobile-detail-bar {
     bottom: 56px !important;
   }
+}
+
+/* ==========================================================================
+   #9 Shareable Public Hunter Dossier Modal & #10 Co-op Kamish Guild Raid
+   ========================================================================== */
+
+.sl-lb-row.is-clickable-dossier {
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.sl-lb-row.is-clickable-dossier:hover,
+.sl-lb-row.is-clickable-dossier:focus-visible {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.08);
+  outline: none;
+}
+.sl-dossier-open-chip {
+  border-color: rgba(56, 189, 248, 0.4) !important;
+  color: #7dd3fc !important;
+}
+[data-theme="light"] .sl-dossier-open-chip {
+  color: #0369a1 !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
+}
+
+.sl-kamish-raid-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background:
+    radial-gradient(circle at 12% 20%, rgba(244, 63, 94, 0.2), transparent 55%),
+    radial-gradient(circle at 88% 80%, rgba(251, 191, 36, 0.14), transparent 52%),
+    linear-gradient(145deg, rgba(16, 8, 22, 0.94), rgba(8, 15, 32, 0.96));
+  box-shadow: 0 12px 32px -12px rgba(244, 63, 94, 0.35);
+}
+.sl-kamish-raid-card.is-defeated {
+  border-color: rgba(251, 191, 36, 0.65);
+  box-shadow: 0 12px 34px -10px rgba(251, 191, 36, 0.38);
+}
+[data-theme="light"] .sl-kamish-raid-card {
+  background: linear-gradient(145deg, #fff1f2, #fffbeb);
+  border-color: rgba(225, 29, 72, 0.35);
+  box-shadow: 0 8px 22px -10px rgba(225, 29, 72, 0.18);
+}
+.sl-kamish-raid-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sl-kamish-title-col {
+  flex: 1 1 240px;
+  display: grid;
+  gap: 2px;
+}
+.sl-kamish-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fda4af;
+}
+[data-theme="light"] .sl-kamish-kicker {
+  color: #be123c;
+}
+.sl-kamish-title-col strong {
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  color: #fff1f2;
+}
+[data-theme="light"] .sl-kamish-title-col strong {
+  color: #881337;
+}
+.sl-kamish-title-col small {
+  font-size: 0.75rem;
+  color: rgba(226, 232, 240, 0.78);
+  line-height: 1.38;
+}
+[data-theme="light"] .sl-kamish-title-col small {
+  color: #475569;
+}
+.sl-kamish-hp-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  background: rgba(244, 63, 94, 0.18);
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  color: #fecdd3;
+  white-space: nowrap;
+}
+.sl-kamish-hp-badge.is-slain {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+}
+[data-theme="light"] .sl-kamish-hp-badge {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+.sl-kamish-hp-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(244, 63, 94, 0.32);
+  overflow: hidden;
+}
+[data-theme="light"] .sl-kamish-hp-track {
+  background: rgba(225, 29, 72, 0.12);
+}
+.sl-kamish-hp-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #fbbf24, #f43f5e, #e11d48);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.7);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sl-kamish-dmg-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sl-kamish-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sl-kamish-claim-btn {
+  width: 100%;
+  justify-content: center;
+  font-weight: 800;
+  box-shadow: 0 0 20px -4px rgba(251, 191, 36, 0.65);
+}
+.sl-kamish-hint {
+  font-size: 0.75rem;
+  color: #fda4af;
+}
+[data-theme="light"] .sl-kamish-hint {
+  color: #9f1239;
+}
+
+/* Public Hunter Dossier Dialog */
+.sl-dossier-dialog {
+  width: min(640px, calc(100vw - 24px));
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--dossier-accent, #38bdf8) 58%, rgba(148, 163, 184, 0.25));
+  background:
+    radial-gradient(circle at 18% 18%, color-mix(in srgb, var(--dossier-accent, #38bdf8) 18%, transparent), transparent 54%),
+    linear-gradient(160deg, #071124, #030712);
+  color: #eef6ff;
+  box-shadow: 0 28px 80px -16px rgba(0, 0, 0, 0.88), 0 0 36px -10px color-mix(in srgb, var(--dossier-accent, #38bdf8) 50%, transparent);
+}
+[data-theme="light"] .sl-dossier-dialog {
+  background: linear-gradient(160deg, #f8fafc, #eff6ff);
+  color: #0f172a;
+}
+.sl-dossier-shell {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+.sl-dossier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sl-dossier-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sl-dossier-tag {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--dossier-accent, #38bdf8);
+}
+.sl-dossier-id-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--dossier-accent, #38bdf8) 45%, transparent);
+  background: color-mix(in srgb, var(--dossier-accent, #38bdf8) 12%, transparent);
+}
+.sl-dossier-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.sl-dossier-crest-wrap {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  flex: 0 0 92px;
+  border-radius: 16px;
+  border: 2px solid color-mix(in srgb, var(--dossier-accent, #38bdf8) 70%, transparent);
+  background: rgba(8, 17, 38, 0.9);
+  overflow: visible;
+  box-shadow: 0 0 22px -6px color-mix(in srgb, var(--dossier-accent, #38bdf8) 60%, transparent);
+}
+.sl-dossier-crest-wrap > .gw-art-badge {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.sl-dossier-rank-medallion {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #071124;
+  border: 1.5px solid var(--dossier-accent, #38bdf8);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.78rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+.sl-dossier-rank-medallion svg {
+  width: 28px;
+  height: 28px;
+}
+.sl-dossier-meta {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 4px;
+}
+.sl-dossier-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sl-dossier-name-row h3 {
+  margin: 0;
+  font-size: 1.32rem;
+  letter-spacing: 0.02em;
+}
+.sl-dossier-subtitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--dossier-accent, #38bdf8);
+}
+.sl-dossier-codex-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #fbbf24;
+}
+.sl-dossier-class-line {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  opacity: 0.82;
+}
+.sl-dossier-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.sl-dossier-arsenal {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.48);
+}
+[data-theme="light"] .sl-dossier-arsenal {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.sl-dossier-arsenal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  font-family: var(--font-mono);
+}
+.sl-dossier-set-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  font-size: 0.7rem;
+}
+.sl-dossier-set-chip.is-active {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.15);
+  color: #fde68a;
+}
+[data-theme="light"] .sl-dossier-set-chip.is-active {
+  color: #92400e;
+  background: #fef3c7;
+}
+.sl-dossier-gear-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 540px) {
+  .sl-dossier-gear-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.sl-dossier-gear-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  background: rgba(8, 15, 32, 0.55);
+}
+.sl-dossier-gear-cell.is-equipped {
+  border-style: solid;
+  border-color: rgba(251, 191, 36, 0.38);
+}
+[data-theme="light"] .sl-dossier-gear-cell {
+  background: #f8fafc;
+}
+.sl-dossier-gear-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sl-dossier-gear-info small {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  opacity: 0.72;
+}
+.sl-dossier-gear-info strong {
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-dossier-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.sl-dossier-stat {
+  padding: 8px;
+  border-radius: 10px;
+  text-align: center;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(56, 189, 248, 0.06);
+  display: grid;
+  gap: 2px;
+}
+.sl-dossier-stat span {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  opacity: 0.76;
+}
+.sl-dossier-stat strong {
+  font-size: 1.08rem;
+}
+.sl-dossier-privacy {
+  margin: 0;
+  font-size: 0.73rem;
+  opacity: 0.74;
+  line-height: 1.4;
+}
+.sl-dossier-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
 }
