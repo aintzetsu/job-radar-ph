@@ -63,6 +63,7 @@ import {
   isPrivacyBlurEnabled,
   isVoiceAnnouncerEnabled,
   openBlacksmithAnvilModal,
+  openCartenonTrialModal,
   openDemonCastleModal,
   openDiagnosticsAndRestoreModal,
   openEvolutionTreePreviewModal,
@@ -73,7 +74,7 @@ import {
   setVoiceMode,
   transmuteDungeonKeys,
 } from './hunter-endgame.js';
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassPatrolMeta, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, RANKS, xpToLevel } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassDomainMeta, getClassPatrolMeta, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, RANKS, xpToLevel } from './gamify.js';
 import {
   ACTIVE_SKILLS,
   canCastSkill,
@@ -85,6 +86,8 @@ import {
   computeVitalsMultiplier,
   curateInstantDungeonJobs,
   DUNGEON_KEY_TIERS,
+  evaluateSkillChainCombo,
+  evaluateStreakMilestones,
   GEAR_BY_ID,
   GEAR_CATALOG,
   sanitizeEquippedGear,
@@ -1058,10 +1061,97 @@ function getCurrentVitalsMultiplier() {
   };
 }
 
+function isDomainExpanded() {
+  return Number(soloState?.domainActiveUntil || 0) > Date.now();
+}
+
+function getActiveHunterClassDisplay() {
+  return (typeof tracker !== 'undefined' && (tracker?.getActiveStageVisual?.()?.name || tracker?.getHunterClass?.())) || 'ASSASSIN';
+}
+
+function addDomainCharge(amount = 0, { silent = false } = {}) {
+  if (isDomainExpanded()) return;
+  const before = Number(soloState?.domainCharge) || 0;
+  const next = Math.max(0, Math.min(100, before + Math.round(Number(amount) || 0)));
+  soloState.domainCharge = next;
+  if (!silent && before < 100 && next >= 100) {
+    const dm = getClassDomainMeta(getActiveHunterClassDisplay());
+    playSystemChime('quest');
+    showToast(`⚡ 100% DOMAIN GAUGE READY — Unleash ${dm.ultimateName} in Pipeline Status / Daily Quest!`);
+  }
+}
+
+function unleashDomainExpansion() {
+  if (isDomainExpanded()) return;
+  if ((Number(soloState?.domainCharge) || 0) < 100) {
+    showToast(`Domain Gauge at ${soloState?.domainCharge || 0}% — reach 100% via Inspecting, Forging, Skills & Applying!`);
+    return;
+  }
+  const dm = getClassDomainMeta(getActiveHunterClassDisplay());
+  soloState.domainCharge = 0;
+  soloState.domainActiveUntil = Date.now() + 10 * 60 * 1000;
+  soloAudio.setBattleIntensity?.(true);
+  saveSoloState({ sync: true });
+  playSystemChime('evo-fanfare');
+  triggerShockwave(dm.color);
+  announceSystemVoice(`Domain Expansion activated! ${dm.ultimateName}. Double rewards and zero mana cost for ten minutes!`);
+  triggerSystemAlert(
+    `${dm.icon} ${dm.ultimateName}`,
+    `${dm.ultimateJp} · 2× XP & GOLD · 0% MP SKILLS (10:00)`,
+    'ULTIMATE DOMAIN EXPANSION',
+    { arise: true }
+  );
+  spawnXpPopup(`🌌 ${dm.ultimateName}`, { gold: true });
+}
+
+function launchCartenonTrial(targetJob = null) {
+  const job =
+    targetJob ||
+    currentMatches.find(m => {
+      const r = getGateRating(m.resumeMatch, Boolean(profile));
+      const pInfo = parseCompensationPhp(m.job?.description || '');
+      return getGateModifier(m.job, r.percent ?? 0, { phpMonthly: pInfo?.phpMonthly || 0 })?.kind === 'double';
+    })?.job ||
+    selectedJob ||
+    currentMatches[0]?.job ||
+    allJobs[0];
+  if (!job) {
+    showToast('Wait for live gates to load before entering the Cartenon Temple Trial.');
+    return;
+  }
+  const clearedSet = new Set(Array.isArray(soloState?.clearedDoubleDungeons) ? soloState.clearedDoubleDungeons : []);
+  const jobKey = String(job.id || job.url || job.title).slice(0, 80);
+  openCartenonTrialModal({
+    job,
+    alreadyCleared: clearedSet.has(jobKey),
+    audio: soloAudio,
+    onTrialCleared: () => {
+      if (clearedSet.has(jobKey)) return;
+      soloState.clearedDoubleDungeons = [...clearedSet, jobKey].slice(-60);
+      addDomainCharge(25, { silent: true });
+      const { xpGain, goldGain } = grantScaledReward({ bonusXp: 25, bonusGold: 30 });
+      const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+      soloState.dungeonKeys = { ...curK, B: (curK.B || 0) + 1 };
+      saveSoloState({ sync: true });
+      tracker?.refreshIdentity?.();
+      triggerShockwave('#c084fc');
+      spawnXpPopup(`🌀 TEMPLE CLEARED · +${xpGain} XP · +${goldGain} G · 🔑 B-KEY`, { gold: true });
+    },
+    onOpenForge: j => {
+      viewListing(j);
+      application.open(j);
+    },
+  });
+}
+
 function grantScaledReward({ bonusXp = 0, bonusGold = 0 } = {}) {
   const vm = getCurrentVitalsMultiplier();
-  const xpGain = Math.round((Number(bonusXp) || 0) * vm.xpMult);
-  const goldGain = Math.round((Number(bonusGold) || 0) * vm.goldMult);
+  const domainMult = isDomainExpanded() ? 2 : 1;
+  const combo = evaluateSkillChainCombo(soloState?.skillActiveUntil, getActiveHunterClassDisplay());
+  const comboXpMult = combo.active ? 1 + (combo.xpBonusPct || 0) / 100 : 1;
+  const comboGoldMult = combo.active ? 1 + (combo.goldBonusPct || 0) / 100 : 1;
+  const xpGain = Math.round((Number(bonusXp) || 0) * vm.xpMult * domainMult * comboXpMult);
+  const goldGain = Math.round((Number(bonusGold) || 0) * vm.goldMult * domainMult * comboGoldMult);
   if (xpGain > 0) {
     soloState.bonusXp = (soloState.bonusXp || 0) + xpGain;
     addSessionXp(xpGain);
@@ -1098,8 +1188,14 @@ function noteDailyActivity(kind) {
     showToast('✓ Penalty Zone cleared! System restored to normal.');
   }
   soloState.lastActiveDate = todayPht;
-  if (kind === 'review') soloState.daily.reviewed = Math.min(99, (soloState.daily.reviewed || 0) + 1);
-  if (kind === 'tailor') soloState.daily.tailored = Math.min(99, (soloState.daily.tailored || 0) + 1);
+  if (kind === 'review') {
+    soloState.daily.reviewed = Math.min(99, (soloState.daily.reviewed || 0) + 1);
+    addDomainCharge(8);
+  }
+  if (kind === 'tailor') {
+    soloState.daily.tailored = Math.min(99, (soloState.daily.tailored || 0) + 1);
+    addDomainCharge(25);
+  }
   saveSoloState({ sync: kind === 'tailor', rerender: true });
 }
 
@@ -1300,16 +1396,25 @@ tracker = initTracker({
   onStageChange: (job, status) => {
     const entry = tracker.list().find(e => e.job.id === job.id);
     if (status === 'Applied') {
+      addDomainCharge(35);
       const gb = getActiveGearBonuses();
       let extraGold = Math.round(4 * ((gb.goldBonusPct || 0) / 100));
       if (isSkillActive('skill-sprint')) extraGold += 4;
       if (isSkillActive('skill-berserk')) extraGold += 4;
       if (isSkillActive('skill-stealth')) extraGold += 2;
+      const chainNow = evaluateSkillChainCombo(soloState?.skillActiveUntil, getActiveHunterClassDisplay());
+      if (chainNow.active && Math.random() < (chainNow.keyDropChancePct || 35) / 100) {
+        const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+        soloState.dungeonKeys = { ...curK, B: (curK.B || 0) + 1 };
+        showToast(`⚡ ${chainNow.name} PROC — Bonus 🔑 B-Rank Key dropped!`);
+      }
       if (extraGold > 0) {
         const { goldGain, vm } = grantScaledReward({ bonusGold: extraGold });
         saveSoloState({ sync: true, rerender: true });
         if (goldGain > 0) spawnXpPopup(`🪙 +${goldGain} BONUS G`, { gold: true });
         else if (vm.status === 'PENALTY') showToast(vm.reason);
+      } else {
+        saveSoloState({ sync: true, rerender: true });
       }
     }
     if (status === 'Interviewing') {
@@ -1539,6 +1644,7 @@ window.addEventListener('job-radar-theme-change', event => {
   if (!applyingCloudState) {
     account?.scheduleSync();
     const nextTheme = event?.detail?.theme || document.documentElement.dataset.theme;
+    const dm = getClassDomainMeta(getActiveHunterClassDisplay());
     const toggleBtn = byId('theme-toggle');
     const rect = toggleBtn?.getBoundingClientRect();
     const cx = rect ? rect.left + rect.width / 2 : window.innerWidth - 64;
@@ -1546,7 +1652,7 @@ window.addEventListener('job-radar-theme-change', event => {
     if (nextTheme === 'dark') {
       manaSurgeUntil = Date.now() + 1800;
       playSystemChime('quest');
-      triggerShockwave('#a855f7', cx, cy, 0.44);
+      triggerShockwave(dm.color || '#a855f7', cx, cy, 0.44);
     } else {
       playSystemChime('ping');
       triggerShockwave('#38bdf8', cx, cy, 0.34);
@@ -1618,6 +1724,10 @@ function updatePipelineStats() {
     const pm = getClassPatrolMeta(activeHunterCls);
     patrolBtn.textContent = pm.shortBtnLabel;
     patrolBtn.title = `${pm.patrolName} · Offline Recon Report`;
+  }
+  if (typeof window !== 'undefined') {
+    window.__gateworkDomainMeta = getClassDomainMeta(activeHunterCls);
+    window.__refreshGateworkThemeToggle?.();
   }
   const interviewPill = byId('nav-interview-pill');
   if (interviewPill) {
@@ -3001,6 +3111,15 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
   pinBtn.setAttribute('aria-pressed', String(isPinned));
   pinBtn.title = isPinned ? 'Unpin from top of list' : 'Pin to top of list';
   compareRow.append(findJobsTools.compareButton(job), pinBtn);
+  if (gateMod?.kind === 'double') {
+    const trialDone = Array.isArray(soloState?.clearedDoubleDungeons) && soloState.clearedDoubleDungeons.includes(String(job.id || '').slice(0, 80));
+    const trialBtn = button(trialDone ? '🌀 Temple Cleared ✓' : '🌀 Temple Trial (+30G)', e => {
+      e.stopPropagation();
+      launchCartenonTrial(job);
+    }, `mini-pill sl-double-trial-pill${trialDone ? '' : ' is-highlight'}`);
+    trialBtn.title = 'Enter Cartenon Temple Double Dungeon 3-Commandments Trial';
+    compareRow.append(trialBtn);
+  }
   if (findJobsTools.isActivelySnoozed?.(job)) {
     const unsnoozeBtn = button('⏰ Unsnooze', e => {
       e.stopPropagation();
@@ -3646,6 +3765,14 @@ function showJob(job) {
       }
     });
     actions.append(applyLink);
+  }
+  const detailFitPct = profile ? getGateRating(analyzeJobFit(job, profile)?.score ?? 0, true).percent ?? 0 : 0;
+  const detailMod = getGateModifier(job, detailFitPct, { phpMonthly: detailPayInfo?.phpMonthly || 0 });
+  if (detailMod?.kind === 'double') {
+    const trialDone = Array.isArray(soloState?.clearedDoubleDungeons) && soloState.clearedDoubleDungeons.includes(String(job.id || '').slice(0, 80));
+    const dTrialBtn = button(trialDone ? '🌀 Temple Trial Cleared ✓' : '🌀 Enter Double Dungeon Trial', () => launchCartenonTrial(job), 'mini-pill is-highlight');
+    dTrialBtn.title = "Enter Cartenon Temple · Architect's 3 Commandments (+25 XP · +30 G · +1 B-Key)";
+    actions.append(dTrialBtn);
   }
 
   const message = element('p', '', 'source-notes');
@@ -6735,6 +6862,8 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '🔨 Hunter Blacksmith · Rune Anvil & Gear +1..+5', hint: 'Anvil', run: () => byId('sl-anvil-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⚡ Rapid Flashcard Triage Deck (S/A/X/Z)', hint: 'Triage', run: () => byId('fj-triage-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: `${getClassPatrolMeta(hClass).icon} ${getClassPatrolMeta(hClass).patrolName} · Offline Recon Report`, hint: 'Patrol', run: () => byId('sl-patrol-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: '🌀 Cartenon Temple · Enter Double Dungeon 3-Commandments Trial', hint: 'Trial', run: () => launchCartenonTrial() },
+    { group: 'SYSTEM ACTIONS', label: `${getClassDomainMeta(hClass).icon} Unleash ${getClassDomainMeta(hClass).ultimateName} (${soloState?.domainCharge || 0}% Charged)`, hint: 'Domain', run: () => unleashDomainExpansion() },
     { group: 'SYSTEM ACTIONS', label: '🩺 System Diagnostics, Storage Health & 5-Point Restore', hint: 'Health', run: () => byId('sl-diagnostics-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '👁 Toggle Streamer / Share Privacy Blur Mode', hint: 'Blur', run: () => byId('sl-privacy-blur-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🏆 Open Hunters Association Global & Guild Leaderboard', hint: 'Ranks', run: () => openLeaderboardDialog() },
@@ -7625,6 +7754,106 @@ function renderDailyQuestPanel() {
     card.append(claimedNote);
   }
 
+  // #2 0-100% Monarch Domain Gauge ("ULTIMATE DOMAIN EXPANSION")
+  const activeClsNow = getActiveHunterClassDisplay();
+  const dm = getClassDomainMeta(activeClsNow);
+  const domActive = isDomainExpanded();
+  const domRemMs = domActive ? Math.max(0, Number(soloState.domainActiveUntil) - Date.now()) : 0;
+  const domCharge = domActive ? 100 : Math.min(100, Number(soloState.domainCharge) || 0);
+  const domBox = element('div', '', `sl-domain-gauge-box${domActive ? ' is-expanded' : domCharge >= 100 ? ' is-ready' : ''}`);
+  domBox.style.setProperty('--domain-color', dm.color);
+  const domHead = element('div', '', 'sl-domain-gauge-head');
+  domHead.append(
+    element('strong', `${dm.icon} ${dm.ultimateName} · ${dm.ultimateJp}`),
+    element(
+      'span',
+      domActive
+        ? `⚡ ACTIVE ${String(Math.floor(domRemMs / 60000)).padStart(2, '0')}:${String(Math.floor((domRemMs % 60000) / 1000)).padStart(2, '0')} · 2× XP/G · 0 MP`
+        : `${domCharge}% / 100% CHARGED`,
+      'sl-domain-gauge-pct'
+    )
+  );
+  const domTrack = element('div', '', 'sl-domain-track');
+  const domFill = element('div', '', 'sl-domain-fill');
+  domFill.style.width = `${domCharge}%`;
+  domTrack.append(domFill);
+  const domFoot = element('div', '', 'sl-domain-foot');
+  if (domActive) {
+    domFoot.append(element('span', `“${dm.battleCry}” — All rewards doubled & Active Skills cost 0% MP!`));
+  } else if (domCharge >= 100) {
+    domFoot.append(
+      element('span', 'Domain Core at 100% Resonance!'),
+      button(`⚡ Unleash ${dm.ultimateName}`, () => unleashDomainExpansion(), 'primary sl-domain-unleash-btn')
+    );
+  } else {
+    domFoot.append(
+      element('span', 'Charge: Inspect (+8%) · Skills (+20%) · Forge (+25%) · Apply (+35%)')
+    );
+  }
+  domBox.append(domHead, domTrack, domFoot);
+  card.append(domBox);
+
+  // #6 7d / 14d / 30d Rune Streak Track & Sovereign Supply Chests
+  const curStreakDays = tracker.getGamification?.()?.streakDays || 0;
+  const streakTrack = evaluateStreakMilestones({
+    streakDays: curStreakDays,
+    claimedMilestones: soloState.claimedStreakMilestones || [],
+    streakShields: soloState.streakShields || 0,
+  });
+  const stBox = element('div', '', 'sl-streak-track-box');
+  const stHead = element('div', '', 'sl-streak-track-head');
+  stHead.append(
+    element('strong', `🔥 ${streakTrack.streakDays}D RUNE STREAK TRACK`),
+    element(
+      'span',
+      streakTrack.armored ? `🛡️ ×${streakTrack.streakShields} STREAK SHIELD ARMORED` : '○ No Shield (Buy in Shop: 95 G)',
+      `sl-streak-shield-pill${streakTrack.armored ? ' is-armored' : ''}`
+    )
+  );
+  const stRail = element('div', '', 'sl-streak-rail');
+  const stFill = element('div', '', 'sl-streak-rail-fill');
+  stFill.style.width = `${streakTrack.progressPct}%`;
+  stRail.append(stFill);
+  const stNodes = element('div', '', 'sl-streak-nodes');
+  for (const ms of streakTrack.milestones) {
+    const label = ms.claimed
+      ? `✓ ${ms.days}D Claimed`
+      : ms.claimable
+        ? `🎁 Claim ${ms.short} (+${ms.gold}G · ${ms.keyRank}-Key)`
+        : `${ms.icon} ${ms.days}D (+${ms.gold}G · +${ms.xp}XP · ${ms.keyRank}-Key)`;
+    const mBtn = button(
+      label,
+      () => {
+        if (!ms.claimable) {
+          showToast(
+            ms.claimed
+              ? `${ms.name} already claimed!`
+              : `Reach a ${ms.days}-day active streak (${ms.days - streakTrack.streakDays}d to go) to unlock ${ms.name}!`
+          );
+          return;
+        }
+        soloState.claimedStreakMilestones = [...new Set([...(soloState.claimedStreakMilestones || []), ms.days])];
+        const { xpGain, goldGain } = grantScaledReward({ bonusXp: ms.xp, bonusGold: ms.gold });
+        const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
+        soloState.dungeonKeys = { ...curK, [ms.keyRank]: (curK[ms.keyRank] || 0) + 1 };
+        saveSoloState({ sync: true });
+        tracker.refreshIdentity?.();
+        playSystemChime('evo-fanfare');
+        triggerShockwave(ms.color);
+        triggerSystemAlert(
+          `${ms.icon} ${ms.name.toUpperCase()}`,
+          `+${goldGain} 🪙 G · +${xpGain} XP · 🔑 +1 ${ms.keyRank}-KEY!`,
+          `${ms.days}-DAY STREAK MILESTONE`,
+          { arise: true }
+        );
+      },
+      ms.claimable ? 'primary sl-streak-node is-claimable' : `mini-pill sl-streak-node${ms.claimed ? ' is-claimed' : ''}`
+    );
+    stNodes.append(mBtn);
+  }
+  stBox.append(stHead, stRail, stNodes);
+  card.append(stBox);
+
   mount.replaceChildren(card);
 }
 
@@ -7705,25 +7934,49 @@ function renderActiveBuffsBar() {
   if (!bar) return;
   const now = Date.now();
   const active = ACTIVE_SKILLS.filter(s => Number(soloState.skillActiveUntil?.[s.id] || 0) > now);
+  const domActive = isDomainExpanded();
+  const activeCls = getActiveHunterClassDisplay();
+  const dm = getClassDomainMeta(activeCls);
+  const combo = evaluateSkillChainCombo(soloState.skillActiveUntil, activeCls, now);
   document.documentElement.classList.toggle('sl-bloodlust-active', active.some(s => s.id === 'skill-bloodlust'));
-  if (!active.length) {
+  document.body?.classList.toggle('is-domain-expanded', domActive);
+  if (domActive) document.body?.style.setProperty('--domain-color', dm.color);
+  soloAudio.setBattleIntensity?.(domActive || Boolean(prepDialog?.open) || Boolean(byId('sl-cartenon-dialog')?.open));
+
+  if (!active.length && !domActive && !combo.active) {
     bar.hidden = true;
     bar.replaceChildren();
     return;
   }
   bar.hidden = false;
-  bar.replaceChildren(
-    element('span', 'ACTIVE BUFFS:', 'sl-modal-kicker'),
-    ...active.map(s => {
-      const rem = Math.max(0, Number(soloState.skillActiveUntil[s.id]) - now);
-      const mins = String(Math.floor(rem / 60000)).padStart(2, '0');
-      const secs = String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
-      const pill = element('span', `${s.icon} ${s.name} · ${mins}:${secs}`, 'sl-buff-pill');
-      pill.style.setProperty('--buff-color', s.color);
-      pill.title = s.effect;
-      return pill;
-    })
-  );
+  const pills = [];
+  if (domActive) {
+    const rem = Math.max(0, Number(soloState.domainActiveUntil) - now);
+    const mins = String(Math.floor(rem / 60000)).padStart(2, '0');
+    const secs = String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
+    const dPill = element('span', `${dm.icon} ${dm.ultimateName} · ${mins}:${secs} (2× XP/G · 0 MP)`, 'sl-buff-pill is-domain-pill');
+    dPill.style.setProperty('--buff-color', dm.color);
+    pills.push(dPill);
+  }
+  if (combo.active) {
+    const cRem = Math.max(0, combo.expiresAt - now);
+    const mins = String(Math.floor(cRem / 60000)).padStart(2, '0');
+    const secs = String(Math.floor((cRem % 60000) / 1000)).padStart(2, '0');
+    const cPill = element('span', `⚡ ${combo.name} · ${mins}:${secs}`, 'sl-buff-pill is-combo-pill');
+    cPill.style.setProperty('--buff-color', combo.color);
+    cPill.title = combo.desc;
+    pills.push(cPill);
+  }
+  for (const s of active) {
+    const rem = Math.max(0, Number(soloState.skillActiveUntil[s.id]) - now);
+    const mins = String(Math.floor(rem / 60000)).padStart(2, '0');
+    const secs = String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
+    const pill = element('span', `${s.icon} ${s.name} · ${mins}:${secs}`, 'sl-buff-pill');
+    pill.style.setProperty('--buff-color', s.color);
+    pill.title = s.effect;
+    pills.push(pill);
+  }
+  bar.replaceChildren(element('span', 'ACTIVE BUFFS:', 'sl-modal-kicker'), ...pills);
 }
 
 function getEffectiveHunterMpPct() {
@@ -7737,16 +7990,29 @@ function renderSkillsModal() {
   const grid = byId('sl-skills-grid');
   const badge = byId('sl-skills-badge');
   if (!grid) return;
-  const hunterClass = tracker.getHunterClass?.() || 'ASSASSIN';
+  const hunterClass = getActiveHunterClassDisplay();
   const baseClass = getBaseClass(hunterClass);
   const effectiveMp = getEffectiveHunterMpPct();
+  const domFree = isDomainExpanded();
   const now = Date.now();
-  if (badge) badge.textContent = `BASE CLASS: ${baseClass} · MP ${effectiveMp}%`;
+  const combo = evaluateSkillChainCombo(soloState.skillActiveUntil, hunterClass, now);
+  if (badge) {
+    badge.textContent = domFree
+      ? `DOMAIN ACTIVE · 0% MP COST · MP ${effectiveMp}%`
+      : `BASE CLASS: ${baseClass} · MP ${effectiveMp}%`;
+  }
+
+  const comboBanner = element('div', '', `sl-skill-combo-banner${combo.active ? ' is-active' : ''}`);
+  comboBanner.style.setProperty('--combo-color', combo.color);
+  comboBanner.innerHTML = combo.active
+    ? `<strong>⚡ [ 2-SKILL CHAIN ACTIVE ] ${combo.name} · ${combo.jp}</strong><span>${combo.sharedSkill?.name} + ${combo.classSkill?.name} Resonating — ${combo.desc}</span>`
+    : `<strong>◈ 2-SKILL CHAIN RESONANCE: ${combo.name}</strong><span>Cast any Shared Skill (Sprint / Ruler's Authority / Bloodlust) alongside your ${baseClass} Signature Skill to awaken ${combo.desc}!</span>`;
 
   grid.replaceChildren(
+    comboBanner,
     ...ACTIVE_SKILLS.map(skill => {
       const check = canCastSkill(skill, hunterClass);
-      const mpCost = skill.mpCost || 15;
+      const mpCost = domFree ? 0 : (skill.mpCost || 15);
       const enoughMp = effectiveMp >= mpCost;
       const activeUntil = Number(soloState.skillActiveUntil?.[skill.id] || 0);
       const cdUntil = Number(soloState.skillCooldowns?.[skill.id] || 0);
@@ -7760,16 +8026,17 @@ function renderSkillsModal() {
       card.style.setProperty('--item-color', skill.color);
 
       const top = element('div', '', 'sl-skill-top');
+      const costText = domFree ? '0% MP · DOMAIN' : `${mpCost}% MP`;
       const scopeTag = skill.kind === 'shared'
-        ? element('span', `ALL · ${mpCost}% MP`, 'sl-class-lock-pill is-ok')
-        : element('span', check.ok ? `✓ ${baseClass} · ${mpCost}% MP` : `🔒 ${skill.allowedBases.join('/')} ONLY`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
+        ? element('span', `ALL · ${costText}`, 'sl-class-lock-pill is-ok')
+        : element('span', check.ok ? `✓ ${baseClass} · ${costText}` : `🔒 ${skill.allowedBases.join('/')} ONLY`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
       const titleLead = element('strong', '', 'gw-card-title-with-art');
       titleLead.append(createItemArtElement(skill.id, { size: 'md' }), element('span', skill.name));
       top.append(titleLead, scopeTag);
 
       const desc = element('p', skill.effect, 'sl-skill-desc');
 
-      let btnLabel = `⚡ Cast Skill (${mpCost}% MP)`;
+      let btnLabel = domFree ? '⚡ Cast Free (0% MP · Domain)' : `⚡ Cast Skill (${mpCost}% MP)`;
       let blockedReason = '';
       if (!check.ok) {
         btnLabel = `🔒 ${skill.allowedBases.join('/')} Only`;
@@ -7804,10 +8071,14 @@ function renderSkillsModal() {
           return;
         }
         const castAt = Date.now();
+        const activeClsBefore = getActiveHunterClassDisplay();
+        const comboBefore = evaluateSkillChainCombo(soloState.skillActiveUntil, activeClsBefore, castAt).active;
         soloState.skillCooldowns = { ...(soloState.skillCooldowns || {}), [skill.id]: castAt + skill.cooldownMs };
         if (skill.durationMs > 0) {
           soloState.skillActiveUntil = { ...(soloState.skillActiveUntil || {}), [skill.id]: castAt + skill.durationMs };
         }
+        addDomainCharge(20);
+        const comboAfter = evaluateSkillChainCombo(soloState.skillActiveUntil, activeClsBefore, castAt);
         if (skill.id === 'skill-ruler') {
           skillsDialog?.close();
           setActivePage('jobs');
@@ -7831,9 +8102,18 @@ function renderSkillsModal() {
           setGateRankFilter('pay');
         }
         saveSoloState({ sync: true });
-        playSystemChime('levelup');
-        triggerShockwave(skill.color);
-        triggerSystemAlert(`${skill.icon} ${skill.name}`, skill.effect, 'ACTIVE SKILL CAST', { arise: true });
+        if (!comboBefore && comboAfter.active) {
+          addDomainCharge(25);
+          saveSoloState({ sync: true });
+          playSystemChime('evo-fanfare');
+          triggerShockwave(comboAfter.color);
+          announceSystemVoice(`Skill Chain Resonance activated! ${comboAfter.name}!`);
+          triggerSystemAlert(`⚡ ${comboAfter.name}`, `${comboAfter.jp} · ${comboAfter.desc}`, '2-SKILL CHAIN RESONANCE', { arise: true });
+        } else {
+          playSystemChime('levelup');
+          triggerShockwave(skill.color);
+          triggerSystemAlert(`${skill.icon} ${skill.name}`, skill.effect, 'ACTIVE SKILL CAST', { arise: true });
+        }
         renderSkillsModal();
       }, check.ok && !blockedReason ? 'primary' : 'mini-pill is-soft-disabled');
       if (blockedReason) castBtn.setAttribute('aria-disabled', 'true');
@@ -8666,13 +8946,33 @@ lbOptInCheck?.addEventListener('change', () => {
   showToast(soloState.leaderboardOptIn ? 'Visible on Hunters Association Rankings' : 'Hidden from public rankings');
 });
 
-// #9 Ambient Dungeon Synth Drone Toggle
+// #9 & #5 3-Mode Procedural Raid BGM Ostinato Toggle (Off -> Abyss Drone -> Monarch Battle Pulse)
+function syncBgmButton() {
+  if (!ambBtn) return;
+  const mode = soloAudio.getBgmMode?.() || 'off';
+  ambBtn.setAttribute('aria-pressed', String(mode !== 'off'));
+  ambBtn.textContent = mode === 'pulse' ? '🎵 BGM: Raid' : mode === 'drone' ? '🎵 BGM: Abyss' : '🎵 Drone: Off';
+  ambBtn.title =
+    mode === 'pulse'
+      ? 'Monarch Raid Ostinato Pulse active (auto-intensifies in Boss Battles, Domain Expansion & Temple Trials)'
+      : mode === 'drone'
+        ? 'Abyss Dungeon Sub-Drone active (click for Monarch Raid Ostinato Pulse)'
+        : 'Enable Procedural Dungeon BGM (Off → Abyss Drone → Monarch Raid Pulse)';
+}
+syncBgmButton();
 ambBtn?.addEventListener('click', () => {
-  const next = !soloAudio.isAmbienceOn();
-  const active = soloAudio.setAmbience(next);
-  ambBtn.setAttribute('aria-pressed', String(active));
-  ambBtn.textContent = active ? '🎵 Drone: On' : '🎵 Drone: Off';
-  showToast(active ? 'Dungeon Ambient Synth Drone ON' : 'Dungeon Ambient Synth Drone OFF');
+  const next = soloAudio.cycleBgmMode ? soloAudio.cycleBgmMode() : (soloAudio.setAmbience(!soloAudio.isAmbienceOn()) ? 'drone' : 'off');
+  soloState.bgmMode = next;
+  soloAudio.setBattleIntensity?.(isDomainExpanded() || Boolean(prepDialog?.open) || Boolean(byId('sl-cartenon-dialog')?.open));
+  saveSoloState({ sync: false, rerender: false });
+  syncBgmButton();
+  showToast(
+    next === 'pulse'
+      ? '🎵 Monarch Raid Ostinato BGM ON (auto-intensifies in Boss, Domain & Double Dungeon!)'
+      : next === 'drone'
+        ? '🎵 Abyss Dungeon Sub-Drone ON (click again for Monarch Raid Ostinato!)'
+        : '🎵 Dungeon BGM OFF'
+  );
 });
 
 // Admin Sandbox buttons for the new Solo Leveling systems

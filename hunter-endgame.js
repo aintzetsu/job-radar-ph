@@ -333,6 +333,24 @@ export function toJapaneseIsekaiSpeech(rawText = '') {
       romaji: 'Shadou chuushutsu... Okiro, Araizu!',
     };
   }
+  if (/DOMAIN EXPANSION|ULTIMATE DOMAIN/.test(s)) {
+    return {
+      ja: '告。領域展開、発動！十分間、獲得報酬二倍、スキル消費マナゼロ！',
+      romaji: 'Koku. Ryouiki tenkai, hatsudou! Juuppun-kan, kakutoku houshuu nibai, sukiru shouhi mana zero!',
+    };
+  }
+  if (/CARTENON|DOUBLE DUNGEON TRIAL|3 COMMANDMENTS/.test(s)) {
+    return {
+      ja: '告。カルテノン神殿、二重ダンジョンの試練を突破しました！特別な報酬を授与します。',
+      romaji: 'Koku. Karutenon shinden, nijuu danjon no shiren wo toppa shimashita! Tokubetsuna houshuu wo juyo shimasu.',
+    };
+  }
+  if (/CHAIN RESONANCE|CHAIN COMBO/.test(s)) {
+    return {
+      ja: '告。スキル連鎖共鳴、発動！追加報酬と鍵ドロップ率が上昇しました！',
+      romaji: 'Koku. Sukiru rensa kyoumei, hatsudou! Tsuika houshuu to kagi doroppu-ritsu ga joushou shimashita!',
+    };
+  }
   if (/INSTANT DUNGEON/.test(s)) {
     return {
       ja: '告。インスタンスダンジョン開放。シークレットゲートへ突入します。',
@@ -1065,4 +1083,206 @@ export function openDiagnosticsAndRestoreModal({ account, feedsCount = 0, jobsCo
   }
   dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   if (!dlg.open) dlg.showModal();
+}
+
+// ===== #3 Cartenon Temple "Double Dungeon Trial" Mini-Event (Architect's 3 Commandments) =====
+export function buildCartenonTrialQuestions(job = {}) {
+  const title = String(job?.title || 'Remote Specialist').trim();
+  const company = String(job?.company || 'Employer').trim();
+  const blob = `${title} ${job?.location || ''} ${job?.description || ''}`;
+  const isRemote = /\b(?:remote|work from home|wfh|anywhere|distributed|async)\b/i.test(blob);
+  const seed = Array.from(String(job?.id || title)).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const rotate = (arr, shift) => arr.map((_, i) => arr[(i + shift) % arr.length]);
+
+  const q1Opts = rotate(
+    [
+      { label: `${title} @ ${company}`, ok: true },
+      { label: 'Unpaid Door-to-Door Field Canvasser (Commission Only)', ok: false },
+      { label: 'Heavy Forklift Yard Loader (Mandatory Relocation)', ok: false },
+    ],
+    seed % 3
+  );
+  const q2Opts = rotate(
+    [
+      {
+        label: isRemote
+          ? 'Remote / Distributed Gate — Verify PH timezone overlap & async deliverables'
+          : 'On-Site / Hybrid PH Gate — Verify office location & shift schedule',
+        ok: true,
+      },
+      { label: 'Pay an upfront processing fee before reading the job description', ok: false },
+      { label: 'Send an untailored blank file without checking qualifications', ok: false },
+    ],
+    (seed + 1) % 3
+  );
+  const q3Opts = rotate(
+    [
+      { label: 'Weave Missing ATS Keywords Truthfully & Strike While Gate Is Fresh', ok: true },
+      { label: 'Fabricate fake degrees and copy-paste lorem ipsum', ok: false },
+      { label: 'Abandon the Altar without logging or tracking the quest', ok: false },
+    ],
+    (seed + 2) % 3
+  );
+
+  return [
+    {
+      num: 'COMMANDMENT I',
+      law: 'WORSHIP THE SOVEREIGN — IDENTIFY THE TRUE GATE',
+      prompt: 'Which target contract stands before the Altar?',
+      options: q1Opts,
+    },
+    {
+      num: 'COMMANDMENT II',
+      law: 'PRAISE THE SYSTEM — VERIFY TELEMETRY & SAFETY',
+      prompt: 'What is the true tactical reading for this gate?',
+      options: q2Opts,
+    },
+    {
+      num: 'COMMANDMENT III',
+      law: 'PROVE YOUR FAITH — SEAL THE RAID PROTOCOL',
+      prompt: 'How does an Awakened Hunter clear this Double Dungeon?',
+      options: q3Opts,
+    },
+  ];
+}
+
+export function openCartenonTrialModal({ job, alreadyCleared = false, audio = null, onTrialCleared, onOpenForge } = {}) {
+  if (!job) return;
+  const dlg = ensureEndgameModal('sl-cartenon-dialog', 'Cartenon Temple Double Dungeon Trial');
+  const questions = buildCartenonTrialQuestions(job);
+  const picks = [-1, -1, -1];
+  let secondsLeft = 25;
+  let finished = Boolean(alreadyCleared);
+  let timerId = 0;
+
+  const stopTimer = () => {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = 0;
+    }
+  };
+  const closeClean = () => {
+    stopTimer();
+    audio?.setBattleIntensity?.(false);
+    dlg.close();
+  };
+
+  audio?.setBattleIntensity?.(true);
+
+  const render = (statusMsg = '', statusTone = '') => {
+    const allCorrect = questions.every((q, idx) => q.options[picks[idx]]?.ok);
+    const pct = Math.max(0, Math.round((secondsLeft / 25) * 100));
+    dlg.innerHTML = `
+      <div class="sl-console-shell sl-cartenon-shell" style="max-width:740px;">
+        <div class="sl-console-head">
+          <span class="sl-diamond" aria-hidden="true"><span>🌀</span></span>
+          <strong>CARTENON TEMPLE · DOUBLE DUNGEON TRIAL · 神殿の試練</strong>
+          <kbd id="sl-cartenon-timer">${finished ? 'SEAL BROKEN' : `${secondsLeft}S SURVIVAL`}</kbd>
+        </div>
+        <div class="sl-shop-body" style="max-height:74vh;overflow:auto;padding:16px;display:grid;gap:12px;">
+          <div class="sl-cartenon-altar">
+            <div class="sl-cartenon-altar-top">
+              <span class="sl-admin-pill is-mythic">ARCHITECT'S 3 COMMANDMENTS</span>
+              <strong>${(job.title || 'Double Dungeon Gate').replace(/</g, '&lt;')} · ${(job.company || 'Employer').replace(/</g, '&lt;')}</strong>
+            </div>
+            <p style="margin:4px 0 8px;font-size:.8rem;opacity:.88;">Obey all 3 Commandments of the Cartenon Temple Altar before the timer expires to shatter the Hidden Statue Seal for <strong>+25 XP · +30 G · +25% Domain Charge · +1 B-Key</strong>!</p>
+            <div class="sl-cartenon-timer-bar"><div id="sl-cartenon-timer-fill" style="width:${finished ? 100 : pct}%"></div></div>
+          </div>
+          ${statusMsg ? `<div class="sl-cartenon-feedback ${statusTone}">${statusMsg}</div>` : ''}
+          <div style="display:grid;gap:10px;">
+            ${questions.map((q, qi) => `
+              <div class="sl-shop-card sl-cartenon-tablet">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                  <strong style="color:#c084fc;font-size:.8rem;letter-spacing:.08em;">${q.num} · ${q.law}</strong>
+                  <span class="sl-admin-pill">${picks[qi] >= 0 ? (finished && q.options[picks[qi]]?.ok ? '✓ SEALED' : 'SELECTED') : 'AWAITING OATH'}</span>
+                </div>
+                <p style="margin:0 0 8px;font-size:.82rem;">${q.prompt}</p>
+                <div style="display:grid;gap:6px;">
+                  ${q.options.map((opt, oi) => `
+                    <button type="button" class="sl-cartenon-opt${picks[qi] === oi ? ' is-picked' : ''}${finished && opt.ok ? ' is-correct' : ''}" data-q="${qi}" data-o="${oi}" ${finished ? 'disabled' : ''}>
+                      <span>${['I', 'II', 'III'][oi]}. ${opt.label.replace(/</g, '&lt;')}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="sl-console-foot sl-class-foot">
+          ${
+            finished
+              ? `<span class="sl-admin-foot-note">✦ Cartenon Temple Trial Conquered — Double Dungeon blessing unlocked!</span>
+                 <button type="button" class="mini-pill is-highlight" id="sl-cartenon-forge">✨ Open Application Forge</button>
+                 <button type="button" class="primary" id="sl-cartenon-close">Done</button>`
+              : `<span class="sl-admin-foot-note">Select 1 answer on each of the 3 Stone Tablets, then strike the Altar!</span>
+                 ${secondsLeft <= 0 ? `<button type="button" class="mini-pill" id="sl-cartenon-retry">↻ Retry Trial (25s)</button>` : `<button type="button" class="primary" id="sl-cartenon-submit" ${picks.some(p => p < 0) ? 'disabled' : ''}>⚡ Obey 3 Commandments</button>`}
+                 <button type="button" class="mini-pill" id="sl-cartenon-close">Retreat</button>`
+          }
+        </div>
+      </div>`;
+
+    dlg.querySelectorAll('[data-q]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (finished || secondsLeft <= 0) return;
+        const qi = Number(btn.dataset.q);
+        const oi = Number(btn.dataset.o);
+        picks[qi] = oi;
+        audio?.play?.('ping');
+        render();
+      });
+    });
+
+    dlg.querySelector('#sl-cartenon-submit')?.addEventListener('click', () => {
+      if (finished || picks.some(p => p < 0)) return;
+      if (allCorrect) {
+        finished = true;
+        stopTimer();
+        audio?.play?.('evo-fanfare');
+        announceSystemVoice('Cartenon Temple Double Dungeon Trial cleared! Special rewards granted.');
+        onTrialCleared?.(job);
+        render('⚡ SEAL SHATTERED! You survived the Cartenon Temple Double Dungeon Trial (+25 XP · +30 G · +25% Domain · +1 B-Key)!', 'is-win');
+      } else {
+        audio?.play?.('penalty');
+        render('⚠ THE STONE STATUE EYES GLOW CRIMSON — One or more Commandments were broken! Adjust your answers before time runs out!', 'is-err');
+      }
+    });
+
+    dlg.querySelector('#sl-cartenon-retry')?.addEventListener('click', () => {
+      secondsLeft = 25;
+      picks[0] = -1; picks[1] = -1; picks[2] = -1;
+      startCountdown();
+      render();
+    });
+
+    dlg.querySelector('#sl-cartenon-forge')?.addEventListener('click', () => {
+      closeClean();
+      onOpenForge?.(job);
+    });
+    dlg.querySelector('#sl-cartenon-close')?.addEventListener('click', closeClean);
+  };
+
+  const startCountdown = () => {
+    stopTimer();
+    if (finished) return;
+    timerId = setInterval(() => {
+      if (!dlg.open || finished) {
+        stopTimer();
+        return;
+      }
+      secondsLeft = Math.max(0, secondsLeft - 1);
+      const tEl = dlg.querySelector('#sl-cartenon-timer');
+      const fEl = dlg.querySelector('#sl-cartenon-timer-fill');
+      if (tEl) tEl.textContent = secondsLeft > 0 ? `${secondsLeft}S SURVIVAL` : 'TIME EXPIRED';
+      if (fEl) fEl.style.width = `${Math.max(0, Math.round((secondsLeft / 25) * 100))}%`;
+      if (secondsLeft <= 0) {
+        stopTimer();
+        audio?.play?.('penalty');
+        render('⏳ SURVIVAL TIMER EXPIRED — Click "Retry Trial (25s)" to challenge the Architect again!', 'is-err');
+      }
+    }, 1000);
+  };
+
+  render(alreadyCleared ? '✓ You have already conquered this gate’s Cartenon Temple Trial!' : '', alreadyCleared ? 'is-win' : '');
+  if (!dlg.open) dlg.showModal();
+  if (!finished) startCountdown();
 }

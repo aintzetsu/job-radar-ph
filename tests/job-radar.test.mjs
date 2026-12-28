@@ -2476,3 +2476,79 @@ test('Endgame Overdrive Batch (#1, #2, #3, #4, #8, #9, #10, #11): Cutscene Fanfa
     assert.equal(pm.extractedBadge, 'ARISEN');
   }
 });
+
+test('Solo Leveling Immersion Pack (Items 1-6): Class Domain Lore, Monarch Domain Gauge, Cartenon Temple 3-Commandments Trial, 2-Skill Chain Combos, 3-Mode Raid BGM & 7d/14d/30d Streak Chests', async () => {
+  const { getClassDomainMeta } = await import('../gamify.js');
+  const { evaluateSkillChainCombo, evaluateStreakMilestones } = await import('../hunter-arsenal.js');
+  const { createSoloAudio, defaultSoloState, normalizeSoloState } = await import('../solo-system.js');
+  const { buildCartenonTrialQuestions } = await import('../hunter-endgame.js');
+
+  // #1 & #2 Class-faithful Domain Lore & Ultimate Domain Expansion names
+  const shadowDom = getClassDomainMeta('SHADOW MONARCH');
+  assert.equal(shadowDom.darkWord, 'ARISE');
+  assert.equal(shadowDom.lightWord, 'RULER');
+  const mageDom = getClassDomainMeta('MAGE');
+  assert.equal(mageDom.darkWord, 'ARCANE');
+  assert.equal(mageDom.lightWord, 'LUMEN');
+  assert.doesNotMatch(mageDom.ultimateName, /SHADOW/i);
+  const tankDom = getClassDomainMeta('TANK');
+  assert.equal(tankDom.darkWord, 'BASTION');
+
+  // Persisted Domain Gauge, Streak Milestones, Double Dungeon Clears & BGM Mode
+  const def = defaultSoloState('2026-12-28');
+  assert.equal(def.domainCharge, 0);
+  assert.equal(def.bgmMode, 'off');
+  const norm = normalizeSoloState({
+    domainCharge: 135,
+    domainActiveUntil: 1999999999999,
+    claimedStreakMilestones: [7, 14, 99],
+    clearedDoubleDungeons: ['job-1', 'job-1', 'job-2'],
+    bgmMode: 'pulse',
+  }, '2026-12-28');
+  assert.equal(norm.domainCharge, 100);
+  assert.deepEqual(norm.claimedStreakMilestones, [7, 14]);
+  assert.deepEqual(norm.clearedDoubleDungeons, ['job-1', 'job-2']);
+  assert.equal(norm.bgmMode, 'pulse');
+
+  // #3 Cartenon Temple 3-Commandments Question Builder
+  const qs = buildCartenonTrialQuestions({
+    id: 'dd-scale-1',
+    title: 'Remote AI Rubric Evaluator',
+    company: 'Scale AI',
+    location: 'Remote - Philippines',
+    description: 'Work from home async evaluation across Philippine timezone.',
+  });
+  assert.equal(qs.length, 3);
+  for (const q of qs) {
+    assert.equal(q.options.length, 3);
+    assert.equal(q.options.filter(o => o.ok).length, 1, `Expected exactly 1 true Commandment answer on ${q.num}`);
+  }
+
+  // #4 2-Skill Chain Resonance Combos
+  const now = Date.now();
+  const inactiveCombo = evaluateSkillChainCombo({ 'skill-sprint': now + 60000 }, 'MAGE', now);
+  assert.equal(inactiveCombo.active, false);
+  const activeMageCombo = evaluateSkillChainCombo(
+    { 'skill-ruler': now + 60000, 'skill-overclock': now + 90000 },
+    'MAGE',
+    now
+  );
+  assert.equal(activeMageCombo.active, true);
+  assert.equal(activeMageCombo.name, 'ARCANE SINGULARITY CHAIN');
+  assert.ok(activeMageCombo.xpBonusPct >= 20);
+
+  // #5 3-Mode BGM Ostinato Engine API (safe in headless env without AudioContext)
+  const audio = createSoloAudio(() => true);
+  assert.equal(audio.getBgmMode(), 'off');
+  assert.equal(typeof audio.cycleBgmMode, 'function');
+  assert.equal(typeof audio.setBattleIntensity, 'function');
+
+  // #6 7d / 14d / 30d Rune Streak Track & Supply Chests
+  const streakEval = evaluateStreakMilestones({ streakDays: 15, claimedMilestones: [7], streakShields: 2 });
+  assert.equal(streakEval.armored, true);
+  assert.equal(streakEval.progressPct, 50);
+  assert.equal(streakEval.milestones[0].claimed, true);
+  assert.equal(streakEval.milestones[0].claimable, false);
+  assert.equal(streakEval.milestones[1].claimable, true);
+  assert.equal(streakEval.milestones[2].reached, false);
+});

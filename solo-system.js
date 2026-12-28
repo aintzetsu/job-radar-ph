@@ -252,6 +252,11 @@ export function defaultSoloState(todayPht = getPhtDateString()) {
     gearEnhancements: {},
     weaponRunes: {},
     emergencyClaimedDate: '',
+    domainCharge: 0,
+    domainActiveUntil: 0,
+    claimedStreakMilestones: [],
+    clearedDoubleDungeons: [],
+    bgmMode: 'off',
     daily: {
       date: todayPht,
       reviewed: 0,
@@ -313,6 +318,15 @@ export function normalizeSoloState(raw, todayPht = getPhtDateString()) {
     equippedTitle: typeof raw.equippedTitle === 'string' ? raw.equippedTitle.trim().slice(0, 60) : '',
     guildMotto: typeof raw.guildMotto === 'string' ? raw.guildMotto.trim().slice(0, 80) : '',
     guildCrest: typeof raw.guildCrest === 'string' && raw.guildCrest.trim() ? raw.guildCrest.trim().slice(0, 8) : '⚔',
+    domainCharge: Math.max(0, Math.min(100, Math.floor(Number(raw.domainCharge) || 0))),
+    domainActiveUntil: Number.isFinite(Number(raw.domainActiveUntil)) && Number(raw.domainActiveUntil) > 0 ? Number(raw.domainActiveUntil) : 0,
+    claimedStreakMilestones: Array.isArray(raw.claimedStreakMilestones)
+      ? [...new Set(raw.claimedStreakMilestones.map(Number).filter(n => [7, 14, 30].includes(n)))]
+      : [],
+    clearedDoubleDungeons: Array.isArray(raw.clearedDoubleDungeons)
+      ? [...new Set(raw.clearedDoubleDungeons.map(s => String(s).slice(0, 80)).filter(Boolean))].slice(0, 60)
+      : [],
+    bgmMode: ['off', 'drone', 'pulse'].includes(raw.bgmMode) ? raw.bgmMode : 'off',
     towerClaimedFloor: Math.max(0, Math.min(100, Math.floor(Number(raw.towerClaimedFloor) || 0))),
     gearEnhancements: (() => {
       if (!raw.gearEnhancements || typeof raw.gearEnhancements !== 'object') return {};
@@ -529,48 +543,127 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
     } catch {}
   }
 
-  function setAmbience(enabled) {
-    ambOn = Boolean(enabled);
-    if (!ambOn) {
-      if (ambNodes) {
-        try {
-          ambNodes.osc1.stop();
-          ambNodes.osc2.stop();
-          ambNodes.lfo.stop();
-        } catch {}
-        ambNodes = null;
-      }
-      if (ambCtx) {
-        ambCtx.close().catch(() => {});
-        ambCtx = null;
-      }
-      return false;
+  let bgmMode = 'off';
+  let battleIntensity = false;
+  let pulseTimer = 0;
+  let pulseStep = 0;
+
+  function stopBgmNodes() {
+    if (pulseTimer) {
+      clearInterval(pulseTimer);
+      pulseTimer = 0;
     }
+    if (ambNodes) {
+      try {
+        ambNodes.osc1?.stop?.();
+        ambNodes.osc2?.stop?.();
+        ambNodes.lfo?.stop?.();
+      } catch {}
+      ambNodes = null;
+    }
+    if (ambCtx) {
+      ambCtx.close().catch(() => {});
+      ambCtx = null;
+    }
+  }
+
+  function schedulePulseStep() {
+    if (!ambCtx || bgmMode !== 'pulse') return;
+    try {
+      if (ambCtx.state === 'suspended') ambCtx.resume().catch(() => {});
+      const now = ambCtx.currentTime;
+      // Dark D-minor Monarch Ostinato Riff (D2, D2, F2, A2, Bb2, A2, G2, A2)
+      const riff = [73.42, 73.42, 87.31, 110.0, 116.54, 110.0, 98.0, 110.0];
+      const freq = riff[pulseStep % riff.length];
+      const osc = ambCtx.createOscillator();
+      const filter = ambCtx.createBiquadFilter();
+      const g = ambCtx.createGain();
+      osc.type = battleIntensity ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(battleIntensity ? 760 : 340, now);
+      filter.frequency.exponentialRampToValueAtTime(140, now + 0.19);
+      const peak = battleIntensity ? 0.036 : 0.024;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(ambCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.22);
+
+      // Downbeat 808 Raid Thump + High-Intensity Sovereign Brass Harmonic
+      if (pulseStep % 4 === 0) {
+        const kick = ambCtx.createOscillator();
+        const kg = ambCtx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(battleIntensity ? 112 : 92, now);
+        kick.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+        kg.gain.setValueAtTime(battleIntensity ? 0.055 : 0.032, now);
+        kg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        kick.connect(kg);
+        kg.connect(ambCtx.destination);
+        kick.start(now);
+        kick.stop(now + 0.19);
+      }
+      if (battleIntensity && pulseStep % 2 === 0) {
+        const lead = ambCtx.createOscillator();
+        const lg = ambCtx.createGain();
+        const leadNotes = [293.66, 349.23, 440.0, 466.16];
+        lead.type = 'triangle';
+        lead.frequency.setValueAtTime(leadNotes[(pulseStep / 2) % leadNotes.length], now);
+        lg.gain.setValueAtTime(0.014, now);
+        lg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        lead.connect(lg);
+        lg.connect(ambCtx.destination);
+        lead.start(now);
+        lead.stop(now + 0.19);
+      }
+      pulseStep = (pulseStep + 1) % 16;
+    } catch {}
+  }
+
+  function startPulseTimer() {
+    if (pulseTimer) clearInterval(pulseTimer);
+    if (bgmMode !== 'pulse') return;
+    const stepMs = battleIntensity ? 195 : 235;
+    schedulePulseStep();
+    pulseTimer = setInterval(schedulePulseStep, stepMs);
+  }
+
+  function setBgmMode(nextMode = 'off') {
+    const clean = ['off', 'drone', 'pulse'].includes(nextMode) ? nextMode : 'off';
+    stopBgmNodes();
+    bgmMode = clean;
+    ambOn = clean !== 'off';
+    if (clean === 'off') return 'off';
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) {
+        bgmMode = 'off';
         ambOn = false;
-        return false;
+        return 'off';
       }
       ambCtx = new AudioCtx();
       const master = ambCtx.createGain();
-      master.gain.value = 0.022;
+      master.gain.value = clean === 'pulse' ? 0.016 : 0.022;
       const filter = ambCtx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 210;
+      filter.frequency.value = clean === 'pulse' ? 190 : 210;
 
       const osc1 = ambCtx.createOscillator();
       osc1.type = 'sine';
-      osc1.frequency.value = 55; // Deep A1 dungeon hum
+      osc1.frequency.value = clean === 'pulse' ? 36.71 : 55; // D1 / A1 sub bed
       const osc2 = ambCtx.createOscillator();
       osc2.type = 'triangle';
-      osc2.frequency.value = 82.41; // E2 fifth drone
+      osc2.frequency.value = clean === 'pulse' ? 73.42 : 82.41;
 
       const lfo = ambCtx.createOscillator();
       lfo.type = 'sine';
-      lfo.frequency.value = 0.18;
+      lfo.frequency.value = 0.2;
       const lfoGain = ambCtx.createGain();
-      lfoGain.gain.value = 65;
+      lfoGain.gain.value = 60;
       lfo.connect(lfoGain);
       lfoGain.connect(filter.frequency);
 
@@ -582,17 +675,45 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
       osc2.start();
       lfo.start();
       ambNodes = { osc1, osc2, lfo, master };
-      return true;
+      if (clean === 'pulse') {
+        pulseStep = 0;
+        startPulseTimer();
+      }
+      return clean;
     } catch {
+      bgmMode = 'off';
       ambOn = false;
-      return false;
+      return 'off';
     }
+  }
+
+  function cycleBgmMode() {
+    const order = ['off', 'drone', 'pulse'];
+    const next = order[(order.indexOf(bgmMode) + 1) % order.length];
+    return setBgmMode(next);
+  }
+
+  function setBattleIntensity(high) {
+    const next = Boolean(high);
+    if (battleIntensity === next) return;
+    battleIntensity = next;
+    if (bgmMode === 'pulse' && ambCtx) {
+      startPulseTimer();
+    }
+  }
+
+  function setAmbience(enabled) {
+    return setBgmMode(enabled ? 'drone' : 'off') !== 'off';
   }
 
   return {
     play,
     setAmbience,
     isAmbienceOn: () => ambOn,
+    getBgmMode: () => bgmMode,
+    setBgmMode,
+    cycleBgmMode,
+    setBattleIntensity,
   };
 }
 

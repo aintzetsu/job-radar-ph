@@ -10660,3 +10660,255 @@ html.is-privacy-blur .tracker-notes:focus {
   font-size: 0.77rem;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   ITEMS 1-6: Class Domain Quote, 0-100% Monarch Domain Gauge, 2-Skill Chain
+   Resonance Banner, Cartenon Temple Trial & 7d/14d/30d Rune Streak Chests
+   ========================================================================== */
+
+body.is-domain-expanded::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  pointer-events: none;
+  border: 2px solid color-mix(in srgb, var(--domain-color, #a855f7) 72%, #ffffff);
+  box-shadow:
+    inset 0 0 42px -10px color-mix(in srgb, var(--domain-color, #a855f7) 58%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--domain-color, #a855f7) 35%, transparent);
+  animation: slDomainBorderPulse 2.2s ease-in-out infinite;
+}
+@keyframes slDomainBorderPulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.sl-domain-quote-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 11px;
+  margin-top: 6px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--domain-color, #38bdf8) 42%, rgba(148, 163, 184, 0.2));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--domain-color, #38bdf8) 12%, rgba(6, 12, 28, 0.88)), rgba(4, 9, 22, 0.92));
+  font-size: 0.75rem;
+}
+[data-theme="light"] .sl-domain-quote-bar {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--domain-color, #38bdf8) 10%, #ffffff), #f8fafc);
+}
+.sl-domain-quote-tag {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--domain-color, #38bdf8);
+}
+.sl-domain-quote-txt {
+  font-style: italic;
+  opacity: 0.86;
+}
+
+.sl-domain-gauge-box,
+.sl-streak-track-box {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(6, 13, 30, 0.72);
+}
+[data-theme="light"] .sl-domain-gauge-box,
+[data-theme="light"] .sl-streak-track-box {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.sl-domain-gauge-box.is-ready,
+.sl-domain-gauge-box.is-expanded {
+  border-color: color-mix(in srgb, var(--domain-color, #a855f7) 78%, #fde047);
+  box-shadow: 0 0 22px -6px color-mix(in srgb, var(--domain-color, #a855f7) 65%, transparent);
+}
+.sl-domain-gauge-head,
+.sl-streak-track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.76rem;
+}
+.sl-domain-gauge-pct,
+.sl-streak-shield-pill {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+.sl-streak-shield-pill.is-armored {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+[data-theme="light"] .sl-streak-shield-pill.is-armored {
+  color: #0369a1;
+  background: #e0f2fe;
+}
+.sl-domain-track,
+.sl-streak-rail {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+[data-theme="light"] .sl-domain-track,
+[data-theme="light"] .sl-streak-rail {
+  background: rgba(15, 23, 42, 0.08);
+}
+.sl-domain-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--domain-color, #a855f7), #38bdf8, #fde047);
+  box-shadow: 0 0 12px var(--domain-color, #a855f7);
+  transition: width 260ms ease;
+}
+.sl-streak-rail-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f97316, #fbbf24, #fde047);
+  transition: width 260ms ease;
+}
+.sl-domain-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.sl-streak-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sl-streak-node {
+  flex: 1 1 150px;
+  justify-content: center;
+  font-size: 0.72rem !important;
+}
+.sl-streak-node.is-claimed {
+  opacity: 0.72;
+  border-color: rgba(16, 185, 129, 0.45) !important;
+}
+
+/* 2-Skill Chain Resonance Banner inside Skills Modal */
+.sl-skill-combo-banner {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 3px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--combo-color, #a855f7) 55%, rgba(148, 163, 184, 0.3));
+  background: rgba(8, 15, 32, 0.75);
+  font-size: 0.78rem;
+}
+.sl-skill-combo-banner.is-active {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--combo-color, #a855f7) 85%, #fde047);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--combo-color, #a855f7) 22%, rgba(8, 15, 32, 0.92)), rgba(12, 18, 38, 0.95));
+  box-shadow: 0 0 24px -6px var(--combo-color, #a855f7);
+}
+[data-theme="light"] .sl-skill-combo-banner {
+  background: #f8fafc;
+}
+.sl-skill-combo-banner strong {
+  color: color-mix(in srgb, var(--combo-color, #a855f7) 80%, #ffffff);
+  letter-spacing: 0.04em;
+}
+[data-theme="light"] .sl-skill-combo-banner strong {
+  color: #1e1b4b;
+}
+
+/* Cartenon Temple Double Dungeon Trial */
+.sl-cartenon-altar {
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  background: radial-gradient(circle at 20% 20%, rgba(168, 85, 247, 0.22), rgba(7, 13, 28, 0.94));
+}
+[data-theme="light"] .sl-cartenon-altar {
+  background: linear-gradient(135deg, #faf5ff, #eff6ff);
+}
+.sl-cartenon-altar-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sl-cartenon-timer-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  overflow: hidden;
+}
+.sl-cartenon-timer-bar > div {
+  height: 100%;
+  background: linear-gradient(90deg, #f43f5e, #c084fc, #38bdf8);
+  transition: width 250ms linear;
+}
+.sl-cartenon-opt {
+  width: 100%;
+  text-align: left;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(6, 13, 30, 0.78);
+  color: var(--ink);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+[data-theme="light"] .sl-cartenon-opt {
+  background: #ffffff;
+}
+.sl-cartenon-opt:hover:not(:disabled) {
+  border-color: #c084fc;
+}
+.sl-cartenon-opt.is-picked {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+}
+.sl-cartenon-opt.is-correct {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.18);
+}
+.sl-cartenon-feedback {
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.sl-cartenon-feedback.is-win {
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+}
+.sl-cartenon-feedback.is-err {
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.15);
+  color: #fda4af;
+}
+[data-theme="light"] .sl-cartenon-feedback.is-win {
+  color: #065f46;
+  background: #d1fae5;
+}
+[data-theme="light"] .sl-cartenon-feedback.is-err {
+  color: #9f1239;
+  background: #ffe4e6;
+}

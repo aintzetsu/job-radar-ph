@@ -2309,3 +2309,104 @@ export function getClassPatrolMeta(hunterClass = 'ASSASSIN') {
   };
   return BY_BASE[base] || BY_BASE.ASSASSIN;
 }
+
+/** #1 & #2 Class-Faithful Sovereign Domain Lore, Theme Toggle Words, Quotes & Ultimate Domain Expansion Metadata. */
+export function getClassDomainMeta(hunterClass = 'ASSASSIN') {
+  if (isShadowMonarchClass(hunterClass)) {
+    return {
+      isShadow: true,
+      darkWord: 'ARISE',
+      lightWord: 'RULER',
+      darkDomain: 'Shadow Monarch Domain',
+      lightDomain: "Ruler's Radiance",
+      ultimateName: "MONARCH'S SHADOW DOMAIN",
+      ultimateJp: '領域展開 · 影の君主',
+      battleCry: 'ARISE FROM THE ETERNAL ABYSS!',
+      systemQuote: 'The Shadow Sovereign commands an undying legion atop every cleared gate.',
+      color: '#a855f7',
+      icon: '🌑',
+    };
+  }
+  const base = getBaseClass(hunterClass);
+  const BY_BASE = {
+    ASSASSIN: {
+      isShadow: false,
+      darkWord: 'STEALTH',
+      lightWord: 'VEIL',
+      darkDomain: 'Phantom Eclipse Domain',
+      lightDomain: 'Daybreak Veil',
+      ultimateName: 'PHANTOM ECLIPSE DOMAIN',
+      ultimateJp: '領域展開 · 幻影暗殺',
+      battleCry: 'STRIKE FROM UNSEEN SHADOWS!',
+      systemQuote: 'One silent strike claims the contract before rivals even detect the gate.',
+      color: '#38bdf8',
+      icon: '🗡️',
+    },
+    MAGE: {
+      isShadow: false,
+      darkWord: 'ARCANE',
+      lightWord: 'LUMEN',
+      darkDomain: 'Astral Singularity Domain',
+      lightDomain: 'Luminous Archive',
+      ultimateName: 'ASTRAL SINGULARITY DOMAIN',
+      ultimateJp: '領域展開 · 星界特異点',
+      battleCry: 'REWRITE EVERY RUNE IN THE SYSTEM!',
+      systemQuote: 'Infinite mana circuits decode every rubric and bend the System to your intellect.',
+      color: '#818cf8',
+      icon: '🔮',
+    },
+    FIGHTER: {
+      isShadow: false,
+      darkWord: 'WRATH',
+      lightWord: 'VALOR',
+      darkDomain: 'Dragon Crucible Domain',
+      lightDomain: 'Solar Valor Arena',
+      ultimateName: "DRAGON EMPEROR'S CRUCIBLE",
+      ultimateJp: '領域展開 · 龍帝灼熱',
+      battleCry: 'SHATTER EVERY GATE HEAD-ON!',
+      systemQuote: 'Relentless frontline momentum crushes hesitation and forces every arena open.',
+      color: '#f97316',
+      icon: '🔥',
+    },
+    TANK: {
+      isShadow: false,
+      darkWord: 'BASTION',
+      lightWord: 'AEGIS',
+      darkDomain: 'Immortal Citadel Domain',
+      lightDomain: 'Radiant Aegis Bastion',
+      ultimateName: 'IMMORTAL IRON CITADEL',
+      ultimateJp: '領域展開 · 不滅鉄壁',
+      battleCry: 'UNBREAKABLE FORTRESS, HOLD THE LINE!',
+      systemQuote: 'No rejection or marathon hunt can dent an Immortal Citadel garrison.',
+      color: '#10b981',
+      icon: '🛡️',
+    },
+    HEALER: {
+      isShadow: false,
+      darkWord: 'HALO',
+      lightWord: 'GRACE',
+      darkDomain: 'Starlight Sanctuary Domain',
+      lightDomain: 'Brilliant Light Grace',
+      ultimateName: 'SANCTUARY OF BRILLIANT LIGHT',
+      ultimateJp: '領域展開 · 光輝聖域',
+      battleCry: 'ILLUMINATE EVERY ALLIANCE!',
+      systemQuote: 'Radiant grace turns cold outreach into trusted allies and lasting offers.',
+      color: '#fbbf24',
+      icon: '✨',
+    },
+    RANGER: {
+      isShadow: false,
+      darkWord: 'PROWL',
+      lightWord: 'HAWK',
+      darkDomain: 'Apex Wilds Domain',
+      lightDomain: 'Hawk-Eye Horizon',
+      ultimateName: 'APEX WILDS HUNTING GROUND',
+      ultimateJp: '領域展開 · 獣王猟場',
+      battleCry: 'LOCK SIGHTS — ZERO-MISS VOLLEY!',
+      systemQuote: 'From miles beyond the gate, the Apex Marksman claims the highest bounty first.',
+      color: '#22c55e',
+      icon: '🏹',
+    },
+  };
+  return BY_BASE[base] || BY_BASE.ASSASSIN;
+}

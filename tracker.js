@@ -2,7 +2,7 @@ import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp 
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
 import { renderClassArtHtml, renderCommanderCrestHtml } from './gatework-visuals.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassPatrolMeta, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META, xpToLevel } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassDomainMeta, getClassPatrolMeta, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META, xpToLevel } from './gamify.js';
 import { getQuestCrmMeta, INTERVIEW_SUBROUNDS, openPhOfferComparatorModal, openWeeklyRetroAndFunnelModal, REJECTION_REASONS, saveQuestCrmMeta } from './ph-comp-engine.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
@@ -1931,6 +1931,11 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       statusTabBody.append(evoCard, bossMeter);
     }
 
+    const domainMeta = getClassDomainMeta(stageVis.name || hunterClass);
+    const domainQuoteEl = element('div', 'sl-domain-quote-bar');
+    domainQuoteEl.style.setProperty('--domain-color', domainMeta.color);
+    domainQuoteEl.innerHTML = `<span class="sl-domain-quote-tag">${domainMeta.icon} ${domainMeta.ultimateName} · ${domainMeta.ultimateJp}</span><span class="sl-domain-quote-txt">“${domainMeta.systemQuote}”</span>`;
+
     rankInfo.append(
       idGrid,
       rankHead,
@@ -1941,6 +1946,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       statVisualRow,
       statusTabsBar,
       statusTabBody,
+      domainQuoteEl,
       element('small', 'tracker-note', `${rankStats.rank.perk} · +2 Applied · +3 Outreach · +8 Interview · +20 Offer · +1/day Streak`)
     );
     const rankTop = element('div', 'tracker-rank-top');

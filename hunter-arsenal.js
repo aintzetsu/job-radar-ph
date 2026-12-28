@@ -3,7 +3,7 @@
  * Dungeon Keys & Jeju Island Weekly Raid Engine (hunter-arsenal.js)
  */
 
-import { getBaseClass } from './gamify.js';
+import { getBaseClass, isShadowMonarchClass } from './gamify.js';
 
 /**
  * #2 Equippable Weapons, Armor & Accessories.
@@ -148,7 +148,7 @@ export function computeGearBonuses(equipped = {}, hunterClass = 'ASSASSIN') {
 export const ACTIVE_SKILLS = [
   // Shared System Skills
   { id: 'skill-sprint', name: 'SPRINT', icon: '⚡', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 20 * 60 * 1000, color: '#38bdf8', effect: '15m Speed Raid: +4 bonus Gold on every Dungeon Gate applied! (Req: 15% MP)' },
-  { id: 'skill-ruler', name: "RULER'S AUTHORITY", icon: '👑', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 0, cooldownMs: 3 * 60 * 1000, color: '#fbbf24', effect: 'Telekinetically pulls & focuses your top S/A-Rank matching gates immediately! (Req: 15% MP)' },
+  { id: 'skill-ruler', name: "RULER'S AUTHORITY", icon: '👑', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 10 * 60 * 1000, cooldownMs: 3 * 60 * 1000, color: '#fbbf24', effect: '10m Telekinetic Lock: Pulls & focuses top S/A-Rank matching gates and links 2-Skill Chain Combos! (Req: 15% MP)' },
   { id: 'skill-bloodlust', name: 'BLOODLUST', icon: '🩸', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 5 * 60 * 1000, color: '#f43f5e', effect: 'Exposes ghost/caution jobs in crimson pulse & sharpens S-Rank gate contrast. (Req: 15% MP)' },
 
   // Class-Exclusive Signature Active Skills
@@ -368,5 +368,139 @@ export function computeKamishGuildRaidState({
     milestoneReady,
     claimed,
     topGuilds: contributors.slice(0, 3),
+  };
+}
+
+/** #4 2-Skill Chain Resonance Combos (Shared Skill + Class Signature Skill active simultaneously). */
+export const CLASS_CHAIN_COMBOS = {
+  SHADOW: {
+    id: 'chain-shadow-eclipse',
+    name: 'ECLIPSE MONARCH OVERDRIVE',
+    jp: '連鎖共鳴 · 影王双撃',
+    icon: '🌑',
+    color: '#c084fc',
+    xpBonusPct: 20,
+    goldBonusPct: 20,
+    keyDropChancePct: 35,
+    desc: '+20% Bonus XP · +20% Gold · 35% Bonus Key Drop on Applied Gates',
+  },
+  ASSASSIN: {
+    id: 'chain-phantom-blitz',
+    name: 'PHANTOM BLITZ CHAIN',
+    jp: '連鎖共鳴 · 閃光連撃',
+    icon: '🗡️',
+    color: '#38bdf8',
+    xpBonusPct: 16,
+    goldBonusPct: 18,
+    keyDropChancePct: 35,
+    desc: '+16% Bonus XP · +18% Gold · 35% Bonus Key Drop on Applied Gates',
+  },
+  MAGE: {
+    id: 'chain-arcane-singularity',
+    name: 'ARCANE SINGULARITY CHAIN',
+    jp: '連鎖共鳴 · 魔導融合',
+    icon: '🔮',
+    color: '#818cf8',
+    xpBonusPct: 22,
+    goldBonusPct: 15,
+    keyDropChancePct: 35,
+    desc: '+22% Bonus XP · +15% Gold · 35% Bonus Key Drop on Applied Gates',
+  },
+  FIGHTER: {
+    id: 'chain-dragon-fury',
+    name: 'DRAGON FURY OVERDRIVE',
+    jp: '連鎖共鳴 · 龍撃乱舞',
+    icon: '🔥',
+    color: '#f97316',
+    xpBonusPct: 16,
+    goldBonusPct: 22,
+    keyDropChancePct: 35,
+    desc: '+16% Bonus XP · +22% Gold · 35% Bonus Key Drop on Applied Gates',
+  },
+  TANK: {
+    id: 'chain-immovable-aegis',
+    name: 'IMMOVABLE AEGIS CHAIN',
+    jp: '連鎖共鳴 · 絶対防壁',
+    icon: '🛡️',
+    color: '#10b981',
+    xpBonusPct: 15,
+    goldBonusPct: 18,
+    keyDropChancePct: 35,
+    desc: '+15% Bonus XP · +18% Gold · 35% Bonus Key Drop on Applied Gates',
+  },
+  HEALER: {
+    id: 'chain-seraphim-halo',
+    name: 'SERAPHIM HALO CHAIN',
+    jp: '連鎖共鳴 · 聖光共鳴',
+    icon: '✨',
+    color: '#fbbf24',
+    xpBonusPct: 16,
+    goldBonusPct: 22,
+    keyDropChancePct: 35,
+    desc: '+16% Bonus XP · +22% Gold · 35% Bonus Key Drop on Applied Gates',
+  },
+  RANGER: {
+    id: 'chain-tempest-deadeye',
+    name: 'TEMPEST DEADEYE CHAIN',
+    jp: '連鎖共鳴 · 疾風狙撃',
+    icon: '🏹',
+    color: '#22d3ee',
+    xpBonusPct: 18,
+    goldBonusPct: 18,
+    keyDropChancePct: 35,
+    desc: '+18% Bonus XP · +18% Gold · 35% Bonus Key Drop on Applied Gates',
+  },
+};
+
+export function evaluateSkillChainCombo(skillActiveUntil = {}, hunterClass = 'ASSASSIN', nowMs = Date.now()) {
+  const base = getBaseClass(hunterClass);
+  const def = isShadowMonarchClass(hunterClass) ? CLASS_CHAIN_COMBOS.SHADOW : (CLASS_CHAIN_COMBOS[base] || CLASS_CHAIN_COMBOS.ASSASSIN);
+  const activeShared = ACTIVE_SKILLS.find(
+    s => s.kind === 'shared' && Number(skillActiveUntil?.[s.id] || 0) > nowMs
+  );
+  const activeClassSkill = ACTIVE_SKILLS.find(
+    s => s.kind === 'class' && s.allowedBases.includes(base) && Number(skillActiveUntil?.[s.id] || 0) > nowMs
+  );
+  const active = Boolean(activeShared && activeClassSkill);
+  const expiresAt = active
+    ? Math.min(Number(skillActiveUntil[activeShared.id]), Number(skillActiveUntil[activeClassSkill.id]))
+    : 0;
+  return {
+    ...def,
+    baseClass: base,
+    active,
+    sharedSkill: activeShared || null,
+    classSkill: activeClassSkill || null,
+    expiresAt,
+  };
+}
+
+/** #6 7-Day, 14-Day & 30-Day Rune Streak Track & Sovereign Supply Chests. */
+export const STREAK_MILESTONES = [
+  { days: 7, id: 'streak-7', name: '7D Vanguard Chest', short: '7D Chest', icon: '🔥', gold: 60, xp: 20, keyRank: 'B', color: '#38bdf8' },
+  { days: 14, id: 'streak-14', name: '14D Monarch Chest', short: '14D Chest', icon: '⚡', gold: 140, xp: 45, keyRank: 'A', color: '#a855f7' },
+  { days: 30, id: 'streak-30', name: '30D Sovereign Chest', short: '30D Chest', icon: '👑', gold: 350, xp: 100, keyRank: 'S', color: '#fbbf24' },
+];
+
+export function evaluateStreakMilestones({ streakDays = 0, claimedMilestones = [], streakShields = 0 } = {}) {
+  const days = Math.max(0, Math.floor(Number(streakDays) || 0));
+  const shields = Math.max(0, Math.floor(Number(streakShields) || 0));
+  const claimedSet = new Set((Array.isArray(claimedMilestones) ? claimedMilestones : []).map(Number));
+  const milestones = STREAK_MILESTONES.map(m => {
+    const reached = days >= m.days;
+    const claimed = claimedSet.has(m.days);
+    return {
+      ...m,
+      reached,
+      claimed,
+      claimable: reached && !claimed,
+    };
+  });
+  return {
+    streakDays: days,
+    streakShields: shields,
+    armored: shields > 0,
+    progressPct: Math.min(100, Math.round((days / 30) * 100)),
+    milestones,
   };
 }

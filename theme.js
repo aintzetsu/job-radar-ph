@@ -11,12 +11,23 @@
     function applyTheme(theme) {
       root.dataset.theme = theme;
       const dark = theme === 'dark';
+      const dm = window.__gateworkDomainMeta || {
+        darkWord: 'ARISE',
+        lightWord: 'RULER',
+        darkDomain: 'Shadow Monarch Domain',
+        lightDomain: "Ruler's Radiance",
+      };
+      const starsEl = toggle.querySelector('.theme-stars');
+      const cloudsEl = toggle.querySelector('.theme-clouds');
+      if (starsEl) starsEl.textContent = dm.darkWord || 'ARISE';
+      if (cloudsEl) cloudsEl.textContent = dm.lightWord || 'RULER';
       toggle.setAttribute('aria-pressed', String(dark));
-      toggle.setAttribute('aria-label', dark ? 'ARISE · Shadow Monarch Domain (Dark mode)' : "RULER · Ruler's Radiance (Light mode)");
+      toggle.setAttribute('aria-label', dark ? `${dm.darkWord} · ${dm.darkDomain} (Dark mode)` : `${dm.lightWord} · ${dm.lightDomain} (Light mode)`);
       toggle.title = dark
-        ? "⚡ ARISE — Shadow Monarch Domain active (click for Ruler's Radiance Light mode)"
-        : "✦ RULER — Ruler's Radiance active (click to ARISE into Shadow Monarch Dark mode)";
+        ? `⚡ ${dm.darkWord} — ${dm.darkDomain} active (click for ${dm.lightDomain} Light mode)`
+        : `✦ ${dm.lightWord} — ${dm.lightDomain} active (click for ${dm.darkDomain} Dark mode)`;
     }
+    window.__refreshGateworkThemeToggle = () => applyTheme(root.dataset.theme || 'dark');
 
     function setTheme(theme, { silent = false } = {}) {
       const next = theme === 'light' ? 'light' : 'dark';
