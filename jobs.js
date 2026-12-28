@@ -1409,9 +1409,16 @@ function keywordScoreSingle(job, keyword, searchScope) {
   }
   const title = job.title.toLowerCase();
   const content = job.description.toLowerCase();
-  if (title.includes(stripped.toLowerCase())) return 16;
-  if (stripped.length >= 3 && String(job.company || '').toLowerCase().includes(stripped.toLowerCase())) return 8;
-  const known = roleGroups.find(([label]) => label.toLowerCase() === stripped.toLowerCase());
+  const lowStripped = stripped.toLowerCase();
+  if (/^(?:or|and|not)$/i.test(lowStripped)) return phrases.length ? 14 : 0;
+  const escStripped = lowStripped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const boundaryRe =
+    lowStripped.length <= 3
+      ? new RegExp(`(?:^|[^\\p{L}\\p{N}])${escStripped}(?=$|[^\\p{L}\\p{N}])`, 'iu')
+      : new RegExp(`(?:^|[^\\p{L}\\p{N}])${escStripped}`, 'iu');
+  if (boundaryRe.test(title)) return 16;
+  if (lowStripped.length >= 3 && boundaryRe.test(String(job.company || ''))) return 8;
+  const known = roleGroups.find(([label]) => label.toLowerCase() === lowStripped);
   if (known) {
     if (groupCount(title, known[1])) return 12;
     if (groupCount(content, known[1])) return 4;
@@ -1826,25 +1833,37 @@ export function detectAtsPlatformTip(job) {
 }
 
 export function extractSearchSnippet(description, rawQuery) {
-  const cleaned = String(rawQuery || '')
+  const plain = String(description || '').replace(/\s+/g, ' ').trim();
+  if (!plain) return null;
+  const branches = String(rawQuery || '')
     .replace(/(?:^|\s)-[a-z0-9+#._-]+/gi, ' ')
     .replace(/"/g, ' ')
     .replace(/\*/g, '')
-    .split(/\s+OR\s+/i)[0]
-    .trim();
-  if (!cleaned || cleaned.length < 2) return null;
-  const term = cleaned.split(/\s+/).find(w => w.length >= 3) || cleaned;
-  const plain = String(description || '').replace(/\s+/g, ' ').trim();
-  if (!plain) return null;
-  const idx = plain.toLowerCase().indexOf(term.toLowerCase());
-  if (idx < 0) return null;
-  const start = Math.max(0, idx - 42);
-  const end = Math.min(plain.length, idx + term.length + 58);
-  return {
-    prefix: (start > 0 ? '…' : '') + plain.slice(start, idx),
-    match: plain.slice(idx, idx + term.length),
-    suffix: plain.slice(idx + term.length, end) + (end < plain.length ? '…' : ''),
-  };
+    .split(/\s+OR\s+/i)
+    .map(b => b.trim())
+    .filter(Boolean);
+  if (!branches.length) return null;
+  const skipNoise = new Set(['or', 'and', 'not', 'the', 'for', 'with']);
+  for (const branch of branches) {
+    const candidates = branch
+      .split(/[\s,/|&()]+/)
+      .map(w => w.trim())
+      .filter(w => w.length >= 3 && !skipNoise.has(w.toLowerCase()));
+    for (const term of candidates) {
+      const esc = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = new RegExp(`(?:^|[^\\p{L}\\p{N}])(${esc})`, 'iu').exec(plain);
+      if (!m) continue;
+      const idx = m.index + (m[0].length - m[1].length);
+      const start = Math.max(0, idx - 42);
+      const end = Math.min(plain.length, idx + term.length + 58);
+      return {
+        prefix: (start > 0 ? '…' : '') + plain.slice(start, idx),
+        match: plain.slice(idx, idx + term.length),
+        suffix: plain.slice(idx + term.length, end) + (end < plain.length ? '…' : ''),
+      };
+    }
+  }
+  return null;
 }
 
 export function autoParsePastedPosting(rawText) {
@@ -2191,7 +2210,11 @@ export function selectJobs(
       }).trim();
   const alternatives = isRegexKw
     ? [cleanedKeyword]
-    : cleanedKeyword.split(/\s+OR\s+/).map(term => term.trim()).filter(Boolean);
+    : cleanedKeyword
+        .replace(/^(?:OR|AND)\s+|\s+(?:OR|AND)$/gi, '')
+        .split(/\s+OR\s+/i)
+        .map(term => term.replace(/^(?:OR|AND)\s+|\s+(?:OR|AND)$/gi, '').trim())
+        .filter(term => term && !/^(?:or|and|not)$/i.test(term));
   const excludeTerms = [
     ...inlineExcludes,
     ...String(exclude || '')

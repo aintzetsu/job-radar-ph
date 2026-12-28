@@ -1306,6 +1306,19 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       keysBtn.addEventListener('click', () => onOpenKeys());
       sysDock.append(keysBtn);
     }
+    for (const [label, domId, tip] of [
+      ['🔨 Anvil', 'sl-anvil-btn', 'Blacksmith Rune Anvil (+1..+5 Gear & Weapon Runes)'],
+      ['🪙 Shop', 'sl-shop-btn', 'System Shop & Hunter Gold Inventory'],
+      ['🏅 Titles', 'sl-titles-btn', '25 Hunter Titles Codex & 5-Stage Constellation'],
+      ['🏰 Tower', 'sl-tower-btn', 'Demon Castle 100-Floor Career Tower'],
+      ['🏆 Rankings', 'sl-ranks-btn', 'Hunters Association Global & Guild Rankings'],
+    ]) {
+      const extraBtn = element('button', 'sl-quick-mod-btn', label);
+      extraBtn.type = 'button';
+      extraBtn.title = tip;
+      extraBtn.addEventListener('click', () => document.getElementById(domId)?.click());
+      sysDock.append(extraBtn);
+    }
 
     rankHead.append(
       gradeEl,
@@ -1322,7 +1335,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const interviewCount = entries.filter(e => e.status === 'Interviewing' || e.status === 'Offer').length;
     const offerCount = entries.filter(e => e.status === 'Offer').length;
     const intStat = appliedCount ? Math.round((interviewCount / appliedCount) * 100) : 0;
-    const totalStatPts = hunterLevel * 3;
+    const totalStatPts = Math.max(0, (hunterLevel - 1) * 2);
     const spentStatPts = Object.values(statAlloc).reduce((a, b) => a + b, 0);
     const availStatPts = Math.max(0, totalStatPts - spentStatPts);
 

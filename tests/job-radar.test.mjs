@@ -2551,4 +2551,30 @@ test('Solo Leveling Immersion Pack (Items 1-6): Class Domain Lore, Monarch Domai
   assert.equal(streakEval.milestones[0].claimable, false);
   assert.equal(streakEval.milestones[1].claimable, true);
   assert.equal(streakEval.milestones[2].reached, false);
+
+  // Boolean OR & Short-Token Word-Boundary Search Regression (never matches/highlights "or" inside "Orchestrator")
+  const { extractSearchSnippet, selectJobs: selectCoreJobs } = await import('../jobs.js');
+  const orJobs = [
+    { id: 'or-1', title: 'Content Orchestrator', company: 'Mission Inbox', location: 'Remote - Philippines', description: 'Manage editorial workflows.', date: Date.now() },
+    { id: 'or-2', title: 'Remote Data Annotator', company: 'Scale AI', location: 'Remote - Philippines', description: 'Data annotation and rubric QA.', date: Date.now() },
+  ];
+  const lowerOrRes = selectCoreJobs(orJobs, { keyword: 'Data Annotator or AI Trainer', location: 'Anywhere' });
+  assert.equal(lowerOrRes.length, 1);
+  assert.equal(lowerOrRes[0].job.id, 'or-2', 'Lowercase boolean "or" must not match "Orchestrator"');
+  const trailingOrRes = selectCoreJobs(orJobs, { keyword: 'Data Annotator OR ', location: 'Anywhere' });
+  assert.equal(trailingOrRes.length, 1);
+  assert.equal(trailingOrRes[0].job.id, 'or-2', 'Trailing boolean "OR" must not match "Orchestrator"');
+  const midWordRes = selectCoreJobs(orJobs, { keyword: 'va', location: 'Anywhere' });
+  assert.equal(midWordRes.length, 0, 'Short token "va" must match whole word only, never mid-word substrings');
+  const snip = extractSearchSnippet('We need strong rubric orchestration and content planning.', 'Data Annotator OR Content');
+  assert.equal(snip?.match, 'content');
+
+  // Hardcore Grind Rebalance: 0 free starting keys, 0 free LV.1 titles, >=950G weapons, >=380G anvil enhance
+  const { GEAR_CATALOG } = await import('../hunter-arsenal.js');
+  const { evaluateHunterTitles, getEnhanceCost } = await import('../hunter-endgame.js');
+  assert.deepEqual(def.dungeonKeys, { C: 0, B: 0, A: 0, S: 0 });
+  const lv1Titles = evaluateHunterTitles({ level: 1, hasResume: false, totalEntries: 0, appliedTotal: 0, outreachCount: 0 });
+  assert.equal(lv1Titles.filter(t => t.unlocked).length, 0, 'Zero free Hunter Titles at LV.1');
+  assert.ok(Math.min(...GEAR_CATALOG.map(g => g.price)) >= 950, 'All gear requires real Gold grind (>=950 G)');
+  assert.ok(getEnhanceCost(1) >= 380);
 });

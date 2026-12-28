@@ -1084,20 +1084,20 @@ function addDomainCharge(amount = 0, { silent = false } = {}) {
 function unleashDomainExpansion() {
   if (isDomainExpanded()) return;
   if ((Number(soloState?.domainCharge) || 0) < 100) {
-    showToast(`Domain Gauge at ${soloState?.domainCharge || 0}% — reach 100% via Inspecting, Forging, Skills & Applying!`);
+    showToast(`Domain Gauge at ${soloState?.domainCharge || 0}% — grind Inspect (+2%), Skills (+5%), Forge (+8%) & Apply (+12%) to reach 100%!`);
     return;
   }
   const dm = getClassDomainMeta(getActiveHunterClassDisplay());
   soloState.domainCharge = 0;
-  soloState.domainActiveUntil = Date.now() + 10 * 60 * 1000;
+  soloState.domainActiveUntil = Date.now() + 6 * 60 * 1000;
   soloAudio.setBattleIntensity?.(true);
   saveSoloState({ sync: true });
   playSystemChime('evo-fanfare');
   triggerShockwave(dm.color);
-  announceSystemVoice(`Domain Expansion activated! ${dm.ultimateName}. Double rewards and zero mana cost for ten minutes!`);
+  announceSystemVoice(`Domain Expansion activated! ${dm.ultimateName}. Double rewards and zero mana cost for six minutes!`);
   triggerSystemAlert(
     `${dm.icon} ${dm.ultimateName}`,
-    `${dm.ultimateJp} · 2× XP & GOLD · 0% MP SKILLS (10:00)`,
+    `${dm.ultimateJp} · 2× XP & GOLD · 0% MP SKILLS (06:00)`,
     'ULTIMATE DOMAIN EXPANSION',
     { arise: true }
   );
@@ -1128,14 +1128,14 @@ function launchCartenonTrial(targetJob = null) {
     onTrialCleared: () => {
       if (clearedSet.has(jobKey)) return;
       soloState.clearedDoubleDungeons = [...clearedSet, jobKey].slice(-60);
-      addDomainCharge(25, { silent: true });
-      const { xpGain, goldGain } = grantScaledReward({ bonusXp: 25, bonusGold: 30 });
+      addDomainCharge(10, { silent: true });
+      const { xpGain, goldGain } = grantScaledReward({ bonusXp: 6, bonusGold: 12 });
       const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
-      soloState.dungeonKeys = { ...curK, B: (curK.B || 0) + 1 };
+      soloState.dungeonKeys = { ...curK, C: (curK.C || 0) + 1 };
       saveSoloState({ sync: true });
       tracker?.refreshIdentity?.();
       triggerShockwave('#c084fc');
-      spawnXpPopup(`🌀 TEMPLE CLEARED · +${xpGain} XP · +${goldGain} G · 🔑 B-KEY`, { gold: true });
+      spawnXpPopup(`🌀 TEMPLE CLEARED · +${xpGain} XP · +${goldGain} G · 🗝️ C-KEY`, { gold: true });
     },
     onOpenForge: j => {
       viewListing(j);
@@ -1190,11 +1190,11 @@ function noteDailyActivity(kind) {
   soloState.lastActiveDate = todayPht;
   if (kind === 'review') {
     soloState.daily.reviewed = Math.min(99, (soloState.daily.reviewed || 0) + 1);
-    addDomainCharge(8);
+    addDomainCharge(2);
   }
   if (kind === 'tailor') {
     soloState.daily.tailored = Math.min(99, (soloState.daily.tailored || 0) + 1);
-    addDomainCharge(25);
+    addDomainCharge(8);
   }
   saveSoloState({ sync: kind === 'tailor', rerender: true });
 }
@@ -1396,17 +1396,17 @@ tracker = initTracker({
   onStageChange: (job, status) => {
     const entry = tracker.list().find(e => e.job.id === job.id);
     if (status === 'Applied') {
-      addDomainCharge(35);
+      addDomainCharge(12);
       const gb = getActiveGearBonuses();
       let extraGold = Math.round(4 * ((gb.goldBonusPct || 0) / 100));
       if (isSkillActive('skill-sprint')) extraGold += 4;
       if (isSkillActive('skill-berserk')) extraGold += 4;
       if (isSkillActive('skill-stealth')) extraGold += 2;
       const chainNow = evaluateSkillChainCombo(soloState?.skillActiveUntil, getActiveHunterClassDisplay());
-      if (chainNow.active && Math.random() < (chainNow.keyDropChancePct || 35) / 100) {
+      if (chainNow.active && Math.random() < 0.18) {
         const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
-        soloState.dungeonKeys = { ...curK, B: (curK.B || 0) + 1 };
-        showToast(`⚡ ${chainNow.name} PROC — Bonus 🔑 B-Rank Key dropped!`);
+        soloState.dungeonKeys = { ...curK, C: (curK.C || 0) + 1 };
+        showToast(`⚡ ${chainNow.name} PROC — Bonus 🗝️ C-Rank Key dropped!`);
       }
       if (extraGold > 0) {
         const { goldGain, vm } = grantScaledReward({ bonusGold: extraGold });
@@ -1724,6 +1724,15 @@ function updatePipelineStats() {
     const pm = getClassPatrolMeta(activeHunterCls);
     patrolBtn.textContent = pm.shortBtnLabel;
     patrolBtn.title = `${pm.patrolName} · Offline Recon Report`;
+    const qmPatrol = byId('sl-qm-patrol');
+    if (qmPatrol) {
+      qmPatrol.textContent = pm.shortBtnLabel;
+      qmPatrol.title = `${pm.patrolName} · Offline Recon Report`;
+    }
+  }
+  const qmGold = byId('sl-qm-gold');
+  if (qmGold) {
+    qmGold.textContent = `🪙 ${getCurrentGoldInfo().gold.toLocaleString()} G`;
   }
   if (typeof window !== 'undefined') {
     window.__gateworkDomainMeta = getClassDomainMeta(activeHunterCls);
@@ -1897,12 +1906,35 @@ document.querySelectorAll('#accent-picker [data-accent]').forEach(btn => {
 
 function appendHighlightedText(target, text, query) {
   const clean = String(text || '');
-  const terms = String(query || '').trim().split(/\s+/).filter(t => t.length >= 2).slice(0, 5);
+  const rawQuery = String(query || '').trim();
+  if (!rawQuery || /^\/(.{1,120})\/([i]?)$/.test(rawQuery)) {
+    target.textContent = clean;
+    return;
+  }
+  const stopOps = new Set(['or', 'and', 'not', 'the', 'for', 'with', 'from']);
+  const seen = new Set();
+  const terms = rawQuery
+    .replace(/(?:^|\s)-[a-z0-9+#._-]+/gi, ' ')
+    .replace(/["*]/g, ' ')
+    .split(/[\s,/|&()]+/)
+    .map(t => t.trim())
+    .filter(t => {
+      const low = t.toLowerCase();
+      if (t.length < 2 || stopOps.has(low) || seen.has(low)) return false;
+      seen.add(low);
+      return true;
+    })
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 12);
   if (!terms.length) {
     target.textContent = clean;
     return;
   }
-  const rx = new RegExp(`(${terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  const patterns = terms.map(t => {
+    const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return t.length <= 3 ? `\\b${esc}\\b` : `\\b${esc}`;
+  });
+  const rx = new RegExp(`(${patterns.join('|')})`, 'gi');
   let last = 0;
   let m;
   while ((m = rx.exec(clean)) !== null) {
@@ -2423,15 +2455,19 @@ function renderFeedHealth() {
 }
 
 function useResume() {
-  const text = (resumeDraft || resumeText || '').trim();
+  const pasted = resumePasteInput?.value?.trim() || '';
+  const text = (resumeDraft || pasted || resumeText || '').trim();
   if (text.length < 25) {
-    byId('resume-status').textContent = 'Upload a résumé with at least a few lines of experience or skills.';
-    resumeFile.focus();
+    byId('resume-status').textContent = 'Upload or paste a résumé with at least a few lines of experience or skills.';
+    if (resumePasteInput && document.activeElement === resumePasteInput) resumePasteInput.focus();
+    else resumeFile?.focus();
+    showToast('Upload a PDF/DOCX or paste at least 25 characters of résumé text first.');
     return;
   }
   const previousId = selectedJob?.id;
   resumeText = text;
   resumeDraft = text;
+  if (resumePasteInput && resumePasteInput.value !== text) resumePasteInput.value = text;
   profile = resumeProfile(text);
   resumeProfiles.slots[resumeProfiles.active] = {
     ...resumeProfiles.slots[resumeProfiles.active],
@@ -2444,20 +2480,24 @@ function useResume() {
     ? 'Résumé saved locally. Roles are ranked by skill overlap.'
     : 'Résumé matching active for this visit (browser storage unavailable).';
   role.value = '';
+  if (byId('topbar-search') && activePageName === 'jobs') byId('topbar-search').value = '';
   sort.value = 'match';
   gateRankFilter = 'all';
   byId('gate-rank-pills')?.querySelectorAll('button[data-gate-rank]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.gateRank === 'all'));
   });
-  if (pendingFeed && applyFeedUpdateButton) {
-    applyFeedUpdateButton.click();
+  updateResumeMeta();
+  updateFilterBadges();
+  if (queuedFeedUpdate && feedUpdateButton && !feedUpdateButton.hidden) {
+    feedUpdateButton.click();
   } else {
     resetResults({ sync: true });
   }
-  if (!loading) refreshJobs();
-  if (resumeBox) resumeBox.open = false;
-  showToast('🎯 Matched résumé & scanning Live Dungeon Gates…');
-  byId('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!loading && !allJobs.length) refreshJobs();
+  if (resumePanel) resumePanel.open = false;
+  playSystemChime('quest');
+  showToast(`🎯 Résumé matched (${currentMatches.length.toLocaleString()} ranked gates) — sorted by Best Match!`);
+  (byId('live-jobs') || byId('job-results'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (selectedJob && selectedJob.id === previousId) showJob(selectedJob);
 }
 
@@ -3113,7 +3153,7 @@ function makeRow({ job, resumeMatch, keywordHits = [], floodExtraCount = 0, floo
   compareRow.append(findJobsTools.compareButton(job), pinBtn);
   if (gateMod?.kind === 'double') {
     const trialDone = Array.isArray(soloState?.clearedDoubleDungeons) && soloState.clearedDoubleDungeons.includes(String(job.id || '').slice(0, 80));
-    const trialBtn = button(trialDone ? '🌀 Temple Cleared ✓' : '🌀 Temple Trial (+30G)', e => {
+    const trialBtn = button(trialDone ? '🌀 Temple Cleared ✓' : '🌀 Temple Trial (+12G)', e => {
       e.stopPropagation();
       launchCartenonTrial(job);
     }, `mini-pill sl-double-trial-pill${trialDone ? '' : ' is-highlight'}`);
@@ -5491,7 +5531,7 @@ function openPrepDialog(job, { focusBoss = false } = {}) {
     questionsCount: questions.length,
     audio: soloAudio,
     onBossDefeated: () => {
-      const { xpGain, goldGain, vm } = grantScaledReward({ bonusXp: 4, bonusGold: 8 });
+      const { xpGain, goldGain, vm } = grantScaledReward({ bonusXp: 2, bonusGold: 4 });
       soloState.bossClears = (soloState.bossClears || 0) + 1;
       saveSoloState({ sync: true });
       tracker.refreshIdentity?.();
@@ -7658,7 +7698,7 @@ function renderDailyQuestPanel() {
           showToast('🛡 Streak Shield Scroll consumed — Penalty Zone blocked!');
         } else {
           if (!soloState.penaltyActive) {
-            const penaltyTax = Math.min(15, getCurrentGoldInfo().gold);
+            const penaltyTax = Math.min(45, getCurrentGoldInfo().gold);
             if (penaltyTax > 0) soloState.goldSpent = (soloState.goldSpent || 0) + penaltyTax;
           }
           soloState.penaltyActive = true;
@@ -7676,9 +7716,9 @@ function renderDailyQuestPanel() {
   const reviewed = soloState.daily.reviewed || 0;
   const tailoredOrOutreach = (soloState.daily.tailored || 0) + outreachToday;
 
-  const t1Done = appliedToday >= 5;
-  const t2Done = reviewed >= 10;
-  const t3Done = tailoredOrOutreach >= 2;
+  const t1Done = appliedToday >= 8;
+  const t2Done = reviewed >= 25;
+  const t3Done = tailoredOrOutreach >= 4;
   const allDone = t1Done && t2Done && t3Done;
   const goldInfo = getCurrentGoldInfo();
 
@@ -7700,7 +7740,7 @@ function renderDailyQuestPanel() {
   if (soloState.penaltyActive) {
     const pBar = element('div', '', 'sl-dq-penalty-bar');
     pBar.append(
-      element('span', '⚠ PENALTY ZONE ACTIVE (-15G Tax) — Bonus XP & Gold FROZEN! Inspect or apply to 1 Dungeon Gate to survive and unfreeze.'),
+      element('span', '⚠ PENALTY ZONE ACTIVE (-45G Tax) — Bonus XP & Gold FROZEN! Inspect or apply to 1 Dungeon Gate to survive and unfreeze.'),
       button('⚔ Enter Live Gates', () => setActivePage('jobs'), 'mini-pill')
     );
     card.append(pBar);
@@ -7708,9 +7748,9 @@ function renderDailyQuestPanel() {
 
   const tasksWrap = element('div', '', 'sl-dq-tasks');
   for (const [label, cur, goal, done] of [
-    ['Apply to Dungeon Gates', appliedToday, 5, t1Done],
-    ['Review Live Gates', reviewed, 10, t2Done],
-    ['Forge Draft / Send Outreach', tailoredOrOutreach, 2, t3Done],
+    ['Apply to Dungeon Gates', appliedToday, 8, t1Done],
+    ['Review Live Gates', reviewed, 25, t2Done],
+    ['Forge Draft / Send Outreach', tailoredOrOutreach, 4, t3Done],
   ]) {
     const row = element('div', '', `sl-dq-task${done ? ' is-done' : ''}`);
     row.append(element('span', `${done ? '✓' : '◇'} ${label}`), element('b', `[${Math.min(cur, goal)}/${goal}]`));
@@ -7735,17 +7775,16 @@ function renderDailyQuestPanel() {
         }, 'mini-pill')
       );
     };
-    claim('xp', '⚡ +6 XP + 🗝️ C-Key', () => {
+    claim('xp', '⚡ +4 XP', () => {
+      grantScaledReward({ bonusXp: 4 });
+    });
+    claim('ap', '✦ +6 XP + 🗝️ C-Key', () => {
       grantScaledReward({ bonusXp: 6 });
       soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
     });
-    claim('ap', '✦ +12 XP + 🗝️ C-Key', () => {
-      grantScaledReward({ bonusXp: 12 });
+    claim('gold', '🪙 +12 Gold + 🗝️ C-Key', () => {
+      grantScaledReward({ bonusGold: 12 });
       soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), C: (soloState.dungeonKeys?.C || 0) + 1 };
-    });
-    claim('gold', '🪙 +20 Gold + 🔑 B-Key', () => {
-      grantScaledReward({ bonusGold: 20 });
-      soloState.dungeonKeys = { ...(soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 }), B: (soloState.dungeonKeys?.B || 0) + 1 };
     });
     card.append(rewBar);
   } else if (soloState.daily.claimed) {
@@ -7787,7 +7826,7 @@ function renderDailyQuestPanel() {
     );
   } else {
     domFoot.append(
-      element('span', 'Charge: Inspect (+8%) · Skills (+20%) · Forge (+25%) · Apply (+35%)')
+      element('span', 'Charge: Inspect (+2%) · Skills (+5%) · Forge (+8%) · Apply (+12%)')
     );
   }
   domBox.append(domHead, domTrack, domFoot);
@@ -8077,7 +8116,7 @@ function renderSkillsModal() {
         if (skill.durationMs > 0) {
           soloState.skillActiveUntil = { ...(soloState.skillActiveUntil || {}), [skill.id]: castAt + skill.durationMs };
         }
-        addDomainCharge(20);
+        addDomainCharge(5);
         const comboAfter = evaluateSkillChainCombo(soloState.skillActiveUntil, activeClsBefore, castAt);
         if (skill.id === 'skill-ruler') {
           skillsDialog?.close();
@@ -8103,7 +8142,7 @@ function renderSkillsModal() {
         }
         saveSoloState({ sync: true });
         if (!comboBefore && comboAfter.active) {
-          addDomainCharge(25);
+          addDomainCharge(8);
           saveSoloState({ sync: true });
           playSystemChime('evo-fanfare');
           triggerShockwave(comboAfter.color);
@@ -8682,10 +8721,10 @@ function renderSystemShop() {
             soloState.streakShields = Math.min(10, (soloState.streakShields || 0) + 1);
             showToast('🛡 Purchased Streak Shield Scroll!');
           } else if (item.id === 'item-elixir') {
-            soloState.bonusXp = (soloState.bonusXp || 0) + 15;
-            addSessionXp(15);
+            soloState.bonusXp = (soloState.bonusXp || 0) + 10;
+            addSessionXp(10);
             tracker.refreshIdentity?.();
-            showToast('🧪 Drank Sovereign XP Elixir — +15 Bonus XP!');
+            showToast('🧪 Drank Sovereign XP Elixir — +10 Bonus XP!');
           } else {
             if (!soloState.unlockedShopIds.includes(item.id)) soloState.unlockedShopIds.push(item.id);
             if (item.kind === 'aura') applyAccent(item.accent);
@@ -8785,27 +8824,27 @@ function renderLeaderboardView(data) {
       doneBtn.disabled = true;
       raidFoot.append(doneBtn);
     } else if (raid.milestoneReady) {
-      const claimBtn = button('🎁 Claim Kamish Dragon-Scale Chest (+120 G · +25 XP · +1 A-Key)', () => {
+      const claimBtn = button('🎁 Claim Kamish Dragon-Scale Chest (+55 G · +12 XP · +1 B-Key)', () => {
         if (soloState.kamishClaimedWeek === raid.weekStart) return;
         soloState.kamishClaimedWeek = raid.weekStart;
-        soloState.bonusGold = (soloState.bonusGold || 0) + 120;
-        soloState.bonusXp = (soloState.bonusXp || 0) + 25;
-        addSessionXp(25);
+        soloState.bonusGold = (soloState.bonusGold || 0) + 55;
+        soloState.bonusXp = (soloState.bonusXp || 0) + 12;
+        addSessionXp(12);
         const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
-        soloState.dungeonKeys = { ...curK, A: (curK.A || 0) + 1 };
+        soloState.dungeonKeys = { ...curK, B: (curK.B || 0) + 1 };
         saveSoloState({ sync: true });
         tracker.refreshIdentity?.();
         playSystemChime('evo-fanfare');
         triggerShockwave('#f43f5e');
         announceSystemVoice("Kamish World Raid Bounty claimed. Dragon-Scale Chest unlocked.");
-        showToast('🐉 Claimed Kamish Dragon-Scale Chest! +120 G · +25 XP · +1 A-Rank Key!');
+        showToast('🐉 Claimed Kamish Dragon-Scale Chest! +55 G · +12 XP · +1 B-Rank Key!');
         renderLeaderboardView(data);
       }, 'primary sl-kamish-claim-btn');
       raidFoot.append(claimBtn);
     } else {
-      const needed = Math.max(0, 480 - raid.personalDamage);
+      const needed = Math.max(0, 2400 - raid.personalDamage);
       raidFoot.append(
-        element('span', `Deal ${needed.toLocaleString()} more Personal DMG (or reach 1,500 Guild DMG) this week to unlock Kamish's Dragon-Scale Chest!`, 'sl-kamish-hint')
+        element('span', `Deal ${needed.toLocaleString()} more Personal DMG (or reach 8,000 Guild DMG) this week to unlock Kamish's Dragon-Scale Chest!`, 'sl-kamish-hint')
       );
     }
     raidCard.append(raidHead, hpTrack, dmgRow, raidFoot);
@@ -8951,7 +8990,10 @@ function syncBgmButton() {
   if (!ambBtn) return;
   const mode = soloAudio.getBgmMode?.() || 'off';
   ambBtn.setAttribute('aria-pressed', String(mode !== 'off'));
-  ambBtn.textContent = mode === 'pulse' ? '🎵 BGM: Raid' : mode === 'drone' ? '🎵 BGM: Abyss' : '🎵 Drone: Off';
+  const labelText = mode === 'pulse' ? '🎵 BGM: Raid' : mode === 'drone' ? '🎵 BGM: Abyss' : '🎵 Drone: Off';
+  ambBtn.textContent = labelText;
+  const qmBgm = byId('sl-qm-bgm');
+  if (qmBgm) qmBgm.textContent = mode === 'off' ? '🎵 BGM: Off' : labelText;
   ambBtn.title =
     mode === 'pulse'
       ? 'Monarch Raid Ostinato Pulse active (auto-intensifies in Boss Battles, Domain Expansion & Temple Trials)'
@@ -10032,10 +10074,10 @@ jobHunt = initJobHunt({
           return;
         }
         soloState.lastPatrolDate = todayPht;
-        grantScaledReward({ bonusGold: 8 });
+        grantScaledReward({ bonusGold: 3 });
         saveSoloState({ sync: true });
         playSystemChime('reward');
-        showToast(`${pm.icon} Claimed +8 G ${pm.patrolName} Bounty!`);
+        showToast(`${pm.icon} Claimed +3 G ${pm.patrolName} Bounty!`);
       },
     });
   };
@@ -10081,9 +10123,10 @@ jobHunt = initJobHunt({
     const mode = getVoiceMode();
     const on = mode !== 'off';
     voiceBtn?.setAttribute('aria-pressed', String(on));
-    if (voiceBtn) {
-      voiceBtn.textContent = mode === 'jp' ? '🗣 Voice: JP' : mode === 'en' ? '🗣 Voice: EN' : '🗣 Voice: Off';
-    }
+    const vText = mode === 'jp' ? '🗣 Voice: JP' : mode === 'en' ? '🗣 Voice: EN' : '🗣 Voice: Off';
+    if (voiceBtn) voiceBtn.textContent = vText;
+    const qmVoice = byId('sl-qm-voice');
+    if (qmVoice) qmVoice.textContent = vText;
   };
   syncVoiceBtn();
   voiceBtn?.addEventListener('click', () => {
@@ -10169,19 +10212,17 @@ jobHunt = initJobHunt({
     emBanner.hidden = false;
     emBanner.replaceChildren(
       element('strong', '🚨 [ EMERGENCY QUEST ] FLASH GATE BREAK:'),
-      element('span', `${target.title} @ ${target.company || 'Employer'} — Inspect & Save for +25 G & +1 B-Key!`),
+      element('span', `${target.title} @ ${target.company || 'Employer'} — Inspect & Save for +8 G!`),
       button('⚡ Claim Raid', () => {
         saveFromFindJobs(target);
         viewListing(target);
         soloState.emergencyClaimedDate = getPhtDateString();
-        soloState.bonusGold = (soloState.bonusGold || 0) + 25;
-        const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
-        soloState.dungeonKeys = { ...curK, B: (curK.B || 0) + 1 };
+        soloState.bonusGold = (soloState.bonusGold || 0) + 8;
         saveSoloState({ sync: true });
         emBanner.hidden = true;
         playSystemChime('levelup');
         triggerShockwave('#f43f5e');
-        showToast('🚨 Emergency Quest Cleared! +25 🪙 Gold & +1 B-Rank Key!');
+        showToast('🚨 Emergency Quest Cleared! +8 🪙 Hunter Gold!');
       }, 'mini-pill primary'),
       button('×', () => { emBanner.hidden = true; }, 'mini-pill')
     );
@@ -10264,6 +10305,20 @@ jobHunt = initJobHunt({
       }
     }
   } catch {}
+
+  // Wire Always-Visible Hunter Quick-Modules Dock (#sl-quick-modules-bar)
+  byId('sl-quick-modules-bar')?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('button');
+    if (!btn) return;
+    if (btn.dataset.qmOpen === 'license') {
+      openHunterLicense();
+      return;
+    }
+    const targetId = btn.dataset.qmClick;
+    if (targetId) {
+      byId(targetId)?.click();
+    }
+  });
 
   // Activate Universal Solo Leveling Vector Rune Renderer across all live DOM text & mutations
   initGateworkDomVectorizer();

@@ -12,47 +12,47 @@ import { getBaseClass, isShadowMonarchClass } from './gamify.js';
  */
 export const GEAR_CATALOG = [
   // ===== ASSASSIN WEAPONS (Daggers ONLY) =====
-  { id: 'wpn-kasaka', slot: 'weapon', allowedBases: ['ASSASSIN'], tier: 'B-RANK', name: "Kasaka's Venom Fang", icon: '🗡️', price: 300, color: '#38bdf8', xpPct: 8, goldPct: 10, fatiguePct: 0, power: 180, desc: 'Assassins only. Poison-etched fang dagger granting +8% XP & +10% Gold.' },
-  { id: 'wpn-baruka', slot: 'weapon', allowedBases: ['ASSASSIN'], tier: 'A-RANK', name: "Baruka's Tanto", icon: '❄️', price: 680, color: '#7dd3fc', xpPct: 14, goldPct: 18, fatiguePct: 8, power: 360, desc: 'Assassins only. Ice-elf assassin blade granting +14% XP, +18% Gold & -8% Fatigue.' },
-  { id: 'wpn-kamish', slot: 'weapon', allowedBases: ['ASSASSIN'], tier: 'MYTHIC', name: "Kamish's Wrath", icon: '🐉', price: 1400, color: '#c084fc', xpPct: 24, goldPct: 30, fatiguePct: 15, power: 720, desc: 'Assassins only. Twin dragon-tooth daggers forged from Humanity’s Greatest Calamity.' },
+  { id: 'wpn-kasaka', slot: 'weapon', allowedBases: ['ASSASSIN'], tier: 'B-RANK', name: "Kasaka's Venom Fang", icon: '🗡️', price: 950, color: '#38bdf8', xpPct: 8, goldPct: 10, fatiguePct: 0, power: 180, desc: 'Assassins only. Poison-etched fang dagger granting +8% XP & +10% Gold.' },
+  { id: 'wpn-baruka', slot: 'weapon', allowedBases: ['ASSASSIN'], tier: 'A-RANK', name: "Baruka's Tanto", icon: '❄️', price: 2200, color: '#7dd3fc', xpPct: 14, goldPct: 18, fatiguePct: 8, power: 360, desc: 'Assassins only. Ice-elf assassin blade granting +14% XP, +18% Gold & -8% Fatigue.' },
+  { id: 'wpn-kamish', slot: 'weapon', allowedBases: ['ASSASSIN'], tier: 'MYTHIC', name: "Kamish's Wrath", icon: '🐉', price: 6200, color: '#c084fc', xpPct: 24, goldPct: 30, fatiguePct: 15, power: 720, desc: 'Assassins only. Twin dragon-tooth daggers forged from Humanity’s Greatest Calamity.' },
 
   // ===== MAGE WEAPONS (Staves / Orbs ONLY) =====
-  { id: 'wpn-avarice', slot: 'weapon', allowedBases: ['MAGE'], tier: 'B-RANK', name: 'Orb of Avarice', icon: '🔮', price: 300, color: '#e879f9', xpPct: 10, goldPct: 12, fatiguePct: 0, power: 185, desc: 'Mages only. Doubles arcane resonance: +10% XP & +12% Gold.' },
-  { id: 'wpn-tusk', slot: 'weapon', allowedBases: ['MAGE'], tier: 'A-RANK', name: "Tusk's Crimson Staff", icon: '🔥', price: 680, color: '#f97316', xpPct: 16, goldPct: 16, fatiguePct: 8, power: 370, desc: 'Mages only. High Orc Shaman focus amplifying ATS alchemy (+16% XP, +16% Gold).' },
-  { id: 'wpn-grimoire', slot: 'weapon', allowedBases: ['MAGE'], tier: 'MYTHIC', name: "Architect's Astral Grimoire", icon: '📘', price: 1400, color: '#38bdf8', xpPct: 26, goldPct: 28, fatiguePct: 15, power: 730, desc: 'Mages only. Primordial System codex bending every hiring rubric to your will.' },
+  { id: 'wpn-avarice', slot: 'weapon', allowedBases: ['MAGE'], tier: 'B-RANK', name: 'Orb of Avarice', icon: '🔮', price: 950, color: '#e879f9', xpPct: 10, goldPct: 12, fatiguePct: 0, power: 185, desc: 'Mages only. Doubles arcane resonance: +10% XP & +12% Gold.' },
+  { id: 'wpn-tusk', slot: 'weapon', allowedBases: ['MAGE'], tier: 'A-RANK', name: "Tusk's Crimson Staff", icon: '🔥', price: 2200, color: '#f97316', xpPct: 16, goldPct: 16, fatiguePct: 8, power: 370, desc: 'Mages only. High Orc Shaman focus amplifying ATS alchemy (+16% XP, +16% Gold).' },
+  { id: 'wpn-grimoire', slot: 'weapon', allowedBases: ['MAGE'], tier: 'MYTHIC', name: "Architect's Astral Grimoire", icon: '📘', price: 6200, color: '#38bdf8', xpPct: 26, goldPct: 28, fatiguePct: 15, power: 730, desc: 'Mages only. Primordial System codex bending every hiring rubric to your will.' },
 
   // ===== FIGHTER WEAPONS (Greatswords / Gauntlets ONLY) =====
-  { id: 'wpn-knightkiller', slot: 'weapon', allowedBases: ['FIGHTER'], tier: 'B-RANK', name: 'Knight Killer Blade', icon: '⚔️', price: 300, color: '#ef4444', xpPct: 10, goldPct: 10, fatiguePct: 5, power: 190, desc: 'Fighters only. Heavy armor-piercing edge built for high-volume raids.' },
-  { id: 'wpn-baran', slot: 'weapon', allowedBases: ['FIGHTER'], tier: 'A-RANK', name: "Demon King's Longsword", icon: '⚡', price: 680, color: '#60a5fa', xpPct: 16, goldPct: 18, fatiguePct: 10, power: 380, desc: 'Fighters only. Storm-lightning blade of Demon King Baran (+16% XP, +18% Gold).' },
-  { id: 'wpn-antares', slot: 'weapon', allowedBases: ['FIGHTER'], tier: 'MYTHIC', name: "Antares' Dragon Fangblade", icon: '🔥', price: 1400, color: '#f43f5e', xpPct: 25, goldPct: 30, fatiguePct: 15, power: 740, desc: 'Fighters only. Molten sovereign greatsword shattering every S-Rank gate.' },
+  { id: 'wpn-knightkiller', slot: 'weapon', allowedBases: ['FIGHTER'], tier: 'B-RANK', name: 'Knight Killer Blade', icon: '⚔️', price: 950, color: '#ef4444', xpPct: 10, goldPct: 10, fatiguePct: 5, power: 190, desc: 'Fighters only. Heavy armor-piercing edge built for high-volume raids.' },
+  { id: 'wpn-baran', slot: 'weapon', allowedBases: ['FIGHTER'], tier: 'A-RANK', name: "Demon King's Longsword", icon: '⚡', price: 2200, color: '#60a5fa', xpPct: 16, goldPct: 18, fatiguePct: 10, power: 380, desc: 'Fighters only. Storm-lightning blade of Demon King Baran (+16% XP, +18% Gold).' },
+  { id: 'wpn-antares', slot: 'weapon', allowedBases: ['FIGHTER'], tier: 'MYTHIC', name: "Antares' Dragon Fangblade", icon: '🔥', price: 6200, color: '#f43f5e', xpPct: 25, goldPct: 30, fatiguePct: 15, power: 740, desc: 'Fighters only. Molten sovereign greatsword shattering every S-Rank gate.' },
 
   // ===== TANK WEAPONS (Shields / Bulwarks ONLY) =====
-  { id: 'wpn-ironshield', slot: 'weapon', allowedBases: ['TANK'], tier: 'B-RANK', name: "Iron's Tower Shield", icon: '🛡️', price: 300, color: '#94a3b8', xpPct: 8, goldPct: 10, fatiguePct: 12, power: 180, desc: 'Tanks only. Heavy vanguard tower shield cutting daily Fatigue by 12%.' },
-  { id: 'wpn-bulwark', slot: 'weapon', allowedBases: ['TANK'], tier: 'A-RANK', name: 'High Orc Citadel Bulwark', icon: '🏰', price: 680, color: '#f59e0b', xpPct: 14, goldPct: 16, fatiguePct: 18, power: 365, desc: 'Tanks only. Impenetrable fortress shield granting +14% XP & -18% Fatigue.' },
-  { id: 'wpn-aegis', slot: 'weapon', allowedBases: ['TANK'], tier: 'MYTHIC', name: 'Aegis of the Iron Body', icon: '💠', price: 1400, color: '#e2e8f0', xpPct: 22, goldPct: 26, fatiguePct: 28, power: 725, desc: 'Tanks only. Immortal Monarch bulwark — near-zero burnout on marathon hunts.' },
+  { id: 'wpn-ironshield', slot: 'weapon', allowedBases: ['TANK'], tier: 'B-RANK', name: "Iron's Tower Shield", icon: '🛡️', price: 950, color: '#94a3b8', xpPct: 8, goldPct: 10, fatiguePct: 12, power: 180, desc: 'Tanks only. Heavy vanguard tower shield cutting daily Fatigue by 12%.' },
+  { id: 'wpn-bulwark', slot: 'weapon', allowedBases: ['TANK'], tier: 'A-RANK', name: 'High Orc Citadel Bulwark', icon: '🏰', price: 2200, color: '#f59e0b', xpPct: 14, goldPct: 16, fatiguePct: 18, power: 365, desc: 'Tanks only. Impenetrable fortress shield granting +14% XP & -18% Fatigue.' },
+  { id: 'wpn-aegis', slot: 'weapon', allowedBases: ['TANK'], tier: 'MYTHIC', name: 'Aegis of the Iron Body', icon: '💠', price: 6200, color: '#e2e8f0', xpPct: 22, goldPct: 26, fatiguePct: 28, power: 725, desc: 'Tanks only. Immortal Monarch bulwark — near-zero burnout on marathon hunts.' },
 
   // ===== HEALER WEAPONS (Sacred Staves / Censers ONLY) =====
-  { id: 'wpn-censer', slot: 'weapon', allowedBases: ['HEALER'], tier: 'B-RANK', name: 'Sanctuary Censer', icon: '✨', price: 300, color: '#fde047', xpPct: 10, goldPct: 12, fatiguePct: 8, power: 180, desc: 'Healers only. Soothing golden censer boosting outreach Gold & XP.' },
-  { id: 'wpn-seraphstaff', slot: 'weapon', allowedBases: ['HEALER'], tier: 'A-RANK', name: 'Seraphic Halo Staff', icon: '👼', price: 680, color: '#f472b6', xpPct: 15, goldPct: 20, fatiguePct: 12, power: 365, desc: 'Healers only. Radiant staff elevating networking resonance (+20% Gold).' },
-  { id: 'wpn-chalice', slot: 'weapon', allowedBases: ['HEALER'], tier: 'MYTHIC', name: 'Chalice of Brilliant Light', icon: '☀️', price: 1400, color: '#fef08a', xpPct: 24, goldPct: 32, fatiguePct: 20, power: 730, desc: 'Healers only. Sacred Ruler relic overflowing with charisma & recovery.' },
+  { id: 'wpn-censer', slot: 'weapon', allowedBases: ['HEALER'], tier: 'B-RANK', name: 'Sanctuary Censer', icon: '✨', price: 950, color: '#fde047', xpPct: 10, goldPct: 12, fatiguePct: 8, power: 180, desc: 'Healers only. Soothing golden censer boosting outreach Gold & XP.' },
+  { id: 'wpn-seraphstaff', slot: 'weapon', allowedBases: ['HEALER'], tier: 'A-RANK', name: 'Seraphic Halo Staff', icon: '👼', price: 2200, color: '#f472b6', xpPct: 15, goldPct: 20, fatiguePct: 12, power: 365, desc: 'Healers only. Radiant staff elevating networking resonance (+20% Gold).' },
+  { id: 'wpn-chalice', slot: 'weapon', allowedBases: ['HEALER'], tier: 'MYTHIC', name: 'Chalice of Brilliant Light', icon: '☀️', price: 6200, color: '#fef08a', xpPct: 24, goldPct: 32, fatiguePct: 20, power: 730, desc: 'Healers only. Sacred Ruler relic overflowing with charisma & recovery.' },
 
   // ===== RANGER WEAPONS (Bows / Greatbows ONLY) =====
-  { id: 'wpn-recurve', slot: 'weapon', allowedBases: ['RANGER'], tier: 'B-RANK', name: 'Shadowstrike Recurve', icon: '🏹', price: 300, color: '#22d3ee', xpPct: 10, goldPct: 10, fatiguePct: 5, power: 185, desc: 'Rangers only. Precision carbon bow engineered for S-Rank role sniping.' },
-  { id: 'wpn-tempestbow', slot: 'weapon', allowedBases: ['RANGER'], tier: 'A-RANK', name: 'Tempest Piercer Longbow', icon: '⚡', price: 680, color: '#38bdf8', xpPct: 16, goldPct: 18, fatiguePct: 8, power: 375, desc: 'Rangers only. Lightning-strung longbow accelerating precision volleys.' },
-  { id: 'wpn-beastbow', slot: 'weapon', allowedBases: ['RANGER'], tier: 'MYTHIC', name: "Beast King's Greatbow", icon: '🐺', price: 1400, color: '#f87171', xpPct: 24, goldPct: 30, fatiguePct: 14, power: 735, desc: 'Rangers only. Apex Monarch greatbow with zero-miss S-Rank tracking.' },
+  { id: 'wpn-recurve', slot: 'weapon', allowedBases: ['RANGER'], tier: 'B-RANK', name: 'Shadowstrike Recurve', icon: '🏹', price: 950, color: '#22d3ee', xpPct: 10, goldPct: 10, fatiguePct: 5, power: 185, desc: 'Rangers only. Precision carbon bow engineered for S-Rank role sniping.' },
+  { id: 'wpn-tempestbow', slot: 'weapon', allowedBases: ['RANGER'], tier: 'A-RANK', name: 'Tempest Piercer Longbow', icon: '⚡', price: 2200, color: '#38bdf8', xpPct: 16, goldPct: 18, fatiguePct: 8, power: 375, desc: 'Rangers only. Lightning-strung longbow accelerating precision volleys.' },
+  { id: 'wpn-beastbow', slot: 'weapon', allowedBases: ['RANGER'], tier: 'MYTHIC', name: "Beast King's Greatbow", icon: '🐺', price: 6200, color: '#f87171', xpPct: 24, goldPct: 30, fatiguePct: 14, power: 735, desc: 'Rangers only. Apex Monarch greatbow with zero-miss S-Rank tracking.' },
 
   // ===== CLASS-RESTRICTED ARMOR (1 Signature Set per Base Class) =====
-  { id: 'arm-shadowcloak', slot: 'armor', allowedBases: ['ASSASSIN'], tier: 'A-RANK', name: 'Shadow Stalker Cloak', icon: '🧥', price: 520, color: '#a855f7', xpPct: 8, goldPct: 10, fatiguePct: 12, power: 260, desc: 'Assassins only. Weightless nightweave cloak (+8% XP, -12% Fatigue).' },
-  { id: 'arm-astralrobe', slot: 'armor', allowedBases: ['MAGE'], tier: 'A-RANK', name: 'Archmage Astral Robe', icon: '👘', price: 520, color: '#38bdf8', xpPct: 10, goldPct: 8, fatiguePct: 12, power: 260, desc: 'Mages only. Runic mantle amplifying spellcraft (+10% XP, -12% Fatigue).' },
-  { id: 'arm-warplate', slot: 'armor', allowedBases: ['FIGHTER'], tier: 'A-RANK', name: 'Red Knight Battleplate', icon: '🥋', price: 520, color: '#ef4444', xpPct: 8, goldPct: 12, fatiguePct: 10, power: 265, desc: 'Fighters only. Blood-Red Commander Igris battleplate (+12% Gold).' },
-  { id: 'arm-citadelplate', slot: 'armor', allowedBases: ['TANK'], tier: 'A-RANK', name: 'Iron Body Citadel Armor', icon: '🛡️', price: 520, color: '#cbd5e1', xpPct: 6, goldPct: 8, fatiguePct: 22, power: 270, desc: 'Tanks only. Heavy fortress plate slashing daily Fatigue by 22%.' },
-  { id: 'arm-seraphrobe', slot: 'armor', allowedBases: ['HEALER'], tier: 'A-RANK', name: 'Seraphic Sanctuary Vestments', icon: '🕊️', price: 520, color: '#fde047', xpPct: 8, goldPct: 14, fatiguePct: 14, power: 260, desc: 'Healers only. Luminous vestments (+14% Gold, -14% Fatigue).' },
-  { id: 'arm-rangercoat', slot: 'armor', allowedBases: ['RANGER'], tier: 'A-RANK', name: 'Frontier Phantom Coat', icon: '🦺', price: 520, color: '#34d399', xpPct: 9, goldPct: 11, fatiguePct: 12, power: 260, desc: 'Rangers only. Weatherproof scout trench (+9% XP, +11% Gold).' },
+  { id: 'arm-shadowcloak', slot: 'armor', allowedBases: ['ASSASSIN'], tier: 'A-RANK', name: 'Shadow Stalker Cloak', icon: '🧥', price: 1650, color: '#a855f7', xpPct: 8, goldPct: 10, fatiguePct: 12, power: 260, desc: 'Assassins only. Weightless nightweave cloak (+8% XP, -12% Fatigue).' },
+  { id: 'arm-astralrobe', slot: 'armor', allowedBases: ['MAGE'], tier: 'A-RANK', name: 'Archmage Astral Robe', icon: '👘', price: 1650, color: '#38bdf8', xpPct: 10, goldPct: 8, fatiguePct: 12, power: 260, desc: 'Mages only. Runic mantle amplifying spellcraft (+10% XP, -12% Fatigue).' },
+  { id: 'arm-warplate', slot: 'armor', allowedBases: ['FIGHTER'], tier: 'A-RANK', name: 'Red Knight Battleplate', icon: '🥋', price: 1650, color: '#ef4444', xpPct: 8, goldPct: 12, fatiguePct: 10, power: 265, desc: 'Fighters only. Blood-Red Commander Igris battleplate (+12% Gold).' },
+  { id: 'arm-citadelplate', slot: 'armor', allowedBases: ['TANK'], tier: 'A-RANK', name: 'Iron Body Citadel Armor', icon: '🛡️', price: 1650, color: '#cbd5e1', xpPct: 6, goldPct: 8, fatiguePct: 22, power: 270, desc: 'Tanks only. Heavy fortress plate slashing daily Fatigue by 22%.' },
+  { id: 'arm-seraphrobe', slot: 'armor', allowedBases: ['HEALER'], tier: 'A-RANK', name: 'Seraphic Sanctuary Vestments', icon: '🕊️', price: 1650, color: '#fde047', xpPct: 8, goldPct: 14, fatiguePct: 14, power: 260, desc: 'Healers only. Luminous vestments (+14% Gold, -14% Fatigue).' },
+  { id: 'arm-rangercoat', slot: 'armor', allowedBases: ['RANGER'], tier: 'A-RANK', name: 'Frontier Phantom Coat', icon: '🦺', price: 1650, color: '#34d399', xpPct: 9, goldPct: 11, fatiguePct: 12, power: 260, desc: 'Rangers only. Weatherproof scout trench (+9% XP, +11% Gold).' },
 
   // ===== UNIVERSAL MONARCH RELICS (Accessory Slot — All Classes) =====
-  { id: 'acc-igrishelm', slot: 'accessory', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], tier: 'S-RANK', name: "Red Knight's Helmet", icon: '⛑️', price: 560, color: '#f43f5e', xpPct: 10, goldPct: 10, fatiguePct: 8, power: 300, desc: 'All classes. Igris’s prized crimson helm (+10% XP, +10% Gold).' },
-  { id: 'acc-demonring', slot: 'accessory', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], tier: 'S-RANK', name: "Demon King's Ring", icon: '💍', price: 750, color: '#fbbf24', xpPct: 12, goldPct: 16, fatiguePct: 6, power: 350, desc: 'All classes. Demon Castle trophy granting +12% XP & +16% Gold.' },
-  { id: 'acc-blackheart', slot: 'accessory', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], tier: 'MYTHIC', name: "Ashborn's Black Heart", icon: '🖤', price: 1250, color: '#c084fc', xpPct: 20, goldPct: 20, fatiguePct: 15, power: 600, desc: 'All classes. Vast sovereign mana core (+20% XP, +20% Gold, -15% Fatigue).' },
+  { id: 'acc-igrishelm', slot: 'accessory', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], tier: 'S-RANK', name: "Red Knight's Helmet", icon: '⛑️', price: 2600, color: '#f43f5e', xpPct: 10, goldPct: 10, fatiguePct: 8, power: 300, desc: 'All classes. Igris’s prized crimson helm (+10% XP, +10% Gold).' },
+  { id: 'acc-demonring', slot: 'accessory', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], tier: 'S-RANK', name: "Demon King's Ring", icon: '💍', price: 3400, color: '#fbbf24', xpPct: 12, goldPct: 16, fatiguePct: 6, power: 350, desc: 'All classes. Demon Castle trophy granting +12% XP & +16% Gold.' },
+  { id: 'acc-blackheart', slot: 'accessory', allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], tier: 'MYTHIC', name: "Ashborn's Black Heart", icon: '🖤', price: 5400, color: '#c084fc', xpPct: 20, goldPct: 20, fatiguePct: 15, power: 600, desc: 'All classes. Vast sovereign mana core (+20% XP, +20% Gold, -15% Fatigue).' },
 ];
 
 export const GEAR_BY_ID = Object.fromEntries(GEAR_CATALOG.map(g => [g.id, g]));
@@ -211,7 +211,7 @@ export function computeManaReading({ xp = 0, level = 1, resumeWords = 0, gearPow
     bossClears * 90 +
     (classStage - 1) * 280;
 
-  if (score >= 1650 || classStage >= 4) {
+  if (score >= 2800 || classStage >= 4) {
     return {
       score,
       grade: 'UNMEASURABLE',
@@ -220,9 +220,9 @@ export function computeManaReading({ xp = 0, level = 1, resumeWords = 0, gearPow
       label: 'ERROR: MANA CRYSTAL SHATTERED — NATIONAL / MONARCH-CLASS PRESENCE!',
     };
   }
-  if (score >= 1050) return { score, grade: 'S-RANK', shattered: false, color: '#fbbf24', label: 'S-RANK AWAKENED — Elite raid-leader mana output detected.' };
-  if (score >= 680) return { score, grade: 'A-RANK', shattered: false, color: '#f43f5e', label: 'A-RANK HUNTER — Strike-squad caliber output.' };
-  if (score >= 420) return { score, grade: 'B-RANK', shattered: false, color: '#38bdf8', label: 'B-RANK HUNTER — Strong rising mana signature.' };
+  if (score >= 1850) return { score, grade: 'S-RANK', shattered: false, color: '#fbbf24', label: 'S-RANK AWAKENED — Elite raid-leader mana output detected.' };
+  if (score >= 1150) return { score, grade: 'A-RANK', shattered: false, color: '#f43f5e', label: 'A-RANK HUNTER — Strike-squad caliber output.' };
+  if (score >= 680) return { score, grade: 'B-RANK', shattered: false, color: '#38bdf8', label: 'B-RANK HUNTER — Strong rising mana signature.' };
   if (score >= 220) return { score, grade: 'C-RANK', shattered: false, color: '#22c55e', label: 'C-RANK HUNTER — Solid field readiness.' };
   if (score >= 90) return { score, grade: 'D-RANK', shattered: false, color: '#60a5fa', label: 'D-RANK HUNTER — Growing mana core.' };
   return { score, grade: 'E-RANK', shattered: false, color: '#94a3b8', label: 'E-RANK AWAKENED — Keep clearing quests & equipping gear to break the crystal!' };
@@ -352,7 +352,7 @@ export function computeKamishGuildRaidState({
   const hp = Math.max(0, maxHp - damageDealt);
   const hpPct = Math.round((hp / maxHp) * 100);
   const defeated = hp <= 0;
-  const milestoneReady = defeated || personalDamage >= 480 || selfGuildDamage >= 1500;
+  const milestoneReady = defeated || personalDamage >= 2400 || selfGuildDamage >= 7500;
   const claimed = claimedWeek === weekStart;
 
   contributors.sort((a, b) => b.damage - a.damage);
@@ -477,9 +477,9 @@ export function evaluateSkillChainCombo(skillActiveUntil = {}, hunterClass = 'AS
 
 /** #6 7-Day, 14-Day & 30-Day Rune Streak Track & Sovereign Supply Chests. */
 export const STREAK_MILESTONES = [
-  { days: 7, id: 'streak-7', name: '7D Vanguard Chest', short: '7D Chest', icon: '🔥', gold: 60, xp: 20, keyRank: 'B', color: '#38bdf8' },
-  { days: 14, id: 'streak-14', name: '14D Monarch Chest', short: '14D Chest', icon: '⚡', gold: 140, xp: 45, keyRank: 'A', color: '#a855f7' },
-  { days: 30, id: 'streak-30', name: '30D Sovereign Chest', short: '30D Chest', icon: '👑', gold: 350, xp: 100, keyRank: 'S', color: '#fbbf24' },
+  { days: 7, id: 'streak-7', name: '7D Vanguard Chest', short: '7D Chest', icon: '🔥', gold: 25, xp: 8, keyRank: 'C', color: '#38bdf8' },
+  { days: 14, id: 'streak-14', name: '14D Monarch Chest', short: '14D Chest', icon: '⚡', gold: 65, xp: 20, keyRank: 'B', color: '#a855f7' },
+  { days: 30, id: 'streak-30', name: '30D Sovereign Chest', short: '30D Chest', icon: '👑', gold: 180, xp: 50, keyRank: 'A', color: '#fbbf24' },
 ];
 
 export function evaluateStreakMilestones({ streakDays = 0, claimedMilestones = [], streakShields = 0 } = {}) {

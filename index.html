@@ -47,8 +47,9 @@
         <button type="button" id="sl-console-btn" class="mini-pill sl-console-trigger" title="Open System Console (Ctrl+K)">⌘K</button>
         <button type="button" id="sl-admin-btn" class="mini-pill sl-admin-trigger" title="Open Architect Admin Console &amp; Experiment Lab" hidden>👑 Admin</button>
         <details class="sl-hud-menu" id="sl-hud-menu">
-          <summary title="Hunter Aura, FX & Sound Settings" aria-label="Hunter Aura, FX & Sound Settings">
+          <summary title="System HUD, Aura, Voice &amp; Hunter Modules" aria-label="System HUD, Aura, Voice &amp; Hunter Modules">
             <span class="sl-hud-swatch" aria-hidden="true"></span>
+            <span class="sl-hud-summary-label">System</span>
             <span class="sl-hud-caret" aria-hidden="true">▾</span>
           </summary>
           <div class="sl-hud-popover">
@@ -109,6 +110,26 @@
     </div>
     <div id="sl-scroll-laser" class="sl-scroll-laser" aria-hidden="true"></div>
   </header>
+
+  <nav id="sl-quick-modules-bar" class="sl-quick-modules-bar" aria-label="Hunter Modules Quick Dock">
+    <div class="sl-qm-scroll">
+      <button type="button" class="sl-qm-btn" data-qm-open="license" title="3D Hunter Association License [L]">🪪 License</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-orb-btn" title="Mana Measurement Crystal Orb">🔮 Orb</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-gear-btn" title="Class-Restricted Weapons, Armor &amp; Relics">🗡️ Gear</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-anvil-btn" title="Blacksmith Rune Anvil (+1..+5 &amp; Runes)">🔨 Anvil</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-skills-btn" title="Active Hunter &amp; Class Skills">⚡ Skills</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-vaultkeys-btn" title="Dungeon Keys &amp; Secret Instant Dungeons">🔑 Keys</button>
+      <button type="button" class="sl-qm-btn is-gold-pill" data-qm-click="sl-shop-btn" title="System Shop &amp; Hunter Gold"><span id="sl-qm-gold">🪙 Shop</span></button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-titles-btn" title="25 Hunter Titles Codex &amp; 5-Stage Constellation">🏅 Titles</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-tower-btn" title="Demon Castle 100-Floor Career Tower">🏰 Tower</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-patrol-btn" id="sl-qm-patrol" title="Offline Recon Patrol Report">🗡️ Patrol</button>
+      <button type="button" class="sl-qm-btn" data-qm-click="sl-ranks-btn" title="Hunters Association Global &amp; Guild Rankings">🏆 Rankings</button>
+    </div>
+    <div class="sl-qm-right">
+      <button type="button" class="sl-qm-btn is-audio" data-qm-click="sl-voice-toggle" id="sl-qm-voice" title="Cycle System Voice (Off / EN / JP Isekai)">🗣 Voice: Off</button>
+      <button type="button" class="sl-qm-btn is-audio" data-qm-click="sl-ambience-toggle" id="sl-qm-bgm" title="Cycle Dungeon BGM (Off / Abyss / Raid)">🎵 BGM: Off</button>
+    </div>
+  </nav>
 
   <main>
     <div id="sl-broadcast-banner" class="sl-broadcast-banner" hidden role="status"></div>

@@ -27,27 +27,27 @@ export const PRIVACY_BLUR_KEY = 'gatework-privacy-blur';
 
 // ===== #78 25 Unlockable Hunter Titles & Achievements Codex =====
 export const HUNTER_TITLES = [
-  { id: 'awakened-one', name: 'The Awakened One', icon: '⚡', xpPct: 1, goldPct: 1, reqText: 'Begin your Hunter Awakening (LV.1+)', check: s => s.level >= 1 },
-  { id: 'resume-forged', name: 'Mana Signature Inscribed', icon: '📜', xpPct: 2, goldPct: 1, reqText: 'Upload or paste your Résumé in the Vault', check: s => s.hasResume },
-  { id: 'wolf-slayer', name: 'Wolf Slayer', icon: '🐺', xpPct: 2, goldPct: 2, reqText: 'Submit your first job application (1+ Applied)', check: s => s.appliedTotal >= 1 },
-  { id: 'first-vanguard', name: 'Raid Vanguard', icon: '⚔️', xpPct: 2, goldPct: 3, reqText: 'Submit 5+ job applications', check: s => s.appliedTotal >= 5 },
-  { id: 'relentless-raider', name: 'Relentless Gate Raider', icon: '🔥', xpPct: 3, goldPct: 3, reqText: 'Submit 15+ job applications', check: s => s.appliedTotal >= 15 },
-  { id: 'centurion-hunter', name: 'Dungeon Centurion', icon: '🛡️', xpPct: 4, goldPct: 4, reqText: 'Submit 30+ job applications', check: s => s.appliedTotal >= 30 },
-  { id: 'portal-scout', name: 'Association Portal Scout', icon: '🌐', xpPct: 1, goldPct: 3, reqText: 'Save 5+ quests into your Pipeline', check: s => s.totalEntries >= 5 },
-  { id: 'vault-archivist', name: 'Grand Vault Archivist', icon: '🗂️', xpPct: 2, goldPct: 2, reqText: 'Store 2+ tailored résumés in your Résumé Vault', check: s => s.vaultCount >= 2 },
-  { id: 'outreach-phantom', name: 'Outreach Phantom', icon: '📡', xpPct: 2, goldPct: 3, reqText: 'Log 1+ recruiter outreach touchpoints', check: s => s.outreachCount >= 1 },
-  { id: 'network-diplomat', name: 'Silver-Tongued Envoy', icon: '🤝', xpPct: 3, goldPct: 4, reqText: 'Log 5+ recruiter outreach touchpoints', check: s => s.outreachCount >= 5 },
-  { id: 'boss-challenger', name: 'Boss Arena Challenger', icon: '👹', xpPct: 2, goldPct: 3, reqText: 'Defeat 1+ Mock Interview Bosses', check: s => s.bossClears >= 1 },
-  { id: 'boss-breaker', name: 'Red Gate Boss Breaker', icon: '💥', xpPct: 3, goldPct: 4, reqText: 'Defeat 5+ Mock Interview Bosses', check: s => s.bossClears >= 5 },
-  { id: 'red-gate-survivor', name: 'Red Gate Finalist', icon: '🎯', xpPct: 4, goldPct: 4, reqText: 'Reach the Interviewing stage on 1+ quests', check: s => s.interviewsTotal >= 1 },
-  { id: 'elite-finalist', name: 'S-Rank Raid Leader', icon: '🦅', xpPct: 4, goldPct: 5, reqText: 'Reach the Interviewing stage on 3+ quests', check: s => s.interviewsTotal >= 3 },
-  { id: 'offer-sovereign', name: 'First Offer Sovereign', icon: '👑', xpPct: 5, goldPct: 5, reqText: 'Unlock an Offer in your Pipeline', check: s => s.offersTotal >= 1 },
-  { id: 'streak-spark', name: 'Iron Routine', icon: '📅', xpPct: 2, goldPct: 2, reqText: 'Maintain a 3+ day active hunting streak', check: s => s.streakDays >= 3 },
-  { id: 'streak-immortal', name: 'Streak Immortal', icon: '♾️', xpPct: 4, goldPct: 4, reqText: 'Maintain a 7+ day active hunting streak', check: s => s.streakDays >= 7 },
-  { id: 'guild-founder', name: 'Guild Founder', icon: '🏰', xpPct: 2, goldPct: 2, reqText: 'Inscribe a Hunter Guild name on your Status Window', check: s => Boolean(s.guildName) },
-  { id: 'arsenal-bearer', name: 'Armed & Awakened', icon: '🗡️', xpPct: 2, goldPct: 3, reqText: 'Forge or equip 1+ class weapon, armor, or relic', check: s => s.ownedGearCount >= 1 },
-  { id: 'rune-forgemaster', name: 'Blacksmith Forgemaster', icon: '🔨', xpPct: 3, goldPct: 4, reqText: 'Enhance any gear to +1 or socket a Weapon Rune', check: s => s.maxEnhance >= 1 || s.hasRune },
-  { id: 'demon-climber', name: 'Demon Castle Climber', icon: '🗼', xpPct: 3, goldPct: 3, reqText: 'Claim Floor 20+ rewards in Demon Castle Tower', check: s => s.towerClaimedFloor >= 20 },
+  { id: 'awakened-one', name: 'The Awakened One', icon: '⚡', xpPct: 1, goldPct: 1, reqText: 'Reach Hunter LV.3+ (no free LV.1 unlock)', check: s => s.level >= 3 },
+  { id: 'resume-forged', name: 'Mana Signature Inscribed', icon: '📜', xpPct: 2, goldPct: 1, reqText: 'Upload Résumé & submit 2+ applications', check: s => s.hasResume && s.appliedTotal >= 2 },
+  { id: 'wolf-slayer', name: 'Wolf Slayer', icon: '🐺', xpPct: 2, goldPct: 2, reqText: 'Submit 3+ job applications', check: s => s.appliedTotal >= 3 },
+  { id: 'first-vanguard', name: 'Raid Vanguard', icon: '⚔️', xpPct: 2, goldPct: 3, reqText: 'Submit 10+ job applications', check: s => s.appliedTotal >= 10 },
+  { id: 'relentless-raider', name: 'Relentless Gate Raider', icon: '🔥', xpPct: 3, goldPct: 3, reqText: 'Submit 35+ job applications', check: s => s.appliedTotal >= 35 },
+  { id: 'centurion-hunter', name: 'Dungeon Centurion', icon: '🛡️', xpPct: 4, goldPct: 4, reqText: 'Submit 100+ job applications', check: s => s.appliedTotal >= 100 },
+  { id: 'portal-scout', name: 'Association Portal Scout', icon: '🌐', xpPct: 1, goldPct: 3, reqText: 'Save 10+ quests into your Pipeline', check: s => s.totalEntries >= 10 },
+  { id: 'vault-archivist', name: 'Grand Vault Archivist', icon: '🗂️', xpPct: 2, goldPct: 2, reqText: 'Store 4+ tailored résumés in your Résumé Vault', check: s => s.vaultCount >= 4 },
+  { id: 'outreach-phantom', name: 'Outreach Phantom', icon: '📡', xpPct: 2, goldPct: 3, reqText: 'Log 2+ recruiter outreach touchpoints', check: s => s.outreachCount >= 2 },
+  { id: 'network-diplomat', name: 'Silver-Tongued Envoy', icon: '🤝', xpPct: 3, goldPct: 4, reqText: 'Log 15+ recruiter outreach touchpoints', check: s => s.outreachCount >= 15 },
+  { id: 'boss-challenger', name: 'Boss Arena Challenger', icon: '👹', xpPct: 2, goldPct: 3, reqText: 'Defeat 2+ Mock Interview Bosses', check: s => s.bossClears >= 2 },
+  { id: 'boss-breaker', name: 'Red Gate Boss Breaker', icon: '💥', xpPct: 3, goldPct: 4, reqText: 'Defeat 12+ Mock Interview Bosses', check: s => s.bossClears >= 12 },
+  { id: 'red-gate-survivor', name: 'Red Gate Finalist', icon: '🎯', xpPct: 4, goldPct: 4, reqText: 'Reach Interviewing on 1+ quests & 5+ Applied', check: s => s.interviewsTotal >= 1 && s.appliedTotal >= 5 },
+  { id: 'elite-finalist', name: 'S-Rank Raid Leader', icon: '🦅', xpPct: 4, goldPct: 5, reqText: 'Reach Interviewing on 8+ quests', check: s => s.interviewsTotal >= 8 },
+  { id: 'offer-sovereign', name: 'First Offer Sovereign', icon: '👑', xpPct: 5, goldPct: 5, reqText: 'Unlock an Offer & 5+ Applied quests', check: s => s.offersTotal >= 1 && s.appliedTotal >= 5 },
+  { id: 'streak-spark', name: 'Iron Routine', icon: '📅', xpPct: 2, goldPct: 2, reqText: 'Maintain a 7+ day active hunting streak', check: s => s.streakDays >= 7 },
+  { id: 'streak-immortal', name: 'Streak Immortal', icon: '♾️', xpPct: 4, goldPct: 4, reqText: 'Maintain a 21+ day active hunting streak', check: s => s.streakDays >= 21 },
+  { id: 'guild-founder', name: 'Guild Founder', icon: '🏰', xpPct: 2, goldPct: 2, reqText: 'Inscribe a Hunter Guild & reach LV.5+', check: s => Boolean(s.guildName) && s.level >= 5 },
+  { id: 'arsenal-bearer', name: 'Armed & Awakened', icon: '🗡️', xpPct: 2, goldPct: 3, reqText: 'Forge 2+ class weapons, armor, or relics', check: s => s.ownedGearCount >= 2 },
+  { id: 'rune-forgemaster', name: 'Blacksmith Forgemaster', icon: '🔨', xpPct: 3, goldPct: 4, reqText: 'Temper gear to +3 or socket a Weapon Rune', check: s => s.maxEnhance >= 3 || s.hasRune },
+  { id: 'demon-climber', name: 'Demon Castle Climber', icon: '🗼', xpPct: 3, goldPct: 3, reqText: 'Claim Floor 40+ rewards in Demon Castle Tower', check: s => s.towerClaimedFloor >= 40 },
   { id: 'demon-conqueror', name: 'Demon Castle Conqueror', icon: '🔱', xpPct: 5, goldPct: 5, reqText: 'Conquer Floor 100 of Demon Castle Tower', check: s => s.towerClaimedFloor >= 100 },
   { id: 'second-awakening', name: 'Double Awakened (LV.25)', icon: '✦', xpPct: 3, goldPct: 3, reqText: 'Reach Hunter LV.25 (Stage 2 Class Evolution)', check: s => s.level >= 25 },
   { id: 'monarch-heir', name: "Monarch's Heir (LV.75)", icon: '🌌', xpPct: 4, goldPct: 5, reqText: 'Reach Hunter LV.75 (Monarch Ascension)', check: s => s.level >= 75 },
@@ -71,16 +71,16 @@ export function computeEquippedTitleBonuses(equippedTitleName = '', stats = null
 
 // ===== #80 Demon Castle 100-Floor Career Tower =====
 export const DEMON_CASTLE_FLOORS = [
-  { floor: 1, boss: 'Cerberus, Gatekeeper of Hell', icon: '🐕‍🦺', reqText: 'Upload or paste your Résumé', gold: 25, keyRank: 'C', check: s => s.hasResume || s.level >= 2 },
-  { floor: 10, boss: 'Lower Demon Patrol', icon: '👺', reqText: 'Track 2+ roles in Pipeline or reach LV.3', gold: 40, keyRank: '', check: s => s.totalEntries >= 2 || s.level >= 3 },
-  { floor: 20, boss: 'Vulcan, Lord of Avidity', icon: '🔥', reqText: 'Submit 1+ job application or reach LV.6', gold: 65, keyRank: 'C', check: s => s.appliedTotal >= 1 || s.level >= 6 },
-  { floor: 30, boss: 'Metus, Guide of Souls', icon: '💀', reqText: 'Log 1+ Outreach or submit 3+ applications', gold: 80, keyRank: '', check: s => s.outreachCount >= 1 || s.appliedTotal >= 3 || s.level >= 10 },
-  { floor: 40, boss: 'Esil Radiru Noble Spire', icon: '⚔️', reqText: 'Submit 5+ applications or reach LV.14', gold: 100, keyRank: 'B', check: s => s.appliedTotal >= 5 || s.level >= 14 },
-  { floor: 50, boss: 'Halfway Spire Guardian', icon: '🛡️', reqText: 'Defeat 1+ Mock Boss or reach LV.18', gold: 130, keyRank: 'B', check: s => s.bossClears >= 1 || s.level >= 18 },
-  { floor: 60, boss: 'Kargalgan High Shaman', icon: '🔮', reqText: 'Submit 10+ applications or reach LV.25', gold: 160, keyRank: '', check: s => s.appliedTotal >= 10 || s.level >= 25 },
-  { floor: 75, boss: 'Archdemon Nobles Council', icon: '🩸', reqText: 'Maintain 3d+ streak or reach LV.35', gold: 210, keyRank: 'A', check: s => s.streakDays >= 3 || s.level >= 35 },
-  { floor: 85, boss: 'Kaisel Sky Wyvern', icon: '🐉', reqText: 'Reach 1+ Interview stage or LV.45', gold: 260, keyRank: 'A', check: s => s.interviewsTotal >= 1 || s.level >= 45 },
-  { floor: 100, boss: 'Demon King Baran, Monarch of White Flames', icon: '⚡', reqText: 'Unlock 1+ Job Offer or reach LV.50', gold: 450, keyRank: 'S', check: s => s.offersTotal >= 1 || s.level >= 50 },
+  { floor: 1, boss: 'Cerberus, Gatekeeper of Hell', icon: '🐕‍🦺', reqText: 'Upload or paste your Résumé', gold: 10, keyRank: '', check: s => s.hasResume || s.level >= 2 },
+  { floor: 10, boss: 'Lower Demon Patrol', icon: '👺', reqText: 'Track 2+ roles in Pipeline or reach LV.3', gold: 18, keyRank: '', check: s => s.totalEntries >= 2 || s.level >= 3 },
+  { floor: 20, boss: 'Vulcan, Lord of Avidity', icon: '🔥', reqText: 'Submit 1+ job application or reach LV.6', gold: 28, keyRank: 'C', check: s => s.appliedTotal >= 1 || s.level >= 6 },
+  { floor: 30, boss: 'Metus, Guide of Souls', icon: '💀', reqText: 'Log 1+ Outreach or submit 3+ applications', gold: 40, keyRank: '', check: s => s.outreachCount >= 1 || s.appliedTotal >= 3 || s.level >= 10 },
+  { floor: 40, boss: 'Esil Radiru Noble Spire', icon: '⚔️', reqText: 'Submit 5+ applications or reach LV.14', gold: 55, keyRank: '', check: s => s.appliedTotal >= 5 || s.level >= 14 },
+  { floor: 50, boss: 'Halfway Spire Guardian', icon: '🛡️', reqText: 'Defeat 1+ Mock Boss or reach LV.18', gold: 75, keyRank: 'B', check: s => s.bossClears >= 1 || s.level >= 18 },
+  { floor: 60, boss: 'Kargalgan High Shaman', icon: '🔮', reqText: 'Submit 10+ applications or reach LV.25', gold: 95, keyRank: '', check: s => s.appliedTotal >= 10 || s.level >= 25 },
+  { floor: 75, boss: 'Archdemon Nobles Council', icon: '🩸', reqText: 'Maintain 3d+ streak or reach LV.35', gold: 120, keyRank: 'B', check: s => s.streakDays >= 3 || s.level >= 35 },
+  { floor: 85, boss: 'Kaisel Sky Wyvern', icon: '🐉', reqText: 'Reach 1+ Interview stage or LV.45', gold: 160, keyRank: 'A', check: s => s.interviewsTotal >= 1 || s.level >= 45 },
+  { floor: 100, boss: 'Demon King Baran, Monarch of White Flames', icon: '⚡', reqText: 'Unlock 1+ Job Offer or reach LV.50', gold: 280, keyRank: 'S', check: s => s.offersTotal >= 1 || s.level >= 50 },
 ];
 
 export function computeDemonCastleProgress(stats = {}, claimedFloor = 0) {
@@ -104,14 +104,14 @@ export function computeDemonCastleProgress(stats = {}, claimedFloor = 0) {
 
 // ===== #81 & #82 Blacksmith Rune Anvil (+1..+5 Gear & Weapon Runes) =====
 export const WEAPON_RUNES = [
-  { id: 'haste', name: 'Rune of Haste', icon: '⚡', xpPct: 5, goldPct: 0, power: 40, fatiguePct: 0, price: 180, desc: '+5% Bonus XP & +40 Gear Power' },
-  { id: 'wealth', name: 'Rune of Avarice', icon: '🪙', xpPct: 0, goldPct: 8, power: 40, fatiguePct: 0, price: 180, desc: '+8% Bonus Gold & +40 Gear Power' },
-  { id: 'precision', name: 'Rune of Precision', icon: '🎯', xpPct: 3, goldPct: 3, power: 85, fatiguePct: 0, price: 220, desc: '+3% XP, +3% Gold & +85 Gear Power' },
-  { id: 'ironwill', name: 'Rune of Iron Will', icon: '🛡️', xpPct: 2, goldPct: 2, power: 50, fatiguePct: 10, price: 200, desc: '-10% Daily Fatigue, +2% XP/Gold & +50 Power' },
+  { id: 'haste', name: 'Rune of Haste', icon: '⚡', xpPct: 5, goldPct: 0, power: 40, fatiguePct: 0, price: 680, desc: '+5% Bonus XP & +40 Gear Power' },
+  { id: 'wealth', name: 'Rune of Avarice', icon: '🪙', xpPct: 0, goldPct: 8, power: 40, fatiguePct: 0, price: 680, desc: '+8% Bonus Gold & +40 Gear Power' },
+  { id: 'precision', name: 'Rune of Precision', icon: '🎯', xpPct: 3, goldPct: 3, power: 85, fatiguePct: 0, price: 850, desc: '+3% XP, +3% Gold & +85 Gear Power' },
+  { id: 'ironwill', name: 'Rune of Iron Will', icon: '🛡️', xpPct: 2, goldPct: 2, power: 50, fatiguePct: 10, price: 760, desc: '-10% Daily Fatigue, +2% XP/Gold & +50 Power' },
 ];
 
 export function getEnhanceCost(nextLevel) {
-  return Math.max(90, nextLevel * 120);
+  return Math.max(380, nextLevel * 380);
 }
 
 export function computeAnvilBonuses(soloState = {}, equipped = {}) {
@@ -985,7 +985,7 @@ export function openShadowPatrolModal({ freshJobs = [], hoursAway = 4, hunterCla
         <div id="sl-patrol-list" style="display:grid;gap:8px;margin-bottom:12px;"></div>
       </div>
       <div class="sl-console-foot sl-class-foot">
-        <button type="button" class="mini-pill" id="sl-patrol-claim">🪙 Claim +8 G ${pm.patrolName} Bounty</button>
+        <button type="button" class="mini-pill" id="sl-patrol-claim">🪙 Claim +3 G ${pm.patrolName} Bounty</button>
         <button type="button" class="primary" data-close-dlg>Dismiss Report</button>
       </div>
     </div>`;
@@ -1012,7 +1012,7 @@ export function openShadowPatrolModal({ freshJobs = [], hoursAway = 4, hunterCla
   const claimBtn = dlg.querySelector('#sl-patrol-claim');
   claimBtn?.addEventListener('click', () => {
     claimBtn.disabled = true;
-    claimBtn.textContent = '✓ +8 G Claimed';
+    claimBtn.textContent = '✓ +3 G Claimed';
     onClaimPatrol?.();
   });
   dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
@@ -1151,7 +1151,7 @@ export function openCartenonTrialModal({ job, alreadyCleared = false, audio = nu
   const dlg = ensureEndgameModal('sl-cartenon-dialog', 'Cartenon Temple Double Dungeon Trial');
   const questions = buildCartenonTrialQuestions(job);
   const picks = [-1, -1, -1];
-  let secondsLeft = 25;
+  let secondsLeft = 18;
   let finished = Boolean(alreadyCleared);
   let timerId = 0;
 
@@ -1171,7 +1171,7 @@ export function openCartenonTrialModal({ job, alreadyCleared = false, audio = nu
 
   const render = (statusMsg = '', statusTone = '') => {
     const allCorrect = questions.every((q, idx) => q.options[picks[idx]]?.ok);
-    const pct = Math.max(0, Math.round((secondsLeft / 25) * 100));
+    const pct = Math.max(0, Math.round((secondsLeft / 18) * 100));
     dlg.innerHTML = `
       <div class="sl-console-shell sl-cartenon-shell" style="max-width:740px;">
         <div class="sl-console-head">
@@ -1185,7 +1185,7 @@ export function openCartenonTrialModal({ job, alreadyCleared = false, audio = nu
               <span class="sl-admin-pill is-mythic">ARCHITECT'S 3 COMMANDMENTS</span>
               <strong>${(job.title || 'Double Dungeon Gate').replace(/</g, '&lt;')} · ${(job.company || 'Employer').replace(/</g, '&lt;')}</strong>
             </div>
-            <p style="margin:4px 0 8px;font-size:.8rem;opacity:.88;">Obey all 3 Commandments of the Cartenon Temple Altar before the timer expires to shatter the Hidden Statue Seal for <strong>+25 XP · +30 G · +25% Domain Charge · +1 B-Key</strong>!</p>
+            <p style="margin:4px 0 8px;font-size:.8rem;opacity:.88;">Obey all 3 Commandments of the Cartenon Temple Altar before the 18s timer expires to shatter the Hidden Statue Seal for <strong>+6 XP · +12 G · +10% Domain Charge · +1 C-Key</strong>!</p>
             <div class="sl-cartenon-timer-bar"><div id="sl-cartenon-timer-fill" style="width:${finished ? 100 : pct}%"></div></div>
           </div>
           ${statusMsg ? `<div class="sl-cartenon-feedback ${statusTone}">${statusMsg}</div>` : ''}
@@ -1240,7 +1240,7 @@ export function openCartenonTrialModal({ job, alreadyCleared = false, audio = nu
         audio?.play?.('evo-fanfare');
         announceSystemVoice('Cartenon Temple Double Dungeon Trial cleared! Special rewards granted.');
         onTrialCleared?.(job);
-        render('⚡ SEAL SHATTERED! You survived the Cartenon Temple Double Dungeon Trial (+25 XP · +30 G · +25% Domain · +1 B-Key)!', 'is-win');
+        render('⚡ SEAL SHATTERED! You survived the Cartenon Temple Double Dungeon Trial (+6 XP · +12 G · +10% Domain · +1 C-Key)!', 'is-win');
       } else {
         audio?.play?.('penalty');
         render('⚠ THE STONE STATUE EYES GLOW CRIMSON — One or more Commandments were broken! Adjust your answers before time runs out!', 'is-err');
@@ -1248,7 +1248,7 @@ export function openCartenonTrialModal({ job, alreadyCleared = false, audio = nu
     });
 
     dlg.querySelector('#sl-cartenon-retry')?.addEventListener('click', () => {
-      secondsLeft = 25;
+      secondsLeft = 18;
       picks[0] = -1; picks[1] = -1; picks[2] = -1;
       startCountdown();
       render();
@@ -1273,7 +1273,7 @@ export function openCartenonTrialModal({ job, alreadyCleared = false, audio = nu
       const tEl = dlg.querySelector('#sl-cartenon-timer');
       const fEl = dlg.querySelector('#sl-cartenon-timer-fill');
       if (tEl) tEl.textContent = secondsLeft > 0 ? `${secondsLeft}S SURVIVAL` : 'TIME EXPIRED';
-      if (fEl) fEl.style.width = `${Math.max(0, Math.round((secondsLeft / 25) * 100))}%`;
+      if (fEl) fEl.style.width = `${Math.max(0, Math.round((secondsLeft / 18) * 100))}%`;
       if (secondsLeft <= 0) {
         stopTimer();
         audio?.play?.('penalty');
