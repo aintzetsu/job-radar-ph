@@ -2195,3 +2195,117 @@ export function formatPublicHunterId(rawId) {
   }
   return tag;
 }
+
+/** True ONLY for the true Shadow Monarch / Eternal Shadow Sovereign lineage (keeps Shadow Soldiers & ARISE exclusive!). */
+export function isShadowMonarchClass(hunterClass = '') {
+  const upper = String(hunterClass || '').trim().toUpperCase();
+  return upper === 'SHADOW MONARCH' || upper === 'ETERNAL SHADOW SOVEREIGN' || upper === 'ETERNAL SHADOW MONARCH';
+}
+
+/** Class-faithful Offline Recon Patrol, Unit Name & Recruitment metadata so non-Shadow classes never say "Shadow Soldiers". */
+export function getClassPatrolMeta(hunterClass = 'ASSASSIN') {
+  if (isShadowMonarchClass(hunterClass)) {
+    return {
+      isShadow: true,
+      patrolTitle: 'SHADOW PATROL · OFFLINE RECON REPORT',
+      patrolName: 'Shadow Patrol',
+      shortBtnLabel: '🌑 Patrol',
+      icon: '🌑',
+      unitNames: 'Shadow Soldiers',
+      sweepNoun: 'Shadow sweep',
+      extractedBadge: 'ARISEN',
+      emptySynergyHint: 'EXTRACT VIA ARISE',
+      recruitVerb: 'Extract',
+      recruitNoun: 'Named Shadow Commander',
+      residueIntro: 'Dense shadow mana residue detected',
+    };
+  }
+  const base = getBaseClass(hunterClass);
+  const BY_BASE = {
+    ASSASSIN: {
+      isShadow: false,
+      patrolTitle: 'STEALTH RECON · OFFLINE SCOUT REPORT',
+      patrolName: 'Stealth Recon',
+      shortBtnLabel: '🗡️ Patrol',
+      icon: '🗡️',
+      unitNames: 'Phantom Operatives',
+      sweepNoun: 'stealth recon sweep',
+      extractedBadge: 'MARKED ELITE',
+      emptySynergyHint: 'RECRUIT VIA MARK',
+      recruitVerb: 'Recruit',
+      recruitNoun: 'Elite Contract Operative',
+      residueIntro: 'High-value contract signature locked',
+    },
+    MAGE: {
+      isShadow: false,
+      patrolTitle: 'ARCANE SCRYING · OFFLINE FAMILIAR REPORT',
+      patrolName: 'Arcane Scrying',
+      shortBtnLabel: '🔮 Patrol',
+      icon: '🔮',
+      unitNames: 'Astral Familiars',
+      sweepNoun: 'arcane scrying sweep',
+      extractedBadge: 'INSCRIBED',
+      emptySynergyHint: 'INSCRIBE SPELL',
+      recruitVerb: 'Inscribe',
+      recruitNoun: 'Grand Arcane Construct',
+      residueIntro: 'High-density arcane leyline detected',
+    },
+    FIGHTER: {
+      isShadow: false,
+      patrolTitle: 'VANGUARD PATROL · OFFLINE RAID REPORT',
+      patrolName: 'Vanguard Patrol',
+      shortBtnLabel: '⚔️ Patrol',
+      icon: '⚔️',
+      unitNames: 'Vanguard Raiders',
+      sweepNoun: 'vanguard raid sweep',
+      extractedBadge: 'CHAMPION',
+      emptySynergyHint: 'LOCK CHAMPION',
+      recruitVerb: 'Promote',
+      recruitNoun: 'Arena Vanguard Champion',
+      residueIntro: 'Fierce battle aura resonating',
+    },
+    TANK: {
+      isShadow: false,
+      patrolTitle: 'SENTINEL WATCH · OFFLINE GARRISON REPORT',
+      patrolName: 'Sentinel Watch',
+      shortBtnLabel: '🛡️ Patrol',
+      icon: '🛡️',
+      unitNames: 'Citadel Sentinels',
+      sweepNoun: 'garrison watch sweep',
+      extractedBadge: 'FORTIFIED',
+      emptySynergyHint: 'FORTIFY BASTION',
+      recruitVerb: 'Fortify',
+      recruitNoun: 'Bastion Citadel Warden',
+      residueIntro: 'Unbreakable fortress resonance detected',
+    },
+    HEALER: {
+      isShadow: false,
+      patrolTitle: 'SANCTUARY WATCH · OFFLINE ENVOY REPORT',
+      patrolName: 'Sanctuary Watch',
+      shortBtnLabel: '✨ Patrol',
+      icon: '✨',
+      unitNames: 'Sanctuary Envoys',
+      sweepNoun: 'sanctuary envoy sweep',
+      extractedBadge: 'BLESSED',
+      emptySynergyHint: 'BLESS SANCTUARY',
+      recruitVerb: 'Consecrate',
+      recruitNoun: 'Radiant Sanctuary Archon',
+      residueIntro: 'Luminous sanctuary resonance detected',
+    },
+    RANGER: {
+      isShadow: false,
+      patrolTitle: 'FALCON RECON · OFFLINE TRACKING REPORT',
+      patrolName: 'Falcon Recon',
+      shortBtnLabel: '🏹 Patrol',
+      icon: '🏹',
+      unitNames: 'Falcon Outriders',
+      sweepNoun: 'hawk-eye tracking sweep',
+      extractedBadge: 'PINPOINTED',
+      emptySynergyHint: 'PINPOINT QUARRY',
+      recruitVerb: 'Pinpoint',
+      recruitNoun: 'Apex Pathfinder Tracker',
+      residueIntro: 'Pinpoint long-range trail locked',
+    },
+  };
+  return BY_BASE[base] || BY_BASE.ASSASSIN;
+}

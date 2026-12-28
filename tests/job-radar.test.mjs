@@ -2457,4 +2457,22 @@ test('Endgame Overdrive Batch (#1, #2, #3, #4, #8, #9, #10, #11): Cutscene Fanfa
   assert.match(dashSrc, /openPublicDossierModal/);
   assert.match(dashSrc, /sl-kamish-raid-card/);
   assert.match(htmlSrc, /id="sl-lic-share"/);
+
+  // Class-specific Patrol & Recruitment exclusivity: Shadow Soldiers & ARISE strictly belong ONLY to Shadow Monarch / Sovereign
+  const { getClassPatrolMeta, isShadowMonarchClass } = await import('../gamify.js');
+  for (const nonShadowCls of ['ASSASSIN', 'NIGHT REAPER', 'MAGE', 'COSMIC ARCHITECT', 'FIGHTER', 'TANK', 'HEALER', 'RANGER']) {
+    assert.equal(isShadowMonarchClass(nonShadowCls), false);
+    const pm = getClassPatrolMeta(nonShadowCls);
+    assert.equal(pm.isShadow, false);
+    assert.doesNotMatch(pm.patrolTitle, /SHADOW/i, `${nonShadowCls} patrol title must not say Shadow Patrol`);
+    assert.doesNotMatch(pm.unitNames, /Shadow Soldier/i, `${nonShadowCls} patrol units must not say Shadow Soldiers`);
+    assert.doesNotMatch(pm.extractedBadge, /ARISEN/i, `${nonShadowCls} roster badge must not say ARISEN`);
+  }
+  for (const shadowCls of ['SHADOW MONARCH', 'ETERNAL SHADOW SOVEREIGN']) {
+    assert.equal(isShadowMonarchClass(shadowCls), true);
+    const pm = getClassPatrolMeta(shadowCls);
+    assert.equal(pm.isShadow, true);
+    assert.equal(pm.unitNames, 'Shadow Soldiers');
+    assert.equal(pm.extractedBadge, 'ARISEN');
+  }
 });

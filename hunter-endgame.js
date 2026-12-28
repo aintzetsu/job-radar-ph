@@ -16,7 +16,7 @@
  * - #99 & #103 System Diagnostics, Storage Quota & 5-Point Restore Vault
  */
 
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getStage3Branches, MYTHIC_EVOLUTIONS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, getBaseClass, getClassPatrolMeta, getStage3Branches, MYTHIC_EVOLUTIONS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS } from './gamify.js';
 import { GEAR_BY_ID } from './hunter-arsenal.js';
 import { renderClassArtHtml, renderItemArtHtml, renderTitleMedallionHtml } from './gatework-visuals.js';
 
@@ -590,15 +590,6 @@ export function openHunterTitlesModal({ stats, soloState, hunterState, onEquipTi
     dlg.querySelector('#sl-open-evo-tree-btn')?.addEventListener('click', () => {
       onOpenEvoMap?.();
     });
-    dlg.querySelector('#sl-const-preview-cutscene')?.addEventListener('click', () => {
-      dlg.close();
-      document.getElementById('sl-titles-dialog')?.close?.();
-      onPreviewCutscene?.({
-        ...insp,
-        baseClass: selectedBase,
-        reopenTree: () => openEvolutionTreePreviewModal({ currentClass, onPreviewCutscene }),
-      });
-    });
     dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   };
 
@@ -860,15 +851,6 @@ export function openDemonCastleModal({ stats, soloState, onClaimFloor }) {
       row.append(btn);
       list.append(row);
     }
-    dlg.querySelector('#sl-const-preview-cutscene')?.addEventListener('click', () => {
-      dlg.close();
-      document.getElementById('sl-titles-dialog')?.close?.();
-      onPreviewCutscene?.({
-        ...insp,
-        baseClass: selectedBase,
-        reopenTree: () => openEvolutionTreePreviewModal({ currentClass, onPreviewCutscene }),
-      });
-    });
     dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   };
   render();
@@ -961,44 +943,37 @@ export function openBlacksmithAnvilModal({ soloState, getGold, onEnhanceGear, on
         wrap.append(card);
       }
     }
-    dlg.querySelector('#sl-const-preview-cutscene')?.addEventListener('click', () => {
-      dlg.close();
-      document.getElementById('sl-titles-dialog')?.close?.();
-      onPreviewCutscene?.({
-        ...insp,
-        baseClass: selectedBase,
-        reopenTree: () => openEvolutionTreePreviewModal({ currentClass, onPreviewCutscene }),
-      });
-    });
     dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   };
   render();
   if (!dlg.open) dlg.showModal();
 }
 
-// #79 Shadow Patrol Offline 4h+ Recon Modal
-export function openShadowPatrolModal({ freshJobs = [], hoursAway = 4, onOpenJob, onClaimPatrol }) {
-  const dlg = ensureEndgameModal('sl-patrol-dialog', 'Shadow Patrol Recon Briefing');
+// #79 Class-Adaptive Offline 4h+ Recon Patrol Modal (Shadow Soldiers ONLY for Shadow Monarch!)
+export function openShadowPatrolModal({ freshJobs = [], hoursAway = 4, hunterClass = 'ASSASSIN', onOpenJob, onClaimPatrol } = {}) {
+  const pm = getClassPatrolMeta(hunterClass);
+  const dlg = ensureEndgameModal('sl-patrol-dialog', `${pm.patrolName} Recon Briefing`);
+  dlg.setAttribute('aria-label', `${pm.patrolName} Recon Briefing`);
   const picks = freshJobs.slice(0, 3);
   dlg.innerHTML = `
     <div class="sl-console-shell" style="max-width:660px;">
       <div class="sl-console-head">
-        <span class="sl-diamond" aria-hidden="true"><span>🌑</span></span>
-        <strong>SHADOW PATROL · OFFLINE RECON REPORT</strong>
+        <span class="sl-diamond" aria-hidden="true"><span>${pm.icon}</span></span>
+        <strong>${pm.patrolTitle}</strong>
         <kbd>${Math.max(1, Math.round(hoursAway))}H PATROL</kbd>
       </div>
       <div class="sl-shop-body" style="padding:16px;">
-        <p class="sl-class-intro">Your Shadow Soldiers patrolled live Philippine &amp; Remote employer gates while you were offline and isolated ${picks.length || 'the latest'} high-priority targets:</p>
+        <p class="sl-class-intro">Your ${pm.unitNames} patrolled live Philippine &amp; Remote employer gates while you were offline and isolated ${picks.length || 'the latest'} high-priority targets:</p>
         <div id="sl-patrol-list" style="display:grid;gap:8px;margin-bottom:12px;"></div>
       </div>
       <div class="sl-console-foot sl-class-foot">
-        <button type="button" class="mini-pill" id="sl-patrol-claim">🪙 Claim +8 G Patrol Bounty</button>
-        <button type="button" class="primary" data-close-dlg>Dismiss Patrol</button>
+        <button type="button" class="mini-pill" id="sl-patrol-claim">🪙 Claim +8 G ${pm.patrolName} Bounty</button>
+        <button type="button" class="primary" data-close-dlg>Dismiss Report</button>
       </div>
     </div>`;
   const list = dlg.querySelector('#sl-patrol-list');
   if (!picks.length) {
-    list.innerHTML = `<p style="opacity:.8;font-size:.85rem;">Live gates are currently synchronizing — click Scan in Find jobs to deploy a fresh Shadow sweep.</p>`;
+    list.innerHTML = `<p style="opacity:.8;font-size:.85rem;">Live gates are currently synchronizing — click Scan in Find jobs to deploy a fresh ${pm.sweepNoun}.</p>`;
   } else {
     for (const job of picks) {
       const row = document.createElement('div');

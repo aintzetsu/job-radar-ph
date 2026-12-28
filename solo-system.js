@@ -15,7 +15,7 @@
  *  - #12 Typewriter System Narration
  */
 
-import { CLASS_PROFILES, getClassRosterMeta, getMythicEvolution, isEvolvedClass, RANKS } from './gamify.js';
+import { CLASS_PROFILES, getClassPatrolMeta, getClassRosterMeta, getMythicEvolution, isEvolvedClass, isShadowMonarchClass, RANKS } from './gamify.js';
 import { loadCanvasArtImage, renderClassArtHtml, renderCommanderCrestHtml, resolveClassCanvasImage, resolveItemCanvasImage } from './gatework-visuals.js';
 import { announceSystemVoice } from './hunter-endgame.js';
 import { renderWorldRadar } from './world-radar.js';
@@ -182,7 +182,7 @@ export function getGateModifier(job, matchScore = 0, { phpMonthly = 0, nowMs = D
 
 /** #4 Named Commander Grade for Extracted Roles (tailored per class — Shadow Monarch gets iconic Igris/Beru/Bellion!). */
 export function getCommanderGrade(hunterClass = 'ASSASSIN', status = 'Interviewing', index = 0) {
-  const isShadow = hunterClass === 'SHADOW MONARCH';
+  const isShadow = isShadowMonarchClass(hunterClass);
   if (isShadow) {
     if (status === 'Offer') {
       const top = ['BELLION · GRAND MARSHAL', 'BERU · MARSHAL GRADE', 'IGRIS · COMMANDER GRADE'];
@@ -1012,8 +1012,9 @@ export function openExtractionModal({ job, status, hunterClass, audio, onConfirm
   const dlg = document.getElementById('sl-extract-dialog');
   if (!dlg || !job) return;
   const rm = getClassRosterMeta(hunterClass);
+  const pm = getClassPatrolMeta(hunterClass);
   const grade = getCommanderGrade(hunterClass, status, Math.floor(Math.random() * 4));
-  const isShadow = hunterClass === 'SHADOW MONARCH';
+  const isShadow = pm.isShadow;
 
   dlg.style.setProperty('--ext-color', grade.color || '#a855f7');
   const tagEl = dlg.querySelector('#sl-ext-tag');
@@ -1023,11 +1024,13 @@ export function openExtractionModal({ job, status, hunterClass, audio, onConfirm
   const confirmBtn = dlg.querySelector('#sl-ext-confirm');
   const skipBtn = dlg.querySelector('#sl-ext-skip');
 
-  if (tagEl) tagEl.textContent = isShadow ? 'SHADOW EXTRACTION · 影の抽出' : `${hunterClass} RECRUITMENT · 精鋭招集`;
+  if (tagEl) tagEl.textContent = isShadow ? 'SHADOW EXTRACTION · 影の抽出' : `${String(hunterClass || 'HUNTER').toUpperCase()} RECRUITMENT · 精鋭招集`;
   if (titleEl) titleEl.textContent = isShadow ? 'A R I S E · 起きろ' : rm.surgeTitle;
   announceSystemVoice(isShadow ? 'Shadow Extraction ready. Command: Arise!' : `Elite Commander recruitment ready for ${rm.rosterTitle}.`);
   if (descEl) {
-    descEl.textContent = `Dense mana residue detected at ${job.company || 'Employer'} (${job.title}). Extract this ${status} quest into your ${rm.rosterTitle} as a Named Commander?`;
+    descEl.textContent = isShadow
+      ? `Dense shadow mana residue detected at ${job.company || 'Employer'} (${job.title}). Extract this ${status} shadow into your ${rm.rosterTitle} as a Named Shadow Commander?`
+      : `${pm.residueIntro} at ${job.company || 'Employer'} (${job.title}). ${pm.recruitVerb} this ${status} quest into your ${rm.rosterTitle} as a ${pm.recruitNoun}?`;
   }
   if (gradeEl) {
     const cmdHtml = renderCommanderCrestHtml(grade.title, { size: 'sm' });

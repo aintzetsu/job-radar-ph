@@ -2,7 +2,7 @@ import { analyzeJobFlags, estimatePhTakeHome, isRemoteJob, parseCompensationPhp 
 import { slConfirm, slPrompt } from './system-dialog.js';
 import { getCommanderGrade } from './solo-system.js';
 import { renderClassArtHtml, renderCommanderCrestHtml } from './gatework-visuals.js';
-import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META, xpToLevel } from './gamify.js';
+import { allocateClassBuild, BASE_CLASSES, buildOutreachTemplates, CLASS_PROFILES, computeFiveStageEvolution, computeRankProgress, computeStatBonuses, computeWeeklyGoalAndStreak, getBaseClass, getClassCrestSvg, getClassPatrolMeta, getClassRanks, getClassRosterMeta, getClassTitles, getEvolutionStatus, getMythicEvolution, getStage3Branches, getStageClassRanks, getStageClassTitles, getStageRosterMeta, getStageStatCap, HUNTER_CLASSES, isEvolvedClass, normalizeStatAlloc, RANKS, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS, STAGE_THRESHOLDS, STAT_KEYS, STAT_META, xpToLevel } from './gamify.js';
 import { getQuestCrmMeta, INTERVIEW_SUBROUNDS, openPhOfferComparatorModal, openWeeklyRetroAndFunnelModal, REJECTION_REASONS, saveQuestCrmMeta } from './ph-comp-engine.js';
 
 const STORAGE_KEY = 'job-radar-ph-applications';
@@ -1643,7 +1643,8 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
       titlesRow.append(chip);
     }
 
-    // #4 Animated Shadow Legion & Collectible Commander Showcase Dock
+    // #4 Animated Class Roster & Collectible Commander Showcase Dock (Shadow Legion ONLY for Shadow Monarch!)
+    const patrolMeta = getClassPatrolMeta(stageVis.name || hunterClass);
     const summons = [
       ...entries.filter(e => e.status === 'Offer').map(e => ({ entry: e, tier: e.extracted ? rosterMeta.offerTiers[0] : rosterMeta.offerTiers[1], cls: 'is-offer', icon: e.extracted ? '⚜' : '👑' })),
       ...entries.filter(e => e.status === 'Interviewing').map(e => ({ entry: e, tier: e.extracted ? rosterMeta.interviewTiers[0] : rosterMeta.interviewTiers[1], cls: 'is-boss', icon: e.extracted ? '🔥' : '⚡' })),
@@ -1656,7 +1657,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
     const armyHead = element('div', 'sl-legion-dock-head');
     armyHead.append(
       element('span', 'sl-army-label', `${rosterMeta.rosterTitle} · 軍団 (${summons.length} ${rosterMeta.unitPlural})`),
-      element('span', `sl-legion-synergy-pill${squadSynergyPct > 0 ? ' is-online' : ''}`, squadSynergyPct > 0 ? `⚡ +${squadSynergyPct}% SQUAD RESONANCE` : 'EXTRACT VIA ARISE')
+      element('span', `sl-legion-synergy-pill${squadSynergyPct > 0 ? ' is-online' : ''}`, squadSynergyPct > 0 ? `⚡ +${squadSynergyPct}% SQUAD RESONANCE` : patrolMeta.emptySynergyHint)
     );
     armyWrap.append(armyHead);
     if (summons.length) {
@@ -1665,7 +1666,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.style.setProperty('--unit-i', String(idx));
-        const cmd = s.entry.extracted ? getCommanderGrade(hunterClass, s.entry.status, idx) : null;
+        const cmd = s.entry.extracted ? getCommanderGrade(stageVis.name || hunterClass, s.entry.status, idx) : null;
         btn.className = `sl-summon-pill sl-commander-card ${s.cls}${s.entry.extracted ? ' is-extracted' : ''}`;
         const displayTier = cmd ? cmd.title : s.tier;
         const gradeBadge = cmd ? cmd.rank : (s.entry.status === 'Offer' ? 'APEX' : s.entry.status === 'Interviewing' ? 'ELITE' : 'VANGUARD');
@@ -1675,7 +1676,7 @@ export function initTracker({ container, onChange, onOpen, onBrowseJobs, onFollo
         btn.innerHTML = `
           <span class="sl-cmd-portrait">${cmdCrestHtml}<span class="sl-cmd-wisp" aria-hidden="true"></span></span>
           <span class="sl-cmd-meta">
-            <small class="sl-cmd-grade">${gradeBadge}${s.entry.extracted ? ' · ARISEN' : ''}</small>
+            <small class="sl-cmd-grade">${gradeBadge}${s.entry.extracted ? ` · ${patrolMeta.extractedBadge}` : ''}</small>
             <b class="sl-cmd-name">${String(displayTier).replace(/</g, '&lt;')}</b>
             <span class="sl-cmd-target">${String(s.entry.job.company || s.entry.job.title || 'Dungeon Gate').replace(/</g, '&lt;')}</span>
           </span>

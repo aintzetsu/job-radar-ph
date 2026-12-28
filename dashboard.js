@@ -73,7 +73,7 @@ import {
   setVoiceMode,
   transmuteDungeonKeys,
 } from './hunter-endgame.js';
-import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, RANKS, xpToLevel } from './gamify.js';
+import { BASE_CLASSES, CLASS_EVOLUTIONS, CLASS_PROFILES, formatPublicHunterId, getApplicationProgressStage, getBaseClass, getClassPatrolMeta, getClassRosterMeta, HUNTER_CLASSES, isEvolvedClass, MYTHIC_EVOLUTIONS, RANKS, xpToLevel } from './gamify.js';
 import {
   ACTIVE_SKILLS,
   canCastSkill,
@@ -1331,7 +1331,7 @@ tracker = initTracker({
         openExtractionModal({
           job,
           status,
-          hunterClass: tracker.getHunterClass?.() || 'ASSASSIN',
+          hunterClass: tracker.getActiveStageVisual?.()?.name || tracker.getHunterClass?.() || 'ASSASSIN',
           audio: soloAudio,
           onConfirm: ({ grade }) => {
             tracker.markExtracted?.(job.id);
@@ -1606,12 +1606,18 @@ function updatePipelineStats() {
     rankPill.innerHTML = `<span class="rank-pill-ico" aria-hidden="true">${g.rank.icon}</span><span class="rank-pill-name">LV.${lvlNow} [${g.rank.grade || 'E'}] ${g.rank.slTitle || g.rank.name}</span><span class="rank-pill-xp">${g.xp} XP</span>`;
   }
   const ariseBtn = byId('sl-arise-btn');
+  const stageVisNow = tracker.getActiveStageVisual?.();
+  const activeHunterCls = stageVisNow?.name || tracker.getHunterClass?.() || 'ASSASSIN';
   if (ariseBtn) {
-    const stageVis = tracker.getActiveStageVisual?.();
-    const hClass = stageVis?.name || tracker.getHunterClass?.() || 'ASSASSIN';
     const rm = tracker.getActiveRosterMeta?.() || getClassRosterMeta(tracker.getHunterClass?.() || 'ASSASSIN');
     ariseBtn.textContent = rm.surgeLabel;
-    ariseBtn.title = `${rm.surgeTitle} — Activate ${hClass} ${stageVis?.stage >= 5 ? 'Mythic' : 'Class'} Surge (Shift+A)`;
+    ariseBtn.title = `${rm.surgeTitle} — Activate ${activeHunterCls} ${stageVisNow?.stage >= 5 ? 'Mythic' : 'Class'} Surge (Shift+A)`;
+  }
+  const patrolBtn = byId('sl-patrol-btn');
+  if (patrolBtn) {
+    const pm = getClassPatrolMeta(activeHunterCls);
+    patrolBtn.textContent = pm.shortBtnLabel;
+    patrolBtn.title = `${pm.patrolName} · Offline Recon Report`;
   }
   const interviewPill = byId('nav-interview-pill');
   if (interviewPill) {
@@ -6728,7 +6734,7 @@ function getConsoleCommands() {
     { group: 'SYSTEM ACTIONS', label: '🏰 Demon Castle 100-Floor Career Tower', hint: 'Tower', run: () => byId('sl-tower-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🔨 Hunter Blacksmith · Rune Anvil & Gear +1..+5', hint: 'Anvil', run: () => byId('sl-anvil-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '⚡ Rapid Flashcard Triage Deck (S/A/X/Z)', hint: 'Triage', run: () => byId('fj-triage-btn')?.click() },
-    { group: 'SYSTEM ACTIONS', label: '🌑 Shadow Patrol · Offline Recon Report', hint: 'Patrol', run: () => byId('sl-patrol-btn')?.click() },
+    { group: 'SYSTEM ACTIONS', label: `${getClassPatrolMeta(hClass).icon} ${getClassPatrolMeta(hClass).patrolName} · Offline Recon Report`, hint: 'Patrol', run: () => byId('sl-patrol-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🩺 System Diagnostics, Storage Health & 5-Point Restore', hint: 'Health', run: () => byId('sl-diagnostics-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '👁 Toggle Streamer / Share Privacy Blur Mode', hint: 'Blur', run: () => byId('sl-privacy-blur-btn')?.click() },
     { group: 'SYSTEM ACTIONS', label: '🏆 Open Hunters Association Global & Guild Leaderboard', hint: 'Ranks', run: () => openLeaderboardDialog() },
@@ -9706,12 +9712,15 @@ jobHunt = initJobHunt({
     });
   });
 
-  // #79 Shadow Patrol Offline Recon
+  // #79 Class-Adaptive Offline Recon Patrol (Shadow Soldiers ONLY for Shadow Monarch!)
   const launchPatrol = (hrs = 4) => {
     const freshPool = (currentMatches.length ? currentMatches.map(m => m.job) : allJobs).slice(0, 3);
+    const activeCls = tracker?.getActiveStageVisual?.()?.name || tracker?.getHunterClass?.() || 'ASSASSIN';
+    const pm = getClassPatrolMeta(activeCls);
     openShadowPatrolModal({
       freshJobs: freshPool,
       hoursAway: hrs,
+      hunterClass: activeCls,
       onOpenJob: j => {
         setActivePage('jobs');
         viewListing(j);
@@ -9719,14 +9728,14 @@ jobHunt = initJobHunt({
       onClaimPatrol: () => {
         const todayPht = getPhtDateString();
         if (soloState.lastPatrolDate === todayPht) {
-          showToast('Patrol bounty already claimed today');
+          showToast(`${pm.patrolName} bounty already claimed today`);
           return;
         }
         soloState.lastPatrolDate = todayPht;
         grantScaledReward({ bonusGold: 8 });
         saveSoloState({ sync: true });
         playSystemChime('reward');
-        showToast('🌑 Claimed +8 G Shadow Patrol Bounty!');
+        showToast(`${pm.icon} Claimed +8 G ${pm.patrolName} Bounty!`);
       },
     });
   };
