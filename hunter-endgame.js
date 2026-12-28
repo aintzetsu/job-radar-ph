@@ -590,6 +590,15 @@ export function openHunterTitlesModal({ stats, soloState, hunterState, onEquipTi
     dlg.querySelector('#sl-open-evo-tree-btn')?.addEventListener('click', () => {
       onOpenEvoMap?.();
     });
+    dlg.querySelector('#sl-const-preview-cutscene')?.addEventListener('click', () => {
+      dlg.close();
+      document.getElementById('sl-titles-dialog')?.close?.();
+      onPreviewCutscene?.({
+        ...insp,
+        baseClass: selectedBase,
+        reopenTree: () => openEvolutionTreePreviewModal({ currentClass, onPreviewCutscene }),
+      });
+    });
     dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   };
 
@@ -598,7 +607,7 @@ export function openHunterTitlesModal({ stats, soloState, hunterState, onEquipTi
 }
 
 // #95 & #2 Interactive 5-Stage Constellation Class Evolution Graph (All 246 Classes!)
-export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN' } = {}) {
+export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN', onPreviewCutscene = null } = {}) {
   const dlg = ensureEndgameModal('sl-evotree-dialog', '5-Stage Constellation Class Evolution Graph');
   let selectedBase = getBaseClass(currentClass) || 'ASSASSIN';
   let selectedS2Stat = (STAGE2_CLASSES[selectedBase]?.[0]?.stat) || 'INT';
@@ -657,6 +666,7 @@ export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN' } = {}
               </div>
               <p style="margin:4px 0 0;font-size:.81rem;opacity:.9;">${insp.blurb}</p>
             </div>
+            ${onPreviewCutscene ? `<button type="button" class="mini-pill is-highlight" id="sl-const-preview-cutscene" style="flex:0 0 auto;white-space:nowrap;">⚡ Preview Cutscene</button>` : ''}
           </div>
 
           <div class="sl-constellation-wrap">
@@ -772,6 +782,15 @@ export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN' } = {}
         render();
       });
     });
+    dlg.querySelector('#sl-const-preview-cutscene')?.addEventListener('click', () => {
+      dlg.close();
+      document.getElementById('sl-titles-dialog')?.close?.();
+      onPreviewCutscene?.({
+        ...insp,
+        baseClass: selectedBase,
+        reopenTree: () => openEvolutionTreePreviewModal({ currentClass, onPreviewCutscene }),
+      });
+    });
     dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   };
 
@@ -841,6 +860,15 @@ export function openDemonCastleModal({ stats, soloState, onClaimFloor }) {
       row.append(btn);
       list.append(row);
     }
+    dlg.querySelector('#sl-const-preview-cutscene')?.addEventListener('click', () => {
+      dlg.close();
+      document.getElementById('sl-titles-dialog')?.close?.();
+      onPreviewCutscene?.({
+        ...insp,
+        baseClass: selectedBase,
+        reopenTree: () => openEvolutionTreePreviewModal({ currentClass, onPreviewCutscene }),
+      });
+    });
     dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   };
   render();
@@ -933,6 +961,15 @@ export function openBlacksmithAnvilModal({ soloState, getGold, onEnhanceGear, on
         wrap.append(card);
       }
     }
+    dlg.querySelector('#sl-const-preview-cutscene')?.addEventListener('click', () => {
+      dlg.close();
+      document.getElementById('sl-titles-dialog')?.close?.();
+      onPreviewCutscene?.({
+        ...insp,
+        baseClass: selectedBase,
+        reopenTree: () => openEvolutionTreePreviewModal({ currentClass, onPreviewCutscene }),
+      });
+    });
     dlg.querySelector('[data-close-dlg]')?.addEventListener('click', () => dlg.close());
   };
   render();

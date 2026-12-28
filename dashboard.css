@@ -10458,8 +10458,9 @@ html.is-privacy-blur .tracker-notes:focus {
   position: absolute;
   right: -8px;
   bottom: -8px;
-  width: 34px;
-  height: 34px;
+  z-index: 4;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   background: #071124;
   border: 1.5px solid var(--dossier-accent, #38bdf8);
@@ -10467,7 +10468,7 @@ html.is-privacy-blur .tracker-notes:focus {
   place-items: center;
   font-weight: 800;
   font-size: 0.78rem;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
 }
 .sl-dossier-rank-medallion svg {
   width: 28px;
@@ -10627,4 +10628,35 @@ html.is-privacy-blur .tracker-notes:focus {
   flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
+}
+
+/* Full-width 5-Stage Constellation Dialog & 1-Row Floating License Actions */
+.sl-endgame-dialog {
+  width: min(860px, 95vw) !important;
+  max-width: 860px !important;
+}
+#sl-evotree-dialog {
+  width: min(1060px, 96vw) !important;
+  max-width: 1060px !important;
+}
+#sl-evotree-dialog .sl-console-shell {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+#sl-license-dialog {
+  width: min(640px, 98vw) !important;
+  max-width: 640px !important;
+}
+#sl-license-dialog .sl-license-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  max-width: 580px;
+  margin-inline: auto;
+}
+#sl-license-dialog .sl-license-actions button {
+  padding: 7px 11px;
+  font-size: 0.77rem;
+  white-space: nowrap;
 }

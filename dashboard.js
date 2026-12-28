@@ -5735,7 +5735,34 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
   evolveDialog.showModal();
 }
 
+function launchConstellationTree() {
+  openEvolutionTreePreviewModal({
+    currentClass: tracker?.getHunterClass?.() || 'ASSASSIN',
+    onPreviewCutscene: node => {
+      const stageNum = Math.max(2, Number(node?.stage) || 2);
+      playAwakeningCutscene({
+        stage: stageNum >= 5 ? 'lv50' : 'lv20',
+        stageNum,
+        baseClass: node?.baseClass || 'ASSASSIN',
+        targetClass: node?.name || 'SHADOW MONARCH',
+        stat: node?.s3Stat ? `${node.s2Stat}×${node.s3Stat}` : (node?.s2Stat || 'MANA'),
+        surgeLabel: node?.surge || 'AWAKENED SURGE',
+        mythicForm: stageNum >= 5 ? { name: node?.name, color: node?.color || '#fbbf24' } : null,
+        audio: soloAudio,
+        onComplete: () => {
+          node?.reopenTree?.();
+        },
+      });
+    },
+  });
+}
+
 byId('sl-evolve-close')?.addEventListener('click', () => evolveDialog?.close());
+byId('sl-evolve-tree-btn')?.addEventListener('click', () => {
+  evolveDialog?.close();
+  playSystemChime('unfold');
+  launchConstellationTree();
+});
 byId('sl-evolve-base-btn')?.addEventListener('click', () => {
   evolveDialog?.close();
   openClassDialog(tracker.getHunterClass?.());
@@ -9612,7 +9639,7 @@ jobHunt = initJobHunt({
         showToast(nextTitle ? `🏅 Equipped Title: "${nextTitle}"!` : 'Unequipped Hunter Title');
       },
       onOpenEvoMap: () => {
-        openEvolutionTreePreviewModal({ currentClass: tracker?.getHunterClass?.() || 'ASSASSIN' });
+        launchConstellationTree();
       },
     });
   });
