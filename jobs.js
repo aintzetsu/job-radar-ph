@@ -45,7 +45,7 @@ export const feeds = [
   { name: 'Datadog', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/datadog/jobs?content=true' },
   { name: 'Brex', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/brex/jobs?content=true' },
   { name: 'Duolingo', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/duolingo/jobs?content=true' },
-  { name: 'Coursera', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/coursera/jobs?content=true' },
+  { name: 'Inngest', provider: 'ashby', url: 'https://api.ashbyhq.com/posting-api/job-board/inngest' },
   { name: 'Airtable', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/airtable/jobs?content=true' },
   { name: 'Asana', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/asana/jobs?content=true' },
   { name: 'Pinterest', provider: 'greenhouse', url: 'https://boards-api.greenhouse.io/v1/boards/pinterest/jobs?content=true' },
