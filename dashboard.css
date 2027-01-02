@@ -3701,7 +3701,7 @@ body.sl-focus-mode .workbench {
   top: calc(100% + 8px);
   right: 0;
   z-index: 60;
-  width: 296px;
+  width: 344px;
   max-width: calc(100vw - 20px);
   box-sizing: border-box;
   padding: 13px;
@@ -3741,11 +3741,11 @@ body.sl-focus-mode .workbench {
   min-width: 0;
   box-sizing: border-box;
   justify-content: flex-start;
-  gap: 7px;
-  padding: 0 10px;
+  gap: 5px;
+  padding: 0 8px;
   height: 33px;
   min-height: 33px;
-  font-size: 0.76rem;
+  font-size: 0.73rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3756,6 +3756,9 @@ body.sl-focus-mode .workbench {
   .topbar nav a { padding-inline: 9px; font-size: 0.78rem; }
   .topbar-tools { gap: 5px; }
   .topbar-search-wrap { width: 108px; }
+}
+
+@media (max-width: 860px) {
   #nav-rank-pill .rank-pill-name,
   .sl-hud-summary-label { display: none; }
 }
@@ -8455,6 +8458,8 @@ html.sl-bloodlust-active .job-row.has-caution-flags {
   margin-left: auto;
   font-size: 0.72rem !important;
   padding: 2px 9px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
 }
 
 .hero-banner.is-slim-hud .hero-headline-row {
@@ -10238,6 +10243,24 @@ html.is-privacy-blur .tracker-notes:focus {
   .mobile-detail-bar {
     bottom: 56px !important;
   }
+  .sl-hud-popover {
+    position: fixed;
+    top: 54px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 124px);
+    overflow-y: auto;
+    z-index: 280;
+  }
+  .sl-portal-deck-bar .job-tag {
+    white-space: normal;
+    line-height: 1.35;
+    height: auto;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
 }
 
 /* ==========================================================================
@@ -11108,16 +11131,18 @@ body.is-domain-expanded::after {
 @media (max-width: 768px) {
   .sl-quick-modules-bar {
     margin: 2px 6px;
-    padding: 6px 10px;
+    padding: 6px 8px;
   }
   .sl-qm-scroll {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .sl-qm-sector {
-    flex-wrap: nowrap;
-    flex: 0 0 auto;
+    display: contents;
+  }
+  .sl-qm-btn {
+    padding: 4px 7px;
+    font-size: 0.64rem;
   }
   .sl-qm-right {
     display: none;

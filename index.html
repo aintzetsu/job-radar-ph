@@ -535,7 +535,7 @@
     <section class="results" aria-labelledby="health-title">
       <div class="section-top">
         <div>
-          <h2 id="health-title">Feed health inspector (504 sources)</h2>
+          <h2 id="health-title">Feed health inspector (1,000 sources)</h2>
           <p class="section-sub">Live status of direct ATS &amp; remote board syncs. Feeds that fail 3x auto-cool down for 15 minutes.</p>
         </div>
         <button type="button" id="reset-feed-health">↻ Reset feed health</button>
@@ -722,7 +722,7 @@
       <div class="sl-console-head">
         <span class="sl-diamond" aria-hidden="true"><span>!</span></span>
         <strong id="sl-console-title">SYSTEM COMMAND CONSOLE</strong>
-        <kbd>ESC</kbd>
+        <button type="button" id="sl-console-close" class="sl-close-btn" aria-label="Close System Command Console">ESC ✕</button>
       </div>
       <input id="sl-console-input" type="search" placeholder="Type a command, aura, stage, or live quest… (e.g. surge, crimson, pipeline)" autocomplete="off">
       <div id="sl-console-list" class="sl-console-list" role="listbox"></div>

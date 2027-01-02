@@ -308,13 +308,23 @@ function relevantEvidence(lines, keywords) {
     .map(item => item.line);
 }
 
+const NON_TOPIC_ROLE_WORDS = new Set([
+  'senior', 'junior', 'lead', 'staff', 'principal', 'associate', 'intern', 'internship',
+  'specialist', 'analyst', 'engineer', 'engineering', 'developer', 'manager', 'director',
+  'coordinator', 'officer', 'representative', 'consultant', 'executive', 'administrator',
+  'remote', 'hybrid', 'onsite', 'contract', 'contractor', 'freelance', 'fulltime', 'parttime',
+  'global', 'location', 'department', 'status', 'salary', 'role', 'position', 'level', 'mid',
+]);
+
 function sharedTopics(evidence, keywords, description) {
   const roots = new Set(evidence.flatMap(line => tokens(line).map(wordRoot)));
   const byRoot = new Map();
   for (const word of tokens(description)) {
+    const lower = word.toLowerCase();
     const root = wordRoot(word);
+    if (NON_TOPIC_ROLE_WORDS.has(lower) || NON_TOPIC_ROLE_WORDS.has(root)) continue;
     if (roots.has(root) && !byRoot.has(root) && /^[\p{L}][\p{L}+#-]*$/u.test(word)) {
-      byRoot.set(root, word);
+      byRoot.set(root, formatKeywordDisplay(word));
     }
   }
   return [...byRoot.entries()]
@@ -467,8 +477,11 @@ export function buildApplication(resume, job, { tone = 'balanced' } = {}) {
   const insertAt = opening > 0 ? opening : applicant ? 1 : 0;
   const hasExistingBullets = prioritized.some(line => bullet.test(line));
   const hasExperienceSection = prioritized.some(line => isHeading(line) && expSectionRe.test(stripInlineMarkdown(line).replace(/[:\s]+$/, '')));
+  const bodyLineCount = prioritized.filter((line, idx) => idx > 0 && line.trim() && !isHeading(line)).length;
   const target = ['', 'Target Role: ' + title + (company ? ' — ' + company : ''), ''];
-  if (evidence.length && !hasExistingBullets && !hasExperienceSection) {
+  if (evidence.length && !hasExistingBullets && !hasExperienceSection && bodyLineCount >= 3) {
+    const highlightSet = new Set(evidence.slice(0, 2).map(e => e.toLowerCase()));
+    prioritized = prioritized.filter((line, idx) => idx === 0 || isHeading(line) || !highlightSet.has(line.replace(bullet, '').trim().toLowerCase()));
     target.push('Relevant Experience Highlights', ...evidence.slice(0, 2).map(formatBulletLine), '');
   }
   prioritized.splice(insertAt, 0, ...target);

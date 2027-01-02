@@ -965,7 +965,7 @@ export const feeds = [
   { name: "Tiger", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/tiger" },
   { name: "Tight", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/tight" },
   { name: "Sierra", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/sierra" },
-  { name: "Text", provider: "lever", url: "https://api.lever.co/v0/postings/text?mode=json" },
+  { name: "Cartesia", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/cartesia" },
   { name: "Town", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/town" },
   { name: "Turbo", provider: "ashby", url: "https://api.ashbyhq.com/posting-api/job-board/turbo" },
   { name: "Tulip", provider: "greenhouse", url: "https://boards-api.greenhouse.io/v1/boards/tulip/jobs?content=true" },

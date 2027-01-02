@@ -3199,4 +3199,19 @@ test('16-Point Security Hardening Suite: encrypted API vault, scrypt passwords, 
   assert.ok(pkg.dependencies['nodemailer']);
   assert.ok(pkg.dependencies['@vercel/schedules']);
   await assert.rejects(fs.access(path.join(rootDir, 'build-geography.mjs')));
+
+  // Live Bug-Audit Regressions (v23):
+  // - Short single-sentence résumé never duplicates summary paragraph in Tailored Résumé
+  // - Generic role/seniority tokens ("senior", "engineer") never leak into ATS Q&A skill focus prose
+  const shortResume = 'Edison Hunter\nDetail-oriented TypeScript and Python automation specialist delivering high-accuracy asynchronous QA.';
+  const tsJob = {
+    title: 'Senior TypeScript Engineer',
+    company: 'Inngest',
+    description: 'We need a Senior Engineer experienced in TypeScript, Python, and asynchronous QA systems.',
+  };
+  const forgedShort = buildApplication(shortResume, tsJob);
+  const summaryOccurrences = forgedShort.resume.split('Detail-oriented TypeScript and Python automation specialist').length - 1;
+  assert.equal(summaryOccurrences, 1, 'Short single-sentence résumé summary must appear once, never duplicated');
+  assert.doesNotMatch(forgedShort.qa, /experience in[^.\n]*\b(?:senior|engineer)\b/i, 'Generic seniority/role nouns must not leak into skill focus prose');
+  assert.match(forgedShort.qa, /TypeScript|Python/);
 });

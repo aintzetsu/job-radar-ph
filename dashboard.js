@@ -690,6 +690,8 @@ const showTrackedBtn = byId('fj-show-tracked-toggle');
 let tickerStep = 0;
 const heroSlimBtn = byId('hero-slim-toggle');
 let heroSlimMode = Boolean(readLocal('gatework-hero-slim', false));
+let mobileDetailActive = false;
+let leaderboardInFlight = null;
 const resumePasteInput = byId('resume-paste-input');
 let activeLeaderboardTab = 'hunters';
 let latestLeaderboardData = null;
@@ -1913,8 +1915,9 @@ function setActivePage(page = 'jobs', { fromHistory = false } = {}) {
     history.pushState(null, '', `${location.pathname}${location.search}${nextHash}`);
   }
   syncTopbarSearch();
+  if (target !== 'jobs') mobileDetailActive = false;
   const mobileBar = byId('mobile-detail-bar');
-  if (mobileBar) mobileBar.hidden = target !== 'jobs' || !selectedJob;
+  if (mobileBar) mobileBar.hidden = target !== 'jobs' || !selectedJob || !mobileDetailActive;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -2398,6 +2401,7 @@ function moveToUnviewed(job) {
   if (selectedJob && postingKeys(selectedJob).some(id => keys.has(id))) {
     selectedJob = null;
     keepOpenedJob = false;
+    mobileDetailActive = false;
   }
   renderResults();
   showToast('Moved to Unviewed');
@@ -2407,6 +2411,7 @@ function viewListing(job, fromCard = false) {
   if (fromCard) returnPosition = { jobId: job.id, page: window.scrollY, results: results.scrollTop };
   if (currentMatches.some(item => item.job.id === job.id)) openedSearch = { id: job.id, search: currentSearch };
   keepOpenedJob = true;
+  mobileDetailActive = true;
   const alreadyViewed = postingKeys(job).some(id => viewedIds.has(id));
   if (!alreadyViewed) recordViewed(job);
   findJobsTools.history.remember(job);
@@ -2423,6 +2428,9 @@ function viewListing(job, fromCard = false) {
 }
 
 function returnToListings(job) {
+  mobileDetailActive = false;
+  const mobileBar = byId('mobile-detail-bar');
+  if (mobileBar) mobileBar.hidden = true;
   const position = returnPosition?.jobId === job.id ? returnPosition : null;
   const row = [...results.querySelectorAll('.job-row')].find(item => item.dataset.jobId === job.id);
   if (position) {
@@ -2494,14 +2502,25 @@ function renderSkillCloud() {
 }
 
 function renderFeedHealth() {
+  const healthTitleEl = byId('health-title');
+  if (healthTitleEl) {
+    healthTitleEl.textContent = `Feed health inspector (${(feeds.length + remoteBoardNames.length).toLocaleString()} sources)`;
+  }
   const summary = byId('feed-health-summary');
   if (!summary) return;
   const entries = feeds.map(feed => feedHealth[feed.url] || feedHealth[feed.name]);
+  const recordedCount = entries.filter(Boolean).length;
   const healthy = entries.filter(value => value?.fails === 0).length;
   const now = Date.now();
   const cooled = entries.filter(value => value?.fails >= 3 && now - value.lastFailAt <= 15 * 60 * 1000).length;
+  const healthyLabel =
+    recordedCount === 0 && loading
+      ? `Syncing ${feeds.length} ATS feeds…`
+      : recordedCount === 0 && allJobs.length > 0
+        ? `ATS feeds ready: ${feeds.length} configured (cached snapshot active)`
+        : `Healthy ATS feeds: ${healthy}/${feeds.length}`;
   summary.replaceChildren(
-    element('span', `Healthy ATS feeds: ${healthy}/${feeds.length}`, 'tracker-stat'),
+    element('span', healthyLabel, 'tracker-stat'),
     element('span', `Remote boards: ${remoteBoardNames.length}`, 'tracker-stat'),
     element('span', `Cooldown skipped: ${cooled}`, cooled ? 'tracker-stat is-due' : 'tracker-stat')
   );
@@ -4410,11 +4429,11 @@ function showJob(job) {
 
   const mobileBar = byId('mobile-detail-bar');
   if (mobileBar) {
-    const mobileBtns = [];
+    const mobileBtns = [button('↑ Listings', () => returnToListings(job))];
     if (apply) mobileBtns.push(actionLink('Apply ↗', apply));
     mobileBtns.push(button('Generate draft', () => application.open(job), 'primary'));
     mobileBar.replaceChildren(...mobileBtns);
-    mobileBar.hidden = activePageName !== 'jobs';
+    mobileBar.hidden = activePageName !== 'jobs' || !mobileDetailActive;
   }
 
   const description = job.description || '';
@@ -5130,6 +5149,7 @@ async function refreshJobs() {
   if (!hadCached && fastChecked.size > 0) {
     const wave1 = dedupeJobs([...cachedFeeds.values()].flat());
     await applyFeedSnapshot(wave1, fastChecked, { redraw: true });
+    renderFeedHealth();
     status.textContent = `Showing ${wave1.length} roles · syncing remaining ${restFeeds.length} sources…`;
   }
 
@@ -6169,7 +6189,7 @@ classConfirmBtn?.addEventListener('click', async () => {
 // Close topbar HUD popover when clicking outside
 document.addEventListener('click', e => {
   const hudMenu = byId('sl-hud-menu');
-  if (hudMenu?.open && !hudMenu.contains(e.target)) {
+  if (hudMenu?.open && !hudMenu.contains(e.target) && !e.target?.closest?.('[data-mobile-nav="modules"]')) {
     hudMenu.open = false;
   }
 });
@@ -7122,11 +7142,18 @@ function openSystemConsole() {
 }
 
 byId('sl-console-btn')?.addEventListener('click', openSystemConsole);
+byId('sl-console-close')?.addEventListener('click', () => consoleDialog?.close());
 consoleInput?.addEventListener('input', () => {
   consoleActiveIdx = 0;
   renderConsoleList();
 });
 consoleInput?.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    consoleDialog?.close();
+    return;
+  }
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     if (consoleFiltered.length) {
@@ -7545,7 +7572,7 @@ function openAdminConsole(defaultTab = 'users') {
 byId('sl-admin-btn')?.addEventListener('click', () => openAdminConsole('users'));
 document.addEventListener('click', e => {
   const hudMenu = byId('sl-hud-menu');
-  if (hudMenu?.open && !hudMenu.contains(e.target)) {
+  if (hudMenu?.open && !hudMenu.contains(e.target) && !e.target?.closest?.('[data-mobile-nav="modules"]')) {
     hudMenu.open = false;
   }
 });
@@ -9172,23 +9199,29 @@ function renderLeaderboardView(data) {
 
 async function loadLeaderboard() {
   if (!lbListEl) return;
+  if (leaderboardInFlight) return leaderboardInFlight;
   if (lbOptInCheck) lbOptInCheck.checked = soloState.leaderboardOptIn !== false;
   if (lbStatusEl) lbStatusEl.textContent = 'Syncing Hunter telemetry & scanning Registry…';
-  try {
-    if (account?.isSignedIn?.() && account?.hasPendingSync?.()) {
-      await account.flushSync?.();
+  leaderboardInFlight = (async () => {
+    try {
+      if (account?.isSignedIn?.() && account?.hasPendingSync?.()) {
+        await account.flushSync?.();
+      }
+      const resp = await fetch('/api/leaderboard', { credentials: 'same-origin' });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) {
+        if (lbStatusEl) lbStatusEl.textContent = data?.error || 'Could not load rankings.';
+        return;
+      }
+      latestLeaderboardData = data;
+      renderLeaderboardView(data);
+    } catch {
+      if (lbStatusEl) lbStatusEl.textContent = 'Network error loading Hunters Association Rankings.';
+    } finally {
+      leaderboardInFlight = null;
     }
-    const resp = await fetch('/api/leaderboard', { credentials: 'same-origin' });
-    const data = await resp.json().catch(() => null);
-    if (!resp.ok || !data?.ok) {
-      if (lbStatusEl) lbStatusEl.textContent = data?.error || 'Could not load rankings.';
-      return;
-    }
-    latestLeaderboardData = data;
-    renderLeaderboardView(data);
-  } catch {
-    if (lbStatusEl) lbStatusEl.textContent = 'Network error loading Hunters Association Rankings.';
-  }
+  })();
+  return leaderboardInFlight;
 }
 
 function openLeaderboardDialog() {
@@ -10483,16 +10516,22 @@ jobHunt = initJobHunt({
 
   // #102 Mobile Sticky Bottom HUD Navigation Bar
   byId('sl-mobile-bottom-nav')?.querySelectorAll('[data-mobile-nav]').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', e => {
       const target = btn.dataset.mobileNav;
       if (target === 'modules') {
+        e.stopPropagation();
         const hud = byId('sl-hud-menu');
         if (hud) {
           hud.open = !hud.open;
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          btn.setAttribute('aria-expanded', String(hud.open));
+          if (hud.open) {
+            hud.querySelector('.sl-hud-popover button')?.focus({ preventScroll: true });
+          }
         }
         return;
       }
+      const hud = byId('sl-hud-menu');
+      if (hud?.open) hud.open = false;
       setActivePage(target);
       byId('sl-mobile-bottom-nav')?.querySelectorAll('[data-mobile-nav]').forEach(b => {
         if (b === btn) b.setAttribute('aria-current', 'page');
