@@ -2,8 +2,11 @@ import {
   ensureAccountSchema,
   getDatabaseUrl,
   getSql,
+  isPlainHttpInProduction,
   jsonResponse,
   resolveAuthenticatedUser,
+  safeErrorResponse,
+  safeLogError,
   sanitizeUserState,
 } from '../lib/server/auth-core.js';
 import {
@@ -22,6 +25,9 @@ import { computeGearBonuses } from '../hunter-arsenal.js';
 import { computeAnvilBonuses, computeEquippedTitleBonuses } from '../hunter-endgame.js';
 
 export async function GET(request, { sqlClient = null } = {}) {
+  if (isPlainHttpInProduction(request)) {
+    return safeErrorResponse('HTTPS is required.', 403);
+  }
   if (!getDatabaseUrl() && !sqlClient) {
     return jsonResponse({ ok: true, configured: false, rankings: [], guildRankings: [], totalHunters: 0, currentUserRank: null, currentUserHunterId: null });
   }
@@ -29,8 +35,18 @@ export async function GET(request, { sqlClient = null } = {}) {
   try {
     const sql = sqlClient || getSql();
     await ensureAccountSchema(sql);
-    const currentUser = await resolveAuthenticatedUser(request, sql).catch(() => null);
+    const currentUser = await resolveAuthenticatedUser(request, sql, { touchPresence: false }).catch(() => null);
     const currentUserHunterId = currentUser?.id ? formatPublicHunterId(currentUser.id) : null;
+    try {
+      const u = new URL(request.url);
+      if (u.searchParams.get('self') === '1') {
+        return jsonResponse({
+          ok: true,
+          configured: true,
+          currentUserHunterId,
+        });
+      }
+    } catch {}
 
     const rows = await sql`
       SELECT
@@ -192,7 +208,7 @@ export async function GET(request, { sqlClient = null } = {}) {
       guildRankings,
     });
   } catch (error) {
-    console.error('[api/leaderboard GET]', error);
-    return jsonResponse({ ok: false, error: 'Unable to load Hunters Association Rankings.' }, 500);
+    safeLogError('[api/leaderboard GET]', error);
+    return safeErrorResponse('Unable to load Hunters Association Rankings.', 500);
   }
 }

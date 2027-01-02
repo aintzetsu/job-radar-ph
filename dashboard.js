@@ -1335,7 +1335,40 @@ application = initApplication({
     showToast(applied ? '🚀 Marked Applied & saved tailored draft!' : '🚀 Saved draft & opened employer portal!');
   },
   onGeminiKeyChange: () => {
-    account?.scheduleSync();
+    account?.refreshVaultUi?.();
+  },
+  hasServerAiKey: () => Boolean(account?.hasServerAiKey?.()),
+  saveVaultAiKey: async rawKey => {
+    const cleaned = String(rawKey || '').trim().replace(/^["']|["']$/g, '');
+    let deviceOnly = false;
+    try { deviceOnly = localStorage.getItem('gatework-device-only-gemini') === '1'; } catch {}
+    if (!cleaned) {
+      if (account?.isSignedIn?.()) {
+        await fetch('/api/polish', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'clear-key' }),
+        }).catch(() => null);
+        account.setHasVaultAiKey?.(false);
+      }
+      return false;
+    }
+    if (!account?.isSignedIn?.() || deviceOnly) return false;
+    try {
+      const res = await fetch('/api/polish', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save-key', apiKey: cleaned }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        account.setHasVaultAiKey?.(true);
+        return true;
+      }
+    } catch {}
+    return false;
   },
 });
 tracker = initTracker({
@@ -1513,14 +1546,6 @@ function getLocalStateSnapshot() {
       weeklyGoal: tracker.getWeeklyGoal?.() || 15,
       hunterProfile: tracker.getHunterState?.() || null,
       soloSystem: soloState,
-      geminiKey: (() => {
-        try {
-          if (localStorage.getItem('gatework-device-only-gemini') === '1') return '';
-          return localStorage.getItem('job-radar-gemini-key') || '';
-        } catch {
-          return '';
-        }
-      })(),
     },
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
   };
@@ -1563,13 +1588,6 @@ function applyCloudWorkspaceState(cloud) {
         resumeProfiles = cloud.filters.resumeProfiles;
         writeLocal(resumeProfilesKey, resumeProfiles);
         renderResumeProfiles();
-      }
-      if (typeof cloud.filters.geminiKey === 'string') {
-        try {
-          const trimmedKey = cloud.filters.geminiKey.trim();
-          if (trimmedKey) localStorage.setItem('job-radar-gemini-key', trimmedKey);
-          else localStorage.removeItem('job-radar-gemini-key');
-        } catch {}
       }
       if (Array.isArray(cloud.filters.resumeVault)) {
         resumeVault = cloud.filters.resumeVault;
@@ -1631,11 +1649,43 @@ account = initAccount({
     const isAdminNow = Boolean(status?.user?.isAdmin);
     const adminBtn = byId('sl-admin-btn');
     if (adminBtn) adminBtn.hidden = !isAdminNow;
+    if (!isAdminNow) {
+      adminUsersCache = [];
+      adminSummaryCache = null;
+      if (adminDialog?.open) adminDialog.close();
+    }
     if (status?.sessionChecked && !isAdminNow && tracker.adminGetSandboxXp?.() > 0) {
       tracker.adminResetSandbox?.();
     }
     if (status?.explicitLogout) {
-      tracker.resetGuestIdentity?.();
+      applyingCloudState = true;
+      try {
+        resumeDraft = resumeText = '';
+        profile = resumeProfile('');
+        resumeProfiles = {
+          active: 0,
+          slots: [
+            { name: 'Primary Résumé', text: '' },
+            { name: 'AI / Annotation', text: '' },
+            { name: 'Tech / Support', text: '' },
+          ],
+        };
+        resumeVault = [];
+        soloState = defaultSoloState();
+        tracker.replaceAll([], { silent: true });
+        tracker.setOutreachAndGoal?.([], 15);
+        tracker.resetGuestIdentity?.();
+        renderDailyQuestPanel();
+        renderJejuRaidPanel();
+        renderActiveBuffsBar();
+        renderResumeProfiles();
+        renderResumeVault();
+        updateResumeMeta();
+        updateSaveButton();
+        resetResults();
+      } finally {
+        applyingCloudState = false;
+      }
     } else {
       tracker.refreshIdentity?.();
     }
@@ -3379,21 +3429,19 @@ function buildInstantReconVerdict(job, fit, pay) {
   return [bullet1, bullet2, bullet3];
 }
 
-async function fetchGeminiReconVerdict(job, apiKey) {
+async function fetchGeminiReconVerdict(job, localApiKey = '') {
   const desc = String(job?.description || '').slice(0, 3200);
   const prompt = `Summarize this job posting for a Filipino remote applicant in exactly 3 concise plain-text lines (no markdown bullets, one line per item, max 24 words each):\n1) Core daily work:\n2) Watch-outs & requirements:\n3) Best application pitch angle:\n\nRole: ${job?.title || ''} at ${job?.company || ''}\nLocation: ${job?.location || ''}\nDescription:\n${desc}`;
-  const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+  const resp = await fetch('/api/polish', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.25, maxOutputTokens: 220 },
-    }),
-    signal: AbortSignal.timeout(8500),
+    body: JSON.stringify(localApiKey ? { prompt, apiKey: localApiKey, saveToVault: false } : { prompt }),
+    signal: AbortSignal.timeout(9500),
   });
-  if (!resp.ok) throw new Error('Gemini request failed');
-  const data = await resp.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  if (!resp.ok) throw new Error('Recon request failed');
+  const data = await resp.json().catch(() => null);
+  const rawText = String(data?.text || '');
   const lines = rawText
     .split(/\r?\n/)
     .map(l => l.replace(/^(?:[-*•]|\d+[.)])\s*/, '').trim())
@@ -3563,7 +3611,8 @@ function createQuestBriefing(job, fit, pay, rankTier) {
     }
     let gemKey = '';
     try { gemKey = (localStorage.getItem('job-radar-gemini-key') || '').trim(); } catch {}
-    if (gemKey && !verdictLoadedAi) {
+    const hasVaultOrLocalKey = Boolean(gemKey || account?.hasServerAiKey?.());
+    if (hasVaultOrLocalKey && !verdictLoadedAi) {
       verdictLoadedAi = true;
       try {
         const aiBullets = await fetchGeminiReconVerdict(job, gemKey);
@@ -5220,27 +5269,40 @@ byId('manual-auto-extract')?.addEventListener('click', () => {
 manual.addEventListener('submit', event => {
   event.preventDefault();
   const data = new FormData(manual);
-  const input = field => String(data.get(field) || '').trim();
-  const url = externalUrl(input('url'));
+  const cleanLine = (field, max) =>
+    String(data.get(field) || '')
+      .replace(/[\u0000-\u001F\u007F<>]/g, '')
+      .trim()
+      .slice(0, max);
+  const cleanDesc = String(data.get('description') || '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, 30000);
+  const rawUrl = String(data.get('url') || '').trim();
+  const url = externalUrl(rawUrl);
+  const title = cleanLine('title', 160);
+  const company = cleanLine('company', 120);
+  const locationVal = cleanLine('location', 120);
+
   for (const el of manual.querySelectorAll('.sl-field-invalid')) el.classList.remove('sl-field-invalid');
-  if (!input('title') || !input('company') || !input('description') || (input('url') && !url)) {
-    const badName = !input('title') ? 'title' : !input('company') ? 'company' : !input('description') ? 'description' : 'url';
+  if (title.length < 2 || company.length < 2 || cleanDesc.length < 20 || (rawUrl && !url)) {
+    const badName = title.length < 2 ? 'title' : company.length < 2 ? 'company' : cleanDesc.length < 20 ? 'description' : 'url';
     const badEl = manual.querySelector(`[name="${badName}"]`);
     if (badEl) {
       void badEl.offsetWidth;
       badEl.classList.add('sl-field-invalid');
       badEl.focus();
     }
-    byId('manual-status').textContent = '[ ! ] SYSTEM VALIDATION · Enter a title, company, and description. Use an HTTP or HTTPS posting link.';
+    byId('manual-status').textContent = '[ ! ] SYSTEM VALIDATION · Enter a valid title (2+ chars), company (2+ chars), description (20+ chars), and HTTP/HTTPS link.';
     return;
   }
   const savedJob = url && tracker.list().find(entry => entry.job?.url === url && entry.job.source === 'Pasted posting');
   const job = {
     id: savedJob?.job.id || 'pasted:' + crypto.randomUUID(),
-    title: input('title'),
-    company: input('company'),
-    location: input('location') || 'Location not listed',
-    description: input('description'),
+    title,
+    company,
+    location: locationVal || 'Location not listed',
+    description: cleanDesc,
     url,
     source: 'Pasted posting',
   };
@@ -5551,25 +5613,45 @@ function openPrepDialog(job, { focusBoss = false } = {}) {
     aiPrepBtn.onclick = async () => {
       let apiKey = '';
       try { apiKey = (localStorage.getItem('job-radar-gemini-key') || '').trim(); } catch {}
-      if (!apiKey) {
+      const vaultReady = Boolean(account?.hasServerAiKey?.());
+      if (!apiKey && !vaultReady) {
         const entered = await slPrompt({
-          tag: 'AI INTERVIEW PREP · GEMINI API KEY',
+          tag: 'AI INTERVIEW PREP · ENCRYPTED GEMINI VAULT',
           title: 'Connect Gemini API Key',
           message: 'Paste your Gemini API key to generate tailored interview questions & STAR answers.',
-          detail: 'Stored locally in your browser (and synced privately when signed in).',
+          detail: 'Encrypted with AES-256-GCM in your server vault when signed in (never exposed in URLs or cloud snapshots).',
           linkHref: 'https://aistudio.google.com/apikey',
           linkText: '✦ Get a free key at Google AI Studio ↗',
-          placeholder: 'AIzaSy…',
+          placeholder: 'AIzaSy… (hidden & encrypted)',
           secret: true,
           confirmText: '⚡ Save & Generate',
           cancelText: 'Cancel',
           tone: 'system',
         });
         if (!entered) return;
-        apiKey = entered.trim().replace(/^["']|["']$/g, '');
-        if (!apiKey) return;
-        try { localStorage.setItem('job-radar-gemini-key', apiKey); } catch {}
-        account?.scheduleSync();
+        const cleanedKey = entered.trim().replace(/^["']|["']$/g, '');
+        if (!cleanedKey) return;
+        let deviceOnly = false;
+        try { deviceOnly = localStorage.getItem('gatework-device-only-gemini') === '1'; } catch {}
+        if (account?.isSignedIn?.() && !deviceOnly) {
+          const saveRes = await fetch('/api/polish', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'save-key', apiKey: cleanedKey }),
+          }).catch(() => null);
+          const saveData = await saveRes?.json?.().catch(() => null);
+          if (saveRes?.ok && saveData?.ok) {
+            account.setHasVaultAiKey?.(true);
+            try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
+            apiKey = '';
+          } else {
+            apiKey = cleanedKey;
+          }
+        } else {
+          apiKey = cleanedKey;
+          try { localStorage.setItem('job-radar-gemini-key', apiKey); } catch {}
+        }
       }
       const orig = aiPrepBtn.textContent;
       aiPrepBtn.disabled = true;
@@ -5578,8 +5660,9 @@ function openPrepDialog(job, { focusBoss = false } = {}) {
         const prompt = `Generate 4 role-specific interview questions and short STAR sample answers for this candidate based strictly on their résumé and the job posting. Never invent fake jobs or metrics. Format each as:\n[Category] Question?\nAnswer: ...\n\nJob: ${job.title} at ${job.company}\nDescription: ${(job.description || '').slice(0, 1800)}\n\nRésumé:\n${resumeText.slice(0, 3500)}`;
         const res = await fetch('/api/polish', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, apiKey }),
+          body: JSON.stringify(apiKey ? { prompt, apiKey, saveToVault: false } : { prompt }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.ok || !data?.text) throw new Error(data?.error || 'AI error');
@@ -7414,6 +7497,18 @@ async function loadAdminDirectory() {
         ...sorted.map(([cls, count]) => element('span', `${CLASS_PROFILES[cls]?.crest || '⚔'} ${cls}: ${count}`, 'sl-admin-cls-chip'))
       );
     }
+    const backupMetaEl = byId('sl-admin-backup-meta');
+    if (backupMetaEl) {
+      const backups = Array.isArray(data.backups) ? data.backups : [];
+      if (backups.length) {
+        const latest = backups[0];
+        const rc = latest.rowCounts || {};
+        const hashShort = String(latest.sha256Checksum || '').slice(0, 10);
+        backupMetaEl.textContent = `🛡 Encrypted Daily Backup: ${latest.backupDate} (${rc.users ?? 0} users · ${rc.states ?? 0} states · SHA-256 ${hashShort}…) · ${backups.length}/30d snapshots stored`;
+      } else {
+        backupMetaEl.textContent = '🛡 Encrypted Daily DB Backups (AES-256-GCM · 02:00 AM PHT auto-schedule): No snapshot yet — click Backup Now.';
+      }
+    }
     if (adminStatusEl) {
       adminStatusEl.textContent = `Showing ${adminUsersCache.length} registered account${adminUsersCache.length === 1 ? '' : 's'} · Synced live from Postgres.`;
     }
@@ -7471,8 +7566,32 @@ adminTabUsers?.addEventListener('click', () => {
 adminTabSandbox?.addEventListener('click', () => setAdminTab('sandbox'));
 adminSearchInput?.addEventListener('input', renderAdminUsers);
 byId('sl-admin-refresh')?.addEventListener('click', loadAdminDirectory);
+byId('sl-admin-run-backup')?.addEventListener('click', async () => {
+  if (!account?.isAdmin?.()) return;
+  const runBtn = byId('sl-admin-run-backup');
+  if (runBtn) runBtn.disabled = true;
+  try {
+    const resp = await fetch('/api/admin', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'run-backup' }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.ok) {
+      showToast(data?.error || 'Encrypted backup failed.');
+      return;
+    }
+    showToast(`🛡 Encrypted DB snapshot saved (${data.backup?.backupDate || 'today'}) ✓`);
+    await loadAdminDirectory();
+  } catch {
+    showToast('Network error triggering encrypted database backup.');
+  } finally {
+    if (runBtn) runBtn.disabled = false;
+  }
+});
 byId('sl-admin-export')?.addEventListener('click', () => {
-  if (!adminUsersCache.length) return;
+  if (!account?.isAdmin?.() || !adminUsersCache.length) return;
   const esc = v => `"${String(v ?? '').replace(/\r?\n/g, ' ').replaceAll('"', '""')}"`;
   const header = ['Email', 'Display Name', 'Hunter Name', 'Class', 'Mythic Form', 'Level', 'XP', 'Guild', 'Total Quests', 'Applied', 'Interviewing', 'Offer', 'Has Resume', 'Last Opened (PHT)', 'Joined (PHT)'].join(',');
   const rows = adminUsersCache.map(u => [
@@ -7491,6 +7610,7 @@ byId('sl-admin-export')?.addEventListener('click', () => {
 });
 
 async function applyAdminXpAndSync(rawVal, labelToast) {
+  if (!account?.isAdmin?.()) return;
   const xpVal = Math.max(0, Math.min(50000, Math.floor(Number(rawVal) || 0)));
   tracker.adminResetSandbox?.();
   soloState.bonusXp = xpVal;
@@ -7519,6 +7639,7 @@ byId('sl-sandbox-xp-apply')?.addEventListener('click', () => {
   applyAdminXpAndSync(xpVal, `Synced +${Math.max(0, Math.floor(xpVal)).toLocaleString()} XP to Account & Rankings!`);
 });
 byId('sl-sandbox-xp-reset')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
   applyAdminXpAndSync(0, 'Bonus XP cleared & synced — restored to natural application XP');
 });
 sandboxClassSelect?.addEventListener('change', () => {
@@ -7577,18 +7698,22 @@ byId('sl-sandbox-unlock-id')?.addEventListener('click', () => {
   showToast('Unlocked Name & Class + reset LV.20/LV.50 surprise popup flags!');
 });
 byId('sl-sandbox-trigger-evo')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
   adminDialog?.close();
   openEvolveDialog(tracker.getEvolutionPayload?.(), { surprise: true });
 });
 byId('sl-sandbox-trigger-surge')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
   adminDialog?.close();
   byId('sl-arise-btn')?.click();
 });
 byId('sl-sandbox-trigger-license')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
   adminDialog?.close();
   openHunterLicense();
 });
 byId('sl-sandbox-trigger-ladder')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
   adminDialog?.close();
   openProgressionDialog();
 });
@@ -9171,10 +9296,12 @@ function launchAwakeningSequence({ force = false } = {}) {
 }
 
 byId('sl-sandbox-replay-intro')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
   adminDialog?.close();
   launchAwakeningSequence({ force: true });
 });
 byId('sl-sandbox-test-cutscene')?.addEventListener('click', () => {
+  if (!account?.isAdmin?.()) return;
   adminDialog?.close();
   const curCls = tracker.getHunterClass?.() || 'SHADOW MONARCH';
   const target = isEvolvedClass(curCls) ? curCls : 'SHADOW MONARCH';
@@ -10279,16 +10406,80 @@ jobHunt = initJobHunt({
     showToast(next ? '👁 Streamer Privacy Blur ON (emails, notes & résumé hidden)' : '👁 Streamer Privacy Blur OFF');
   });
 
-  // #101 Device-Only Gemini Key Lock
+  // #101 Device-Only Gemini Key Lock & Encrypted Server Vault Manager
   const devGemCheck = byId('account-device-only-gemini');
   if (devGemCheck) {
     try { devGemCheck.checked = localStorage.getItem('gatework-device-only-gemini') === '1'; } catch {}
-    devGemCheck.addEventListener('change', () => {
+    devGemCheck.addEventListener('change', async () => {
       try { localStorage.setItem('gatework-device-only-gemini', devGemCheck.checked ? '1' : '0'); } catch {}
-      account?.scheduleSync?.();
-      showToast(devGemCheck.checked ? '🔒 Gemini key locked to this device only' : '☁ Gemini key cloud sync enabled');
+      if (devGemCheck.checked && account?.isSignedIn?.()) {
+        await fetch('/api/polish', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'clear-key' }),
+        }).catch(() => null);
+        account.setHasVaultAiKey?.(false);
+      }
+      account?.refreshVaultUi?.();
+      showToast(devGemCheck.checked ? '🔒 Device-only mode ON (server vault cleared)' : '☁ Encrypted Server Vault enabled for AI key');
     });
   }
+  byId('account-ai-vault-btn')?.addEventListener('click', async () => {
+    const entered = await slPrompt({
+      tag: 'HUNTER VAULT · AES-256-GCM ENCRYPTED API KEY',
+      title: 'Manage Gemini API Key',
+      message: 'Paste a Gemini API key to store it encrypted on the server, or submit empty to wipe it.',
+      detail: 'Raw API keys are never returned to the browser, never placed in URLs, and never exported in backups.',
+      linkHref: 'https://aistudio.google.com/apikey',
+      linkText: '✦ Get a free key at Google AI Studio ↗',
+      placeholder: 'AIzaSy… (leave empty to clear)',
+      secret: true,
+      allowEmpty: true,
+      confirmText: '🔒 Save to Vault',
+      cancelText: 'Cancel',
+      tone: 'system',
+    });
+    if (entered === null) return;
+    const cleaned = entered.trim().replace(/^["']|["']$/g, '');
+    if (!cleaned) {
+      try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
+      if (account?.isSignedIn?.()) {
+        await fetch('/api/polish', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'clear-key' }),
+        }).catch(() => null);
+        account.setHasVaultAiKey?.(false);
+      }
+      account?.refreshVaultUi?.();
+      showToast('🔑 Cleared Gemini API key from vault & browser');
+      return;
+    }
+    let deviceOnly = false;
+    try { deviceOnly = localStorage.getItem('gatework-device-only-gemini') === '1'; } catch {}
+    if (account?.isSignedIn?.() && !deviceOnly) {
+      const res = await fetch('/api/polish', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save-key', apiKey: cleaned }),
+      }).catch(() => null);
+      const data = await res?.json?.().catch(() => null);
+      if (res?.ok && data?.ok) {
+        try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
+        account.setHasVaultAiKey?.(true);
+        showToast(`🔒 Encrypted & stored in Hunter Vault (${data.maskedKey || 'hidden'}) ✓`);
+        return;
+      }
+      showToast(data?.error || 'Invalid API key format.');
+      return;
+    }
+    try { localStorage.setItem('job-radar-gemini-key', cleaned); } catch {}
+    account?.refreshVaultUi?.();
+    showToast('🔒 Saved Gemini API key on this device only');
+  });
 
   // #102 Mobile Sticky Bottom HUD Navigation Bar
   byId('sl-mobile-bottom-nav')?.querySelectorAll('[data-mobile-nav]').forEach(btn => {

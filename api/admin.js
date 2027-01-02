@@ -1,11 +1,22 @@
 import {
+  SECURITY_CONFIG,
+  checkRateLimit,
+  cleanPlainString,
+  cleanSafeLabel,
   ensureAccountSchema,
+  getClientIpHash,
   getDatabaseUrl,
   getSql,
   isAdminEmail,
+  isPlainHttpInProduction,
   isSameOriginRequest,
   jsonResponse,
+  readValidatedJsonBody,
+  recordAuditLog,
   resolveAuthenticatedUser,
+  runEncryptedDailyBackup,
+  safeErrorResponse,
+  safeLogError,
   sanitizeUserState,
 } from '../lib/server/auth-core.js';
 import { computeRankProgress, computeWeeklyGoalAndStreak, formatPublicHunterId, getBaseClass, getMythicEvolution, isEvolvedClass, xpToLevel } from '../gamify.js';
@@ -120,19 +131,29 @@ function summarizeUserRow(row, adminEmails) {
 }
 
 export async function GET(request, { sqlClient = null, adminEmails = process.env.ADMIN_EMAILS || '' } = {}) {
+  if (isPlainHttpInProduction(request)) {
+    return safeErrorResponse('HTTPS is required.', 403);
+  }
   if (!getDatabaseUrl() && !sqlClient) {
-    return jsonResponse({ ok: false, error: 'Database is not configured.' }, 503);
+    return safeErrorResponse('Database is not configured.', 503);
   }
 
   try {
     const sql = sqlClient || getSql();
     await ensureAccountSchema(sql);
+    const ipHash = getClientIpHash(request);
+    const gate = await checkRateLimit(sql, { key: `admin_get:${ipHash}`, limit: 60, windowSeconds: 300 });
+    if (!gate.allowed) {
+      return safeErrorResponse('Admin rate limit reached. Try again shortly.', 429);
+    }
+
     const user = await resolveAuthenticatedUser(request, sql);
     if (!user) {
-      return jsonResponse({ ok: false, error: 'Sign in required.' }, 401);
+      return safeErrorResponse('Sign in required.', 401);
     }
     if (!isAdminEmail(user.email, adminEmails)) {
-      return jsonResponse({ ok: false, error: 'Admin privileges required.' }, 403);
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'admin-denied', targetId: 'directory', ipHash });
+      return safeErrorResponse('Admin privileges required.', 403);
     }
 
     const rows = await sql`
@@ -164,6 +185,13 @@ export async function GET(request, { sqlClient = null, adminEmails = process.env
       ) DESC, u.created_at DESC
       LIMIT 500
     `;
+
+    const backupRows = await sql`
+      SELECT backup_date, execution_id, row_counts, sha256_checksum, created_at
+      FROM jr_daily_backups
+      ORDER BY backup_date DESC
+      LIMIT 14
+    `.catch(() => []);
 
     const users = rows
       .map(row => summarizeUserRow(row, adminEmails))
@@ -198,6 +226,13 @@ export async function GET(request, { sqlClient = null, adminEmails = process.env
     return jsonResponse({
       ok: true,
       admin: { id: user.id, email: user.email, displayName: user.displayName },
+      backups: backupRows.map(b => ({
+        backupDate: b.backup_date,
+        executionId: b.execution_id,
+        rowCounts: b.row_counts || {},
+        sha256Checksum: b.sha256_checksum,
+        createdAt: toIsoOrNull(b.created_at),
+      })),
       summary: {
         totalUsers: users.length,
         active24h,
@@ -214,40 +249,56 @@ export async function GET(request, { sqlClient = null, adminEmails = process.env
       users,
     });
   } catch (error) {
-    console.error('[api/admin GET]', error);
-    return jsonResponse({ ok: false, error: 'Unable to load registered accounts.' }, 500);
+    safeLogError('[api/admin GET]', error);
+    return safeErrorResponse('Unable to load registered accounts.', 500);
   }
 }
 
 export async function POST(request, { sqlClient = null, adminEmails = process.env.ADMIN_EMAILS || '' } = {}) {
+  if (isPlainHttpInProduction(request)) {
+    return safeErrorResponse('HTTPS is required.', 403);
+  }
   if (!isSameOriginRequest(request)) {
-    return jsonResponse({ ok: false, error: 'Cross-origin requests are not allowed.' }, 403);
+    return safeErrorResponse('Cross-origin requests are not allowed.', 403);
   }
   if (!getDatabaseUrl() && !sqlClient) {
-    return jsonResponse({ ok: false, error: 'Database is not configured.' }, 503);
+    return safeErrorResponse('Database is not configured.', 503);
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ ok: false, error: 'Invalid JSON payload.' }, 400);
+  const parsed = await readValidatedJsonBody(request, { maxBytes: SECURITY_CONFIG.maxJsonAdminBytes });
+  if (!parsed.ok) {
+    return safeErrorResponse(parsed.error, parsed.status);
   }
+  const body = parsed.body;
 
   try {
     const sql = sqlClient || getSql();
     await ensureAccountSchema(sql);
-    const user = await resolveAuthenticatedUser(request, sql);
-    if (!user) {
-      return jsonResponse({ ok: false, error: 'Sign in required.' }, 401);
-    }
-    if (!isAdminEmail(user.email, adminEmails)) {
-      return jsonResponse({ ok: false, error: 'Admin privileges required.' }, 403);
+    const ipHash = getClientIpHash(request);
+    const gate = await checkRateLimit(sql, { key: `admin_post:${ipHash}`, limit: 40, windowSeconds: 300 });
+    if (!gate.allowed) {
+      return safeErrorResponse('Admin action rate limit reached.', 429);
     }
 
-    const action = typeof body?.action === 'string' ? body.action.trim() : '';
+    const user = await resolveAuthenticatedUser(request, sql);
+    if (!user) {
+      return safeErrorResponse('Sign in required.', 401);
+    }
+    if (!isAdminEmail(user.email, adminEmails)) {
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'admin-post-denied', targetId: String(body?.action || ''), ipHash });
+      return safeErrorResponse('Admin privileges required.', 403);
+    }
+
+    const action = cleanPlainString(body?.action, 40);
+
+    if (action === 'run-backup') {
+      const result = await runEncryptedDailyBackup(sql, { executionId: `admin_${user.id}_${Date.now()}` });
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'admin-run-backup', targetId: result.backupDate, ipHash });
+      return jsonResponse({ ok: true, backup: result });
+    }
+
     if (action === 'set-broadcast') {
-      const broadcastText = typeof body?.message === 'string' ? body.message.trim().slice(0, 280) : '';
+      const broadcastText = cleanSafeLabel(body?.message || '', 280);
       await sql`
         CREATE TABLE IF NOT EXISTS jr_system_meta (
           meta_key TEXT PRIMARY KEY,
@@ -261,12 +312,13 @@ export async function POST(request, { sqlClient = null, adminEmails = process.en
         ON CONFLICT (meta_key)
         DO UPDATE SET meta_value = EXCLUDED.meta_value, updated_at = NOW()
       `;
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'set-broadcast', targetId: 'system_broadcast', ipHash });
       return jsonResponse({ ok: true, broadcast: broadcastText });
     }
 
-    const targetUserId = typeof body?.targetUserId === 'string' ? body.targetUserId.trim() : '';
-    if (!targetUserId || targetUserId.length > 100) {
-      return jsonResponse({ ok: false, error: 'Valid targetUserId is required.' }, 400);
+    const targetUserId = cleanPlainString(body?.targetUserId, 100);
+    if (!targetUserId || !/^usr_[A-Za-z0-9_-]{4,96}$/.test(targetUserId)) {
+      return safeErrorResponse('Valid targetUserId is required.', 400);
     }
 
     if (action === 'unlock-profile') {
@@ -311,11 +363,13 @@ export async function POST(request, { sqlClient = null, adminEmails = process.en
             updated_at = NOW()
         WHERE user_id = ${targetUserId}
       `;
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'unlock-profile', targetId: targetUserId, ipHash });
       return jsonResponse({ ok: true, updated: true, hunterProfile: nextHp });
     }
 
     if (action === 'reset-workspace') {
       await sql`DELETE FROM jr_user_state WHERE user_id = ${targetUserId}`;
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'reset-workspace', targetId: targetUserId, ipHash });
       return jsonResponse({ ok: true, reset: true });
     }
 
@@ -325,23 +379,25 @@ export async function POST(request, { sqlClient = null, adminEmails = process.en
       } else {
         await sql`DELETE FROM jr_sessions WHERE user_id = ${targetUserId}`;
       }
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'revoke-sessions', targetId: targetUserId, ipHash });
       return jsonResponse({ ok: true, revoked: true });
     }
 
     if (action === 'delete-user') {
       if (targetUserId === user.id) {
-        return jsonResponse({ ok: false, error: 'You cannot delete your own active admin account.' }, 400);
+        return safeErrorResponse('You cannot delete your own active admin account.', 400);
       }
       const deleted = await sql`DELETE FROM jr_users WHERE id = ${targetUserId} RETURNING id, email`;
       if (!deleted.length) {
-        return jsonResponse({ ok: false, error: 'User not found.' }, 404);
+        return safeErrorResponse('User not found.', 404);
       }
+      await recordAuditLog(sql, { actorUserId: user.id, action: 'delete-user', targetId: targetUserId, ipHash });
       return jsonResponse({ ok: true, deleted: deleted[0] });
     }
 
-    return jsonResponse({ ok: false, error: 'Unsupported admin action.' }, 400);
+    return safeErrorResponse('Unsupported admin action.', 400);
   } catch (error) {
-    console.error('[api/admin POST]', error);
-    return jsonResponse({ ok: false, error: 'Unable to complete admin action.' }, 500);
+    safeLogError('[api/admin POST]', error);
+    return safeErrorResponse('Unable to complete admin action.', 500);
   }
 }

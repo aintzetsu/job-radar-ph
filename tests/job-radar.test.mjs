@@ -80,7 +80,7 @@ function createMockSql() {
   const sql = async (strings, ...values) => {
     const query = strings.join(' ').replace(/\s+/g, ' ').trim();
 
-    if (query.startsWith('CREATE TABLE IF NOT EXISTS')) {
+    if (query.startsWith('CREATE TABLE IF NOT EXISTS') || query.startsWith('ALTER TABLE jr_users ADD COLUMN IF NOT EXISTS')) {
       return [];
     }
     if (query.startsWith('DELETE FROM jr_otp_challenges WHERE expires_at')) {
@@ -136,17 +136,54 @@ function createMockSql() {
       return [{ id: row.id }];
     }
     if (query.startsWith('INSERT INTO jr_users')) {
-      const [id, email, display_name] = values;
+      const hasPwdCol = query.includes('display_name, password_hash');
+      const [id, email, display_name, maybePwd] = values;
       let user = [...users.values()].find(u => u.email === email);
       const nowIso = new Date().toISOString();
       if (!user) {
-        user = { id, email, display_name, created_at: nowIso, last_login_at: nowIso };
+        user = {
+          id,
+          email,
+          display_name,
+          password_hash: hasPwdCol ? maybePwd : null,
+          created_at: nowIso,
+          last_login_at: nowIso,
+        };
         users.set(id, user);
       } else {
         user.last_login_at = nowIso;
         if (!user.display_name) user.display_name = display_name;
+        if (hasPwdCol && maybePwd) user.password_hash = maybePwd;
       }
-      return [user];
+      return [{ ...user, has_password: Boolean(user.password_hash) }];
+    }
+    if (query.startsWith('SELECT id, email, display_name, password_hash FROM jr_users WHERE email =')) {
+      const user = [...users.values()].find(u => u.email === values[0]);
+      return user ? [user] : [];
+    }
+    if (query.startsWith('SELECT id, password_hash FROM jr_users WHERE email =')) {
+      const user = [...users.values()].find(u => u.email === values[0]);
+      return user ? [{ id: user.id, password_hash: user.password_hash || null }] : [];
+    }
+    if (query.startsWith('SELECT password_hash FROM jr_users WHERE id =')) {
+      const user = users.get(values[0]);
+      return user ? [{ password_hash: user.password_hash || null }] : [];
+    }
+    if (query.startsWith('UPDATE jr_users SET password_hash =')) {
+      const [password_hash, id] = values;
+      const user = users.get(id);
+      if (user) user.password_hash = password_hash;
+      return [];
+    }
+    if (query.startsWith('SELECT id, email, display_name, created_at, last_login_at, (password_hash IS NOT NULL) AS has_password FROM jr_users')) {
+      return [...users.values()].map(u => ({
+        id: u.id,
+        email: u.email,
+        display_name: u.display_name,
+        created_at: u.created_at,
+        last_login_at: u.last_login_at,
+        has_password: Boolean(u.password_hash),
+      }));
     }
     if (query.startsWith('INSERT INTO jr_sessions')) {
       const [token_hash, user_id] = values;
@@ -162,7 +199,7 @@ function createMockSql() {
       sessions.delete(values[0]);
       return [];
     }
-    if (query.startsWith('SELECT u.id, u.email, u.display_name, s.token_hash') && query.includes('FROM jr_sessions')) {
+    if (query.startsWith('SELECT u.id, u.email, u.display_name') && query.includes('FROM jr_sessions s')) {
       const sess = sessions.get(values[0]);
       if (!sess || sess.expiresAtMs <= Date.now()) return [];
       const user = users.get(sess.user_id);
@@ -171,6 +208,7 @@ function createMockSql() {
             id: user.id,
             email: user.email,
             display_name: user.display_name,
+            has_password: Boolean(user.password_hash),
             token_hash: sess.token_hash,
             last_seen_at: sess.last_seen_at || user.last_login_at,
           }]
@@ -191,6 +229,9 @@ function createMockSql() {
       const user = users.get(id);
       if (user) user.display_name = display_name;
       return [];
+    }
+    if (query.startsWith('SELECT user_id, resume_text, applications, filters, theme, updated_at FROM jr_user_state')) {
+      return [...states.values()];
     }
     if (query.startsWith('SELECT resume_text, applications, filters, theme') && query.includes('FROM jr_user_state')) {
       const row = states.get(values[0]);
@@ -254,6 +295,60 @@ function createMockSql() {
     }
     if (query.startsWith('DELETE FROM jr_user_state WHERE user_id =')) {
       states.delete(values[0]);
+      return [];
+    }
+    if (query.includes('FROM jr_user_secrets')) {
+      sql._secrets = sql._secrets || new Map();
+      const enc = sql._secrets.get(values[0]) || '';
+      if (!enc) return [];
+      return [{ has_key: true, encrypted_gemini_key: enc }];
+    }
+    if (query.startsWith('INSERT INTO jr_user_secrets')) {
+      sql._secrets = sql._secrets || new Map();
+      sql._secrets.set(values[0], values[1]);
+      return [];
+    }
+    if (query.startsWith('DELETE FROM jr_user_secrets')) {
+      sql._secrets = sql._secrets || new Map();
+      sql._secrets.delete(values[0]);
+      return [];
+    }
+    if (query.includes('jr_rate_limits')) {
+      sql._rates = sql._rates || [];
+      if (query.startsWith('SELECT COUNT')) {
+        const hits = sql._rates.filter(r => r.key === values[0]).length;
+        return [{ total_hits: hits }];
+      }
+      if (query.startsWith('INSERT INTO jr_rate_limits')) {
+        sql._rates.push({ key: values[0], ts: Date.now() });
+      }
+      return [];
+    }
+    if (query.startsWith('INSERT INTO jr_audit_logs')) {
+      sql._audits = sql._audits || [];
+      sql._audits.push({ id: values[0], actor: values[1], action: values[2], target: values[3], ip: values[4] });
+      return [];
+    }
+    if (query.includes('jr_daily_backups')) {
+      sql._backups = sql._backups || new Map();
+      if (query.startsWith('INSERT INTO jr_daily_backups')) {
+        const [backup_date, execution_id, rowCountsJson, sha256_checksum, encrypted_payload] = values;
+        sql._backups.set(backup_date, {
+          backup_date,
+          execution_id,
+          row_counts: JSON.parse(rowCountsJson),
+          sha256_checksum,
+          encrypted_payload,
+          created_at: new Date().toISOString(),
+        });
+        return [];
+      }
+      if (query.startsWith('SELECT backup_date')) {
+        return [...sql._backups.values()];
+      }
+      return [];
+    }
+    if (query.includes('jr_system_meta')) {
       return [];
     }
     if (query.startsWith('DELETE FROM jr_users WHERE id =')) {
@@ -2711,4 +2806,397 @@ test('v20 Immersion & Admin Accuracy Suite: 27/27 painted gear JPGs, 5-stage dis
   assert.equal(adminData.users.length, 1);
   assert.notEqual(adminData.users[0].lastActiveAt, staleIso, 'Reopening website must refresh lastActiveAt beyond initial OTP login date');
   assert.equal(adminData.users[0].isOnlineNow, true);
+});
+
+test('16-Point Security Hardening Suite: encrypted API vault, scrypt passwords, IDOR lock, rate limits, honeypot, HTTPS, redaction & daily encrypted backups', async () => {
+  const authCore = await import('../lib/server/auth-core.js');
+  const { POST: polishPost } = await import('../api/polish.js');
+  const { POST: dailyBackupPost } = await import('../api/daily-backup.js');
+
+  authCore.resetSchemaCacheForTests();
+
+  // 1) HIDE API KEYS: AES-256-GCM server vault + zero direct browser Google calls + zero geminiKey in cloud state
+  const sampleKey = 'AIzaSyTestVaultKey_1234567890abcdefXYZ';
+  const encryptedKey = authCore.encryptSecretValue(sampleKey, 'vault');
+  assert.match(encryptedKey, /^enc:v1:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/);
+  assert.ok(!encryptedKey.includes(sampleKey));
+  assert.equal(authCore.decryptSecretValue(encryptedKey, 'vault'), sampleKey);
+  assert.equal(authCore.decryptSecretValue(encryptedKey, 'wrong-purpose'), '');
+  assert.equal(authCore.decryptSecretValue(encryptedKey.slice(0, -4) + 'ffff', 'vault'), '', 'Tampered GCM tag/ciphertext must fail closed');
+  assert.equal(authCore.maskApiKey(sampleKey), 'AIza••••••••YZ');
+
+  const sanitizedWithLeak = authCore.sanitizeUserState({
+    filters: { role: 'QA', geminiKey: sampleKey },
+  });
+  assert.equal(sanitizedWithLeak.filters.geminiKey, undefined, 'sanitizeUserState must strip plaintext geminiKey');
+
+  const [dashJs, appJs, acctJs, gitignoreTxt, envExampleTxt, vercelJsonTxt, pkgJsonTxt] = await Promise.all([
+    fs.readFile(path.join(rootDir, 'dashboard.js'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'application.js'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'account.js'), 'utf8'),
+    fs.readFile(path.join(rootDir, '.gitignore'), 'utf8'),
+    fs.readFile(path.join(rootDir, '.env.example'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'vercel.json'), 'utf8'),
+    fs.readFile(path.join(rootDir, 'package.json'), 'utf8'),
+  ]);
+  assert.ok(!dashJs.includes('generativelanguage.googleapis.com'), 'Browser dashboard.js must never call Google Gemini endpoint directly');
+  assert.ok(!appJs.includes('generativelanguage.googleapis.com'), 'Browser application.js must never call Google Gemini endpoint directly');
+  assert.ok(!appJs.includes('value: apiKey'), 'slPrompt must never pre-populate saved API keys back into DOM inputs');
+
+  // 2) PASSWORDS & SECRETS OFF GITHUB: .gitignore, .env.example & static tracked-file secret scan
+  assert.match(gitignoreTxt, /^\.env\*$/m);
+  assert.match(gitignoreTxt, /^\*\.pem$/m);
+  assert.match(gitignoreTxt, /^\*\.sql$/m);
+  assert.ok(!/AIza[A-Za-z0-9_-]{30,}/.test(envExampleTxt), '.env.example must contain only safe placeholders');
+  const rootEntries = await fs.readdir(rootDir, { withFileTypes: true });
+  for (const entry of rootEntries) {
+    if (!entry.isFile() || !/\.(?:js|mjs|html|css|json)$/.test(entry.name) || entry.name === 'package-lock.json') continue;
+    const src = await fs.readFile(path.join(rootDir, entry.name), 'utf8');
+    assert.doesNotMatch(src, /\bAIza[A-Za-z0-9_-]{32,}\b/, `Leaked Google API key in ${entry.name}`);
+    assert.doesNotMatch(src, /postgres(?:ql)?:\/\/[^/\s]+:[^@\s]+@/i, `Leaked Postgres password URI in ${entry.name}`);
+    assert.doesNotMatch(src, /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/, `Leaked private key in ${entry.name}`);
+  }
+
+  // 4 & 9) PROPER LOGIN + SCRYPT PASSWORD HASHING + SESSION REVOCATION ON PASSWORD CHANGE
+  assert.equal(authCore.validatePasswordStrength('short1!').ok, false);
+  assert.equal(authCore.validatePasswordStrength('alllettersonlypassword').ok, false);
+  assert.equal(authCore.validatePasswordStrength('password123').ok, false);
+  assert.equal(authCore.validatePasswordStrength('HunterMonarch#2027').ok, true);
+
+  const hashA = authCore.hashPassword('HunterMonarch#2027');
+  const hashB = authCore.hashPassword('HunterMonarch#2027');
+  assert.notEqual(hashA, hashB, 'Unique per-user random salt must produce distinct scrypt hashes');
+  assert.equal(authCore.verifyPassword('HunterMonarch#2027', hashA), true);
+  assert.equal(authCore.verifyPassword('WrongPassword#2027', hashA), false);
+
+  const sql = createMockSql();
+  const baseHeaders = {
+    'content-type': 'application/json',
+    host: 'gatework-app.vercel.app',
+    origin: 'https://gatework-app.vercel.app',
+    'x-forwarded-for': '203.0.113.10',
+  };
+
+  // Register User A with password
+  const regResp = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({
+        action: 'register-password',
+        email: 'hunter.alpha@gmail.com',
+        password: 'HunterAlpha#2027',
+        displayName: 'Alpha <script>',
+        website: '',
+      }),
+    }),
+    { sqlClient: sql, verifyDomain: async () => ({ valid: true }) }
+  );
+  assert.equal(regResp.status, 200);
+  const regData = await regResp.json();
+  assert.equal(regData.user.hasPassword, true);
+  assert.ok(!regData.user.displayName.includes('<'), 'HTML brackets must be stripped from displayName');
+  const cookieA1 = regResp.headers.get('set-cookie').split(';')[0];
+
+  // Duplicate unauthenticated registration cannot hijack existing account (409)
+  const dupReg = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({
+        action: 'register-password',
+        email: 'hunter.alpha@gmail.com',
+        password: 'AttackerPassword#99',
+      }),
+    }),
+    { sqlClient: sql, verifyDomain: async () => ({ valid: true }) }
+  );
+  assert.equal(dupReg.status, 409);
+
+  // Login from second device creates second session, then set-password revokes other device session
+  const loginResp2 = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({
+        action: 'login-password',
+        email: 'hunter.alpha@gmail.com',
+        password: 'HunterAlpha#2027',
+      }),
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(loginResp2.status, 200);
+  const cookieA2 = loginResp2.headers.get('set-cookie').split(';')[0];
+
+  const badChangePw = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: { ...baseHeaders, cookie: cookieA2 },
+      body: JSON.stringify({
+        action: 'set-password',
+        currentPassword: 'WrongCurrentPassword#1',
+        newPassword: 'UpdatedMonarch#2028',
+      }),
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(badChangePw.status, 401);
+
+  const okChangePw = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: { ...baseHeaders, cookie: cookieA2 },
+      body: JSON.stringify({
+        action: 'set-password',
+        currentPassword: 'HunterAlpha#2027',
+        newPassword: 'UpdatedMonarch#2028',
+      }),
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(okChangePw.status, 200);
+
+  // First device session cookieA1 is now revoked!
+  const revokedCheck = await authGet(
+    new Request('https://gatework-app.vercel.app/api/auth', { headers: { cookie: cookieA1 } }),
+    { sqlClient: sql }
+  );
+  assert.equal((await revokedCheck.json()).authenticated, false, 'Password change must revoke other active device sessions');
+
+  // Vault Gemini API key encrypted on server for User A and call /api/polish without sending raw key
+  const saveKeyResp = await polishPost(
+    new Request('https://gatework-app.vercel.app/api/polish', {
+      method: 'POST',
+      headers: { ...baseHeaders, cookie: cookieA2 },
+      body: JSON.stringify({ action: 'save-key', apiKey: sampleKey }),
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(saveKeyResp.status, 200);
+  assert.equal((await saveKeyResp.json()).maskedKey, 'AIza••••••••YZ');
+  assert.ok(!sql._secrets.get(regData.user.id).includes(sampleKey), 'DB secret table must store AES-256-GCM ciphertext only');
+
+  let upstreamSawHeaderKey = '';
+  const polishGenResp = await polishPost(
+    new Request('https://gatework-app.vercel.app/api/polish', {
+      method: 'POST',
+      headers: { ...baseHeaders, cookie: cookieA2 },
+      body: JSON.stringify({ prompt: 'Polish my remote QA specialist summary concisely.' }),
+    }),
+    {
+      sqlClient: sql,
+      fetcher: async (url, init) => {
+        assert.ok(!String(url).includes('key='), 'Server upstream request must pass key in x-goog-api-key header, never URL query');
+        upstreamSawHeaderKey = init?.headers?.['x-goog-api-key'] || '';
+        if (String(url).endsWith('/models')) {
+          return Response.json({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] });
+        }
+        return Response.json({ candidates: [{ content: { parts: [{ text: 'Polished QA Summary.' }] } }] });
+      },
+    }
+  );
+  assert.equal(polishGenResp.status, 200);
+  assert.equal(upstreamSawHeaderKey, sampleKey);
+  assert.equal((await polishGenResp.json()).text, 'Polished QA Summary.');
+
+  // 5) USERS SEE ONLY THEIR OWN DATA: Strict per-user isolation + 403 IDOR block + Sign-out wipe
+  await syncPut(
+    new Request('https://gatework-app.vercel.app/api/sync', {
+      method: 'PUT',
+      headers: { ...baseHeaders, cookie: cookieA2 },
+      body: JSON.stringify({ mode: 'replace', state: { resumeText: 'CONFIDENTIAL ALPHA RESUME' } }),
+    }),
+    { sqlClient: sql }
+  );
+
+  const regUserB = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: { ...baseHeaders, 'x-forwarded-for': '203.0.113.22' },
+      body: JSON.stringify({
+        action: 'register-password',
+        email: 'hunter.bravo@gmail.com',
+        password: 'HunterBravo#2027',
+      }),
+    }),
+    { sqlClient: sql, verifyDomain: async () => ({ valid: true }) }
+  );
+  const cookieB = regUserB.headers.get('set-cookie').split(';')[0];
+
+  const userBSync = await (
+    await syncGet(new Request('https://gatework-app.vercel.app/api/sync', { headers: { cookie: cookieB } }), { sqlClient: sql })
+  ).json();
+  assert.equal(userBSync.state.resumeText, '', 'User B must never see User A workspace data');
+
+  const idorRead = await syncGet(
+    new Request(`https://gatework-app.vercel.app/api/sync?userId=${encodeURIComponent(regData.user.id)}`, { headers: { cookie: cookieB } }),
+    { sqlClient: sql }
+  );
+  assert.equal(idorRead.status, 403, 'Foreign userId read attempt must be blocked with 403');
+
+  const idorWrite = await syncPut(
+    new Request('https://gatework-app.vercel.app/api/sync', {
+      method: 'PUT',
+      headers: { ...baseHeaders, cookie: cookieB },
+      body: JSON.stringify({ userId: regData.user.id, state: { resumeText: 'OVERWRITE ATTEMPT' } }),
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(idorWrite.status, 403, 'Foreign userId write attempt must be blocked with 403');
+  assert.match(acctJs, /wipePersonalBrowserStorage\(\)/, 'Logout must wipe personal browser storage keys');
+
+  // 6) CHECK EVERY FORM FOR BAD INPUT: 415 wrong content-type, 413 oversized payload, __proto__ stripping
+  const wrongCt = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app' },
+      body: '{"action":"heartbeat"}',
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(wrongCt.status, 415);
+
+  const oversized = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ action: 'heartbeat', pad: 'x'.repeat(20_000) }),
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(oversized.status, 413);
+
+  const polluted = JSON.parse('{"safe":1,"__proto__":{"polluted":true},"constructor":{"prototype":{"bad":1}}}');
+  const stripped = authCore.stripDangerousKeys(polluted);
+  assert.equal(Object.prototype.hasOwnProperty.call(stripped, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(stripped, 'constructor'), false);
+  assert.equal(stripped.safe, 1);
+
+  // 7) STOP BOTS SPAMMING LOGIN: Honeypot trap (400) + Brute-force rate limiter (429 + Retry-After)
+  const botResp = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: { ...baseHeaders, 'x-forwarded-for': '198.51.100.77' },
+      body: JSON.stringify({
+        action: 'login-password',
+        email: 'hunter.alpha@gmail.com',
+        password: 'SomePassword#123',
+        website: 'http://spam-bot.example',
+      }),
+    }),
+    { sqlClient: sql }
+  );
+  assert.equal(botResp.status, 400);
+
+  let hitRateLimit = false;
+  for (let i = 0; i < 10; i++) {
+    const attempt = await authPost(
+      new Request('https://gatework-app.vercel.app/api/auth', {
+        method: 'POST',
+        headers: { ...baseHeaders, 'x-forwarded-for': '198.51.100.88' },
+        body: JSON.stringify({
+          action: 'login-password',
+          email: 'hunter.alpha@gmail.com',
+          password: `WrongAttempt#${i}000`,
+        }),
+      }),
+      { sqlClient: sql }
+    );
+    if (attempt.status === 429) {
+      hitRateLimit = true;
+      assert.ok(Number(attempt.headers.get('retry-after')) >= 1);
+      break;
+    }
+  }
+  assert.equal(hitRateLimit, true, 'Repeated failed password logins must trigger 429 rate limiting');
+
+  // 8 & 10) HTTPS EVERYWHERE + DATABASE TLS LOCKDOWN
+  const vercelCfg = JSON.parse(vercelJsonTxt);
+  const allHeaderKeys = new Map(
+    (vercelCfg.headers || []).flatMap(h => (h.headers || []).map(pair => [pair.key.toLowerCase(), pair.value]))
+  );
+  assert.match(allHeaderKeys.get('strict-transport-security') || '', /max-age=63072000;\s*includeSubDomains;\s*preload/i);
+  assert.match(allHeaderKeys.get('content-security-policy') || '', /upgrade-insecure-requests/);
+  assert.equal(allHeaderKeys.get('x-frame-options'), 'DENY');
+  assert.equal(allHeaderKeys.get('x-content-type-options'), 'nosniff');
+
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  const prevDbUrl = process.env.DATABASE_URL;
+  try {
+    process.env.VERCEL_ENV = 'production';
+    const httpReq = new Request('http://gatework-app.vercel.app/api/auth', {
+      headers: { 'x-forwarded-proto': 'http', host: 'gatework-app.vercel.app' },
+    });
+    assert.equal(authCore.isPlainHttpInProduction(httpReq), true);
+    assert.equal((await authGet(httpReq, { sqlClient: sql })).status, 403);
+
+    process.env.DATABASE_URL = 'postgresql://neondb_owner:secret@ep-cool-cloud.ap-southeast-1.aws.neon.tech/neondb';
+    assert.match(authCore.getDatabaseUrl(), /[?&]sslmode=require$/);
+  } finally {
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+  }
+
+  // 11) DAILY ENCRYPTED DATABASE BACKUPS: Schedule config + manual admin backup + AES-256-GCM decrypt integrity
+  assert.equal(typeof dailyBackupPost, 'function');
+  assert.ok(
+    vercelCfg.functions?.['api/daily-backup.js']?.experimentalTriggers?.some(t => t.type === 'schedule/v1beta') &&
+      vercelCfg.schedules?.['daily-db-backup']?.schedule === '0 18 * * *' &&
+      vercelCfg.schedules?.['daily-db-backup']?.function === 'api/daily-backup',
+    'vercel.json must configure daily-db-backup Vercel Schedule trigger on api/daily-backup.js'
+  );
+  const manualBackupResp = await adminPost(
+    new Request('https://gatework-app.vercel.app/api/admin', {
+      method: 'POST',
+      headers: { ...baseHeaders, cookie: cookieA2 },
+      body: JSON.stringify({ action: 'run-backup' }),
+    }),
+    { sqlClient: sql, adminEmails: 'hunter.alpha@gmail.com' }
+  );
+  assert.equal(manualBackupResp.status, 200);
+  const backupBody = await manualBackupResp.json();
+  assert.ok(backupBody.backup.sha256Checksum);
+  const storedBackup = sql._backups.get(backupBody.backup.backupDate);
+  assert.ok(storedBackup.encrypted_payload.startsWith('enc:v1:'));
+  const decryptedBackup = JSON.parse(authCore.decryptSecretValue(storedBackup.encrypted_payload, 'daily-backup'));
+  assert.equal(decryptedBackup.users.length, 2);
+  assert.equal(decryptedBackup.userStates[0].resume_text, 'CONFIDENTIAL ALPHA RESUME');
+
+  // 12 & 13) TURN OFF DEBUG MODE + HIDE ERROR MESSAGES
+  assert.equal(authCore.SECURITY_CONFIG.debug, false);
+  assert.equal(authCore.isDebugMode(), false);
+  const redacted = authCore.redactSensitiveText(
+    'DB error on postgresql://admin:SuperSecret@db.neon.tech/prod with key AIzaSySecretKey123456789012345 and jr_session=tok_secret_99'
+  );
+  assert.ok(!redacted.includes('SuperSecret'));
+  assert.ok(!redacted.includes('AIzaSySecretKey'));
+  assert.ok(!redacted.includes('tok_secret_99'));
+
+  const crashingPolish = await polishPost(
+    new Request('https://gatework-app.vercel.app/api/polish', {
+      method: 'POST',
+      headers: { ...baseHeaders, cookie: cookieA2 },
+      body: JSON.stringify({ prompt: 'Trigger internal upstream exception test.' }),
+    }),
+    {
+      sqlClient: sql,
+      fetcher: async () => {
+        throw new Error('FATAL upstream crash postgresql://owner:LeakMe123@host/db stack trace at line 42');
+      },
+    }
+  );
+  assert.equal(crashingPolish.status, 500);
+  const errPayload = await crashingPolish.json();
+  assert.ok(!JSON.stringify(errPayload).includes('LeakMe123'), '500 responses must never leak internal error messages or secrets');
+  assert.equal(errPayload.error, 'AI polishing request could not be completed.');
+
+  // 14 & 15) UPDATED PACKAGES + UNUSED CODE REMOVED
+  const pkg = JSON.parse(pkgJsonTxt);
+  assert.ok(pkg.dependencies['@neondatabase/serverless']);
+  assert.ok(pkg.dependencies['nodemailer']);
+  assert.ok(pkg.dependencies['@vercel/schedules']);
+  await assert.rejects(fs.access(path.join(rootDir, 'build-geography.mjs')));
 });

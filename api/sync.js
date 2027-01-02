@@ -1,17 +1,25 @@
 import {
+  SECURITY_CONFIG,
   ensureAccountSchema,
   getDatabaseUrl,
   getSql,
+  isPlainHttpInProduction,
   isSameOriginRequest,
   jsonResponse,
   mergeUserState,
+  readValidatedJsonBody,
   resolveAuthenticatedUser,
+  safeErrorResponse,
+  safeLogError,
   sanitizeUserState,
 } from '../lib/server/auth-core.js';
 
 export async function GET(request, { sqlClient = null } = {}) {
+  if (isPlainHttpInProduction(request)) {
+    return safeErrorResponse('HTTPS is required.', 403);
+  }
   if (!getDatabaseUrl() && !sqlClient) {
-    return jsonResponse({ ok: false, error: 'Cloud sync database is not configured.' }, 503);
+    return safeErrorResponse('Cloud sync database is not configured.', 503);
   }
 
   try {
@@ -19,8 +27,17 @@ export async function GET(request, { sqlClient = null } = {}) {
     await ensureAccountSchema(sql);
     const user = await resolveAuthenticatedUser(request, sql);
     if (!user) {
-      return jsonResponse({ ok: false, error: 'Sign in required.' }, 401);
+      return safeErrorResponse('Sign in required.', 401);
     }
+
+    // Strict per-user isolation: block any IDOR query parameter attempting to read another user's workspace
+    try {
+      const reqUrl = new URL(request.url);
+      const requestedUserId = reqUrl.searchParams.get('userId') || reqUrl.searchParams.get('user_id');
+      if (requestedUserId && requestedUserId !== user.id) {
+        return safeErrorResponse('Access denied: users may only access their own workspace.', 403);
+      }
+    } catch {}
 
     const rows = await sql`
       SELECT resume_text, applications, filters, theme, updated_at
@@ -44,32 +61,39 @@ export async function GET(request, { sqlClient = null } = {}) {
       updatedAt: row?.updated_at ? new Date(row.updated_at).toISOString() : null,
     });
   } catch (error) {
-    console.error('[api/sync GET]', error);
-    return jsonResponse({ ok: false, error: 'Unable to load saved account workspace.' }, 500);
+    safeLogError('[api/sync GET]', error);
+    return safeErrorResponse('Unable to load saved account workspace.', 500);
   }
 }
 
 async function handleSave(request, { sqlClient = null } = {}) {
+  if (isPlainHttpInProduction(request)) {
+    return safeErrorResponse('HTTPS is required.', 403);
+  }
   if (!isSameOriginRequest(request)) {
-    return jsonResponse({ ok: false, error: 'Cross-origin requests are not allowed.' }, 403);
+    return safeErrorResponse('Cross-origin requests are not allowed.', 403);
   }
   if (!getDatabaseUrl() && !sqlClient) {
-    return jsonResponse({ ok: false, error: 'Cloud sync database is not configured.' }, 503);
+    return safeErrorResponse('Cloud sync database is not configured.', 503);
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ ok: false, error: 'Invalid JSON payload.' }, 400);
+  const parsed = await readValidatedJsonBody(request, { maxBytes: SECURITY_CONFIG.maxJsonSyncBytes });
+  if (!parsed.ok) {
+    return safeErrorResponse(parsed.error, parsed.status);
   }
+  const body = parsed.body;
 
   try {
     const sql = sqlClient || getSql();
     await ensureAccountSchema(sql);
     const user = await resolveAuthenticatedUser(request, sql);
     if (!user) {
-      return jsonResponse({ ok: false, error: 'Sign in required.' }, 401);
+      return safeErrorResponse('Sign in required.', 401);
+    }
+
+    // Strict per-user isolation: reject any payload attempting to write to a different user_id
+    if ((body?.userId && body.userId !== user.id) || (body?.user_id && body.user_id !== user.id)) {
+      return safeErrorResponse('Access denied: users may only modify their own workspace.', 403);
     }
 
     const mode = body?.mode === 'merge' ? 'merge' : 'replace';
@@ -119,8 +143,8 @@ async function handleSave(request, { sqlClient = null } = {}) {
       updatedAt: savedRows[0]?.updated_at ? new Date(savedRows[0].updated_at).toISOString() : new Date().toISOString(),
     });
   } catch (error) {
-    console.error('[api/sync PUT]', error);
-    return jsonResponse({ ok: false, error: 'Unable to save workspace to cloud.' }, 500);
+    safeLogError('[api/sync PUT]', error);
+    return safeErrorResponse('Unable to save workspace to cloud.', 500);
   }
 }
 

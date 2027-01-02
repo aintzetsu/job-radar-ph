@@ -1,3 +1,5 @@
+import { safeLogError } from '../lib/server/auth-core.js';
+
 const BOARD_TIMEOUT_MS = 7000;
 
 export const REMOTE_BOARD_NAMES = [
@@ -44,7 +46,8 @@ function stripHtml(value) {
 function safeUrl(value) {
   try {
     const u = new URL(value);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+    if (u.protocol === 'http:') u.protocol = 'https:';
+    return u.protocol === 'https:' ? u.href : '';
   } catch {
     return '';
   }
@@ -345,7 +348,7 @@ export async function GET() {
       }
     );
   } catch (error) {
-    console.error('[api/feeds GET]', error);
+    safeLogError('[api/feeds GET]', error);
     return Response.json({ ok: false, sources: [], jobs: [] }, { status: 502 });
   }
 }

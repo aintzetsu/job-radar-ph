@@ -1064,7 +1064,7 @@ function polishDraftLocally(text, kind) {
     .trim();
 }
 
-export function initApplication({ getResume, onGenerated, onMissingResume, onSaveCleanResume, onSaveDraft, onApplyAndSave, onGeminiKeyChange }) {
+export function initApplication({ getResume, onGenerated, onMissingResume, onSaveCleanResume, onSaveDraft, onApplyAndSave, onGeminiKeyChange, hasServerAiKey, saveVaultAiKey }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'apply-dialog';
   dialog.className = 'application-dialog';
@@ -1802,32 +1802,40 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
     if (!job) return;
     let apiKey = '';
     try { apiKey = (localStorage.getItem('job-radar-gemini-key') || '').trim(); } catch {}
-    if (!apiKey || event.shiftKey) {
+    const serverVaultReady = Boolean(hasServerAiKey?.());
+    if ((!apiKey && !serverVaultReady) || event.shiftKey) {
       const entered = await slPrompt({
-        tag: 'AI FORGE · GEMINI API KEY',
-        title: 'Connect Gemini API Key',
+        tag: 'AI FORGE · ENCRYPTED GEMINI KEY VAULT',
+        title: serverVaultReady || apiKey ? 'Update or Clear Gemini API Key' : 'Connect Gemini API Key',
         message: 'Paste your Gemini API key to unlock AI-powered Résumé, Cover Letter & DM polishing.',
-        detail: 'Stored locally in your browser (and synced privately when signed in). Submit empty to clear your saved key.',
+        detail: 'When signed in, your key is encrypted with AES-256-GCM on the server and never exposed in browser URLs or cloud snapshots. Submit empty to clear your saved key.',
         linkHref: 'https://aistudio.google.com/apikey',
         linkText: '✦ Get a free key at Google AI Studio ↗',
-        placeholder: 'AIzaSy…',
-        value: apiKey,
+        placeholder: 'AIzaSy… (hidden & encrypted)',
         secret: true,
         allowEmpty: true,
-        hint: 'Tip: Shift+Click "Polish with AI" anytime to change or clear your key.',
+        hint: 'Tip: Shift+Click "Polish with AI" anytime to replace or clear your key.',
         confirmText: '⚡ Save & Polish',
         cancelText: 'Cancel',
         tone: 'system',
       });
       if (entered === null) return;
-      apiKey = entered.trim().replace(/^["']|["']$/g, '');
-      if (!apiKey) {
+      const cleanedEntered = entered.trim().replace(/^["']|["']$/g, '');
+      if (!cleanedEntered) {
         try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
-        if (localStorage.getItem('gatework-device-only-gemini') !== '1') onGeminiKeyChange?.('');
+        await saveVaultAiKey?.('');
+        onGeminiKeyChange?.('');
         return;
       }
-      try { localStorage.setItem('job-radar-gemini-key', apiKey); } catch {}
-      if (localStorage.getItem('gatework-device-only-gemini') !== '1') onGeminiKeyChange?.(apiKey);
+      const vaulted = await saveVaultAiKey?.(cleanedEntered);
+      if (vaulted) {
+        apiKey = '';
+        try { localStorage.removeItem('job-radar-gemini-key'); } catch {}
+      } else {
+        apiKey = cleanedEntered;
+        try { localStorage.setItem('job-radar-gemini-key', apiKey); } catch {}
+      }
+      onGeminiKeyChange?.(vaulted ? '[VAULTED]' : '');
     }
     const mode = polishModeSelect?.value || 'ats';
     const modeInstruction = {
@@ -1854,8 +1862,9 @@ export function initApplication({ getResume, onGenerated, onMissingResume, onSav
               : `Polish ONLY the existing SUMMARY and bullet phrasing of the résumé below to align with the job. ${modeInstruction}${extraRule} CRITICAL: NEVER invent new job titles, companies, summaries, or experience that are not already in the résumé text. Preserve the exact Name, Contact/URL header lines, uppercase SECTION headings, dates, and '• ' bullet format. Return plain text only with no markdown code fences.\n\nJob: ${job.title} at ${job.company}\nMissing ATS keywords (use only if truthful): ${missingKws.join(', ') || 'none'}\nDescription: ${(job.description || '').slice(0, 1800)}\n\nRésumé:\n${currentDocText()}`;
       const res = await fetch('/api/polish', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, apiKey }),
+        body: JSON.stringify(apiKey ? { prompt, apiKey, saveToVault: false } : { prompt }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {

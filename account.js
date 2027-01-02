@@ -16,6 +16,48 @@ function formatSyncTime(iso) {
   return new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(date) + ' PHT';
 }
 
+const STRICT_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function sanitizeClientLabel(value, maxLen = 60) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001F\u007F<>]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function checkClientPasswordStrength(pwd) {
+  if (typeof pwd !== 'string' || pwd.length < 10) {
+    return 'Password must be at least 10 characters long.';
+  }
+  if (pwd.length > 128) {
+    return 'Password must be 128 characters or fewer.';
+  }
+  if (!/[A-Za-z]/.test(pwd) || !/[\d\W_]/.test(pwd)) {
+    return 'Include both letters and at least one number or symbol.';
+  }
+  return '';
+}
+
+const PERSONAL_STORAGE_KEYS_TO_WIPE_ON_LOGOUT = [
+  'job-radar-gemini-key',
+  'gatework-has-server-ai-key',
+  'gatework-restore-snapshots-v1',
+  'gatework-local-dirty-at',
+  'job-radar-resume',
+  'job-radar-resume-profiles',
+  'job-radar-resume-vault',
+  'job-radar-tracker',
+  'gatework-solo-system-v1',
+  'job-radar-hunter-v1',
+];
+
+function wipePersonalBrowserStorage() {
+  for (const key of PERSONAL_STORAGE_KEYS_TO_WIPE_ON_LOGOUT) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+  try { sessionStorage.removeItem('gatework-admin-sandbox-xp'); } catch {}
+}
+
 export function initAccount({ getLocalState, applyCloudState, onStatusChange }) {
   const button = document.getElementById('account-btn');
   const buttonLabel = document.getElementById('account-btn-label');
@@ -23,7 +65,22 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
   const closeBtn = document.getElementById('close-account');
 
   const emailView = document.getElementById('account-email-view');
+  const tabPasswordBtn = document.getElementById('account-tab-password');
+  const tabOtpBtn = document.getElementById('account-tab-otp');
+  const passwordForm = document.getElementById('account-password-form');
+  const modeSigninBtn = document.getElementById('account-mode-signin');
+  const modeRegisterBtn = document.getElementById('account-mode-register');
+  const hpPwdInput = document.getElementById('account-hp-pwd');
+  const pwdEmailInput = document.getElementById('account-pwd-email');
+  const pwdNameWrap = document.getElementById('account-pwd-name-wrap');
+  const pwdNameInput = document.getElementById('account-pwd-name');
+  const pwdInput = document.getElementById('account-pwd-input');
+  const pwdEyeBtn = document.getElementById('account-pwd-eye');
+  const pwdHintEl = document.getElementById('account-pwd-hint');
+  const pwdSubmitBtn = document.getElementById('account-pwd-submit');
+
   const emailForm = document.getElementById('account-email-form');
+  const hpOtpInput = document.getElementById('account-hp-otp');
   const emailInput = document.getElementById('account-email-input');
   const sendOtpBtn = document.getElementById('account-send-otp');
   const configBanner = document.getElementById('account-config-banner');
@@ -47,6 +104,13 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
   const tileStatsEl = document.getElementById('account-tile-stats');
   const displayNameForm = document.getElementById('account-name-form');
   const displayNameInput = document.getElementById('account-display-name');
+  const setPasswordForm = document.getElementById('account-set-password-form');
+  const curPwdWrap = document.getElementById('account-cur-pwd-wrap');
+  const curPwdInput = document.getElementById('account-cur-pwd');
+  const newPwdLabel = document.getElementById('account-new-pwd-label');
+  const newPwdInput = document.getElementById('account-new-pwd');
+  const savePwdBtn = document.getElementById('account-save-pwd-btn');
+  const aiVaultStatusEl = document.getElementById('account-ai-vault-status');
   const syncNowBtn = document.getElementById('account-sync-now');
   const logoutBtn = document.getElementById('account-logout');
   const adminRoleBadge = document.getElementById('account-admin-badge');
@@ -57,9 +121,11 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
   const SNAPSHOTS_KEY = 'gatework-restore-snapshots-v1';
 
   let state = {
-    configured: { db: false, email: false },
+    configured: { db: false, email: false, serverAi: false },
     backendReachable: false,
     sessionChecked: false,
+    authTab: 'password',
+    pwdMode: 'login',
     user: null,
     challengeId: '',
     pendingEmail: '',
@@ -99,23 +165,86 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     statusEl.className = `account-status-msg${tone ? ` is-${tone}` : ''}`;
   }
 
+  function updateAuthTabUi() {
+    const isPwd = state.authTab !== 'otp';
+    tabPasswordBtn?.setAttribute('aria-selected', String(isPwd));
+    tabOtpBtn?.setAttribute('aria-selected', String(!isPwd));
+    if (passwordForm) passwordForm.hidden = !isPwd;
+    if (emailForm) emailForm.hidden = isPwd;
+
+    const isRegister = state.pwdMode === 'register';
+    modeSigninBtn?.classList.toggle('is-active', !isRegister);
+    modeSigninBtn?.setAttribute('aria-pressed', String(!isRegister));
+    modeRegisterBtn?.classList.toggle('is-active', isRegister);
+    modeRegisterBtn?.setAttribute('aria-pressed', String(isRegister));
+    if (pwdNameWrap) pwdNameWrap.hidden = !isRegister;
+    if (pwdHintEl) pwdHintEl.hidden = !isRegister;
+    if (pwdInput) {
+      pwdInput.setAttribute('autocomplete', isRegister ? 'new-password' : 'current-password');
+      pwdInput.placeholder = isRegister ? 'Create a strong password (10+ chars)' : 'Enter your password';
+    }
+    if (pwdSubmitBtn) {
+      pwdSubmitBtn.textContent = isRegister ? '⚡ Create account & sign in' : '🔑 Sign in with password';
+    }
+  }
+
   function updateConfigBanner() {
     if (!configBanner) return;
     if (!state.backendReachable) {
-      configBanner.textContent = 'Running in static preview mode. Deploy on Vercel with Neon Postgres & Gmail SMTP to sign in and sync.';
+      configBanner.textContent = 'Running in static preview mode. Deploy on Vercel with Neon Postgres to sign in and sync.';
       configBanner.className = 'account-banner is-warn';
       configBanner.hidden = false;
-    } else if (!state.configured.db || !state.configured.email) {
-      const missing = [];
-      if (!state.configured.db) missing.push('Neon Postgres (`DATABASE_URL`)');
-      if (!state.configured.email) missing.push('Gmail SMTP (`SMTP_USER` & `SMTP_PASS`)');
-      configBanner.textContent = `Cloud sign-in needs ${missing.join(' + ')} configured on Vercel.`;
+      return;
+    }
+    if (!state.configured.db) {
+      configBanner.textContent = 'Cloud sign-in needs Neon Postgres (`DATABASE_URL`) configured on Vercel.';
       configBanner.className = 'account-banner is-warn';
       configBanner.hidden = false;
-    } else {
-      configBanner.textContent = 'Enter your Gmail or email address to receive a one-time 6-digit verification code.';
-      configBanner.className = 'account-banner';
+      return;
+    }
+    if (state.authTab === 'otp') {
+      if (!state.configured.email) {
+        configBanner.textContent = 'Gmail OTP needs `SMTP_USER` & `SMTP_PASS` configured — or use the Password tab to sign in immediately.';
+        configBanner.className = 'account-banner is-warn';
+      } else {
+        configBanner.textContent = 'Enter your Gmail or email address to receive a one-time 6-digit verification code.';
+        configBanner.className = 'account-banner';
+      }
       configBanner.hidden = false;
+      return;
+    }
+    configBanner.textContent = state.pwdMode === 'register'
+      ? 'Create a scrypt-hashed Hunter account to lock and sync your workspace across devices.'
+      : 'Sign in with your email & password, or switch to Gmail OTP for a one-time 6-digit code.';
+    configBanner.className = 'account-banner';
+    configBanner.hidden = false;
+  }
+
+  function updateSecurityVaultUi() {
+    if (!state.user) return;
+    const hasPwd = Boolean(state.user.hasPassword);
+    if (curPwdWrap) curPwdWrap.hidden = !hasPwd;
+    if (newPwdLabel) {
+      newPwdLabel.textContent = hasPwd ? 'New password (10+ chars)' : 'Set account password (10+ chars)';
+    }
+    if (savePwdBtn) {
+      savePwdBtn.textContent = hasPwd ? '🔒 Update Password' : '🔒 Set Password';
+    }
+    let hasLocalDeviceKey = false;
+    try { hasLocalDeviceKey = Boolean((localStorage.getItem('job-radar-gemini-key') || '').trim()); } catch {}
+    const hasVaultKey = Boolean(state.user.hasAiKey || state.configured.serverAi);
+    try {
+      if (hasVaultKey) localStorage.setItem('gatework-has-server-ai-key', '1');
+      else localStorage.removeItem('gatework-has-server-ai-key');
+    } catch {}
+    if (aiVaultStatusEl) {
+      aiVaultStatusEl.textContent = state.configured.serverAi
+        ? '🔑 Gemini AI Key: Server key active ✓'
+        : state.user.hasAiKey
+          ? '🔑 Gemini AI Key: Encrypted in Hunter Vault ✓'
+          : hasLocalDeviceKey
+            ? '🔑 Gemini AI Key: Stored on this device only'
+            : '🔑 Gemini AI Key: Not stored';
     }
   }
 
@@ -157,7 +286,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     if (button) {
       button.classList.toggle('is-signed-in', signedIn);
       button.classList.toggle('is-admin', isAdmin);
-      button.setAttribute('aria-label', signedIn ? `Account: ${state.user.displayName}${isAdmin ? ' (Admin)' : ''}` : 'Sign in with Gmail OTP');
+      button.setAttribute('aria-label', signedIn ? `Account: ${state.user.displayName}${isAdmin ? ' (Admin)' : ''}` : 'Sign in to GATEWORK');
     }
     if (buttonLabel) {
       if (!signedIn) {
@@ -174,6 +303,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     if (otpView) otpView.hidden = signedIn || !state.challengeId;
     if (profileView) profileView.hidden = !signedIn;
 
+    updateAuthTabUi();
     updateConfigBanner();
 
     if (signedIn) {
@@ -190,6 +320,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         displayNameInput.value = state.user.displayName || '';
       }
       updateSummaryTiles();
+      updateSecurityVaultUi();
     }
 
     onStatusChange?.({
@@ -231,7 +362,11 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'request-otp', email }),
+        body: JSON.stringify({
+          action: 'request-otp',
+          email,
+          website: hpOtpInput?.value || '',
+        }),
       });
       const payload = await readJsonSafe(response);
       if (!response.ok || !payload?.ok) {
@@ -306,11 +441,33 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     }
   }
 
+  async function migrateLocalKeyToVaultIfNeeded() {
+    if (!state.user) return;
+    try {
+      if (localStorage.getItem('gatework-device-only-gemini') === '1') return;
+      const localKey = (localStorage.getItem('job-radar-gemini-key') || '').trim();
+      if (!localKey) return;
+      const res = await fetch('/api/polish', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save-key', apiKey: localKey }),
+      });
+      const data = await readJsonSafe(res);
+      if (res.ok && data?.ok) {
+        localStorage.removeItem('job-radar-gemini-key');
+        state.user.hasAiKey = true;
+        updateSecurityVaultUi();
+      }
+    } catch {}
+  }
+
   async function hydrateFromCloud() {
     if (!state.user) return;
     state.syncState = 'syncing';
     updateControls();
     try {
+      await migrateLocalKeyToVaultIfNeeded();
       const response = await fetch('/api/sync', { credentials: 'same-origin' });
       const payload = await readJsonSafe(response);
       if (!response.ok || !payload?.ok) {
@@ -355,7 +512,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         return;
       }
       state.backendReachable = true;
-      state.configured = payload.configured || { db: false, email: false };
+      state.configured = payload.configured || { db: false, email: false, serverAi: false };
       state.user = payload.authenticated ? payload.user : null;
       state.syncState = state.user ? 'synced' : 'guest';
       updateControls();
@@ -371,13 +528,62 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     setStatus('');
     updateControls();
     dialog?.showModal();
-    if (!state.user && !state.challengeId) emailInput?.focus();
-    else if (state.challengeId && !state.user) otpInput?.focus();
+    if (!state.user && !state.challengeId) {
+      if (state.authTab === 'otp') emailInput?.focus();
+      else pwdEmailInput?.focus();
+    } else if (state.challengeId && !state.user) {
+      otpInput?.focus();
+    }
   });
 
   closeBtn?.addEventListener('click', () => dialog?.close());
   dialog?.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
+  });
+
+  tabPasswordBtn?.addEventListener('click', () => {
+    state.authTab = 'password';
+    setStatus('');
+    updateAuthTabUi();
+    updateConfigBanner();
+    if (emailInput?.value && pwdEmailInput && !pwdEmailInput.value) {
+      pwdEmailInput.value = emailInput.value.trim();
+    }
+    pwdEmailInput?.focus();
+  });
+
+  tabOtpBtn?.addEventListener('click', () => {
+    state.authTab = 'otp';
+    setStatus('');
+    updateAuthTabUi();
+    updateConfigBanner();
+    if (pwdEmailInput?.value && emailInput && !emailInput.value) {
+      emailInput.value = pwdEmailInput.value.trim();
+    }
+    emailInput?.focus();
+  });
+
+  modeSigninBtn?.addEventListener('click', () => {
+    state.pwdMode = 'login';
+    setStatus('');
+    updateAuthTabUi();
+    updateConfigBanner();
+    pwdInput?.focus();
+  });
+
+  modeRegisterBtn?.addEventListener('click', () => {
+    state.pwdMode = 'register';
+    setStatus('');
+    updateAuthTabUi();
+    updateConfigBanner();
+    pwdEmailInput?.focus();
+  });
+
+  pwdEyeBtn?.addEventListener('click', () => {
+    if (!pwdInput) return;
+    const reveal = pwdInput.type === 'password';
+    pwdInput.type = reveal ? 'text' : 'password';
+    pwdEyeBtn.setAttribute('aria-pressed', String(reveal));
   });
 
   const pulseInvalidField = el => {
@@ -388,10 +594,79 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     el.focus();
   };
 
+  passwordForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const email = String(pwdEmailInput?.value || '').trim().toLowerCase();
+    const password = String(pwdInput?.value || '');
+    const displayName = sanitizeClientLabel(pwdNameInput?.value || '', 60);
+    const isRegister = state.pwdMode === 'register';
+
+    if (!email || email.length > 254 || !STRICT_EMAIL_RE.test(email)) {
+      setStatus('[ ! ] SYSTEM VALIDATION · Enter a valid email or Gmail address.', 'error');
+      pulseInvalidField(pwdEmailInput);
+      return;
+    }
+    pwdEmailInput?.classList.remove('sl-field-invalid');
+
+    if (isRegister) {
+      const pwErr = checkClientPasswordStrength(password);
+      if (pwErr) {
+        setStatus(`[ ! ] SYSTEM VALIDATION · ${pwErr}`, 'error');
+        pulseInvalidField(pwdInput);
+        return;
+      }
+    } else if (!password || password.length > 128) {
+      setStatus('[ ! ] SYSTEM VALIDATION · Enter your password.', 'error');
+      pulseInvalidField(pwdInput);
+      return;
+    }
+    pwdInput?.classList.remove('sl-field-invalid');
+
+    setStatus(isRegister ? 'Creating encrypted Hunter account…' : 'Verifying password…');
+    if (pwdSubmitBtn) pwdSubmitBtn.disabled = true;
+
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: isRegister ? 'register-password' : 'login-password',
+          email,
+          password,
+          ...(isRegister && displayName ? { displayName } : {}),
+          website: hpPwdInput?.value || '',
+        }),
+      });
+      const payload = await readJsonSafe(response);
+      if (!response.ok || !payload?.ok) {
+        setStatus(payload?.error || 'Could not sign in with password.', 'error');
+        return;
+      }
+
+      if (pwdInput) {
+        pwdInput.value = '';
+        pwdInput.type = 'password';
+      }
+      state.challengeId = '';
+      state.pendingEmail = '';
+      state.user = payload.user;
+      updateControls();
+      setStatus('Signed in! Merging & syncing your workspace…', 'success');
+      await migrateLocalKeyToVaultIfNeeded();
+      const ok = await syncWorkspace('merge');
+      setStatus(ok ? 'Signed in and workspace synced to cloud.' : 'Signed in, but initial sync will retry automatically.', ok ? 'success' : 'error');
+    } catch {
+      setStatus('Network error reaching sign-in service.', 'error');
+    } finally {
+      if (pwdSubmitBtn) pwdSubmitBtn.disabled = false;
+    }
+  });
+
   emailForm?.addEventListener('submit', async event => {
     event.preventDefault();
     const email = String(emailInput?.value || '').trim().toLowerCase();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email || email.length > 254 || !STRICT_EMAIL_RE.test(email)) {
       setStatus('[ ! ] SYSTEM VALIDATION · Enter a valid Gmail or email address.', 'error');
       pulseInvalidField(emailInput);
       return;
@@ -431,6 +706,7 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
       state.user = payload.user;
       updateControls();
       setStatus('Signed in! Merging & syncing your workspace…', 'success');
+      await migrateLocalKeyToVaultIfNeeded();
       const ok = await syncWorkspace('merge');
       setStatus(ok ? 'Signed in and workspace synced to cloud.' : 'Signed in, but initial sync will retry automatically.', ok ? 'success' : 'error');
     } catch {
@@ -455,9 +731,9 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
 
   displayNameForm?.addEventListener('submit', async event => {
     event.preventDefault();
-    const displayName = String(displayNameInput?.value || '').trim();
+    const displayName = sanitizeClientLabel(displayNameInput?.value || '', 60);
     if (displayName.length < 2) {
-      setStatus('[ ! ] SYSTEM VALIDATION · Display name must be at least 2 characters.', 'error');
+      setStatus('[ ! ] SYSTEM VALIDATION · Display name must be at least 2 safe characters.', 'error');
       pulseInvalidField(displayNameInput);
       return;
     }
@@ -475,11 +751,60 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         setStatus(payload?.error || 'Unable to update name.', 'error');
         return;
       }
-      state.user = payload.user;
+      state.user = { ...state.user, ...payload.user };
       updateControls();
       setStatus('Display name saved.', 'success');
     } catch {
       setStatus('Network error updating profile.', 'error');
+    }
+  });
+
+  setPasswordForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!state.user) return;
+    const currentPassword = String(curPwdInput?.value || '');
+    const newPassword = String(newPwdInput?.value || '');
+    if (state.user.hasPassword && !currentPassword) {
+      setStatus('[ ! ] SYSTEM VALIDATION · Enter your current password first.', 'error');
+      pulseInvalidField(curPwdInput);
+      return;
+    }
+    const pwErr = checkClientPasswordStrength(newPassword);
+    if (pwErr) {
+      setStatus(`[ ! ] SYSTEM VALIDATION · ${pwErr}`, 'error');
+      pulseInvalidField(newPwdInput);
+      return;
+    }
+    curPwdInput?.classList.remove('sl-field-invalid');
+    newPwdInput?.classList.remove('sl-field-invalid');
+
+    setStatus('Encrypting & saving password…');
+    if (savePwdBtn) savePwdBtn.disabled = true;
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'set-password',
+          currentPassword,
+          newPassword,
+        }),
+      });
+      const payload = await readJsonSafe(response);
+      if (!response.ok || !payload?.ok) {
+        setStatus(payload?.error || 'Unable to save password.', 'error');
+        return;
+      }
+      if (curPwdInput) curPwdInput.value = '';
+      if (newPwdInput) newPwdInput.value = '';
+      state.user = { ...state.user, hasPassword: true };
+      updateSecurityVaultUi();
+      setStatus('Password saved (scrypt hashed) & other device sessions revoked ✓', 'success');
+    } catch {
+      setStatus('Network error saving password.', 'error');
+    } finally {
+      if (savePwdBtn) savePwdBtn.disabled = false;
     }
   });
 
@@ -508,12 +833,13 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
     }
     clearTimeout(syncTimer);
     syncTimer = null;
+    wipePersonalBrowserStorage();
     state.user = null;
     state.challengeId = '';
     state.syncState = 'guest';
     state.lastSyncedAt = null;
     updateControls({ explicitLogout: true });
-    setStatus('Signed out. Guest mode active (account-bound Hunter profile remains saved on your account).');
+    setStatus('Signed out. Personal data & API keys cleared from this browser.');
   });
 
   function flushKeepaliveOnHide() {
@@ -596,6 +922,12 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
         return [];
       }
     },
+    hasServerAiKey: () => Boolean(state.user?.hasAiKey || state.configured?.serverAi),
+    setHasVaultAiKey(hasKey) {
+      if (state.user) state.user.hasAiKey = Boolean(hasKey);
+      updateSecurityVaultUi();
+    },
+    refreshVaultUi: updateSecurityVaultUi,
     isSignedIn: () => Boolean(state.user),
     isAdmin: () => Boolean(state.user?.isAdmin),
     getUser: () => (state.user ? { ...state.user } : null),

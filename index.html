@@ -549,14 +549,45 @@
         <div>
           <div class="sl-modal-kicker"><span class="sl-diamond" aria-hidden="true"><span>!</span></span><span>HUNTER ASSOCIATION · CLOUD SYNC</span></div>
           <h2 id="account-modal-title">ACCOUNT &amp; CLOUD SYNC</h2>
-          <p class="modal-sub">Sign in via Gmail OTP to sync your résumé, pipeline, notes, filters &amp; theme.</p>
+          <p class="modal-sub">Sign in with Password or Gmail 6-Digit OTP to sync your résumé, pipeline, notes, filters &amp; theme.</p>
         </div>
         <button type="button" id="close-account" class="sl-close-btn" aria-label="Close account modal">✕ Close</button>
       </div>
 
       <div id="account-email-view" class="account-stack">
-        <div id="account-config-banner" class="account-banner">Enter your Gmail or email address to receive a one-time 6-digit verification code.</div>
-        <form id="account-email-form" class="account-stack" novalidate>
+        <div id="account-auth-tabs" class="account-auth-tabs" role="tablist" aria-label="Sign-in method">
+          <button type="button" id="account-tab-password" class="account-auth-tab" role="tab" aria-selected="true" data-auth-tab="password">🔑 Password</button>
+          <button type="button" id="account-tab-otp" class="account-auth-tab" role="tab" aria-selected="false" data-auth-tab="otp">✉ Gmail OTP</button>
+        </div>
+        <div id="account-config-banner" class="account-banner">Sign in with your email &amp; password, or switch to Gmail OTP for a one-time 6-digit code.</div>
+
+        <form id="account-password-form" class="account-stack" novalidate>
+          <div class="account-pwd-mode-row" role="group" aria-label="Password mode">
+            <button type="button" id="account-mode-signin" class="mini-pill is-active" data-pwd-mode="login" aria-pressed="true">Sign in</button>
+            <button type="button" id="account-mode-register" class="mini-pill" data-pwd-mode="register" aria-pressed="false">Create account</button>
+          </div>
+          <input type="text" id="account-hp-pwd" name="website" class="account-honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <label class="account-field">
+            Email or Gmail address
+            <input id="account-pwd-email" type="email" required maxlength="254" autocomplete="email" placeholder="you@gmail.com">
+          </label>
+          <label id="account-pwd-name-wrap" class="account-field" hidden>
+            Hunter handle (optional)
+            <input id="account-pwd-name" type="text" maxlength="60" autocomplete="nickname" placeholder="e.g. Jinwoo / Edison">
+          </label>
+          <label class="account-field">
+            Password
+            <span class="account-pwd-wrap">
+              <input id="account-pwd-input" type="password" required minlength="10" maxlength="128" autocomplete="current-password" placeholder="Enter your password">
+              <button type="button" id="account-pwd-eye" class="mini-pill account-pwd-eye" aria-label="Show or hide password">👁</button>
+            </span>
+          </label>
+          <small id="account-pwd-hint" class="account-tile-sub" hidden>10+ characters with letters &amp; a number or symbol · Scrypt hashed</small>
+          <button type="submit" id="account-pwd-submit" class="primary">🔑 Sign in with password</button>
+        </form>
+
+        <form id="account-email-form" class="account-stack" novalidate hidden>
+          <input type="text" id="account-hp-otp" name="website" class="account-honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
           <label class="account-field">
             Email or Gmail address
             <input id="account-email-input" type="email" required maxlength="254" autocomplete="email" placeholder="you@gmail.com">
@@ -614,9 +645,29 @@
           </label>
           <button type="submit">Save name</button>
         </form>
+        <details id="account-security-details" class="account-security-details">
+          <summary id="account-security-summary">🔒 Password &amp; Encrypted AI Key Vault</summary>
+          <div class="account-security-body">
+            <form id="account-set-password-form" class="account-stack" novalidate>
+              <label id="account-cur-pwd-wrap" class="account-field" hidden>
+                Current password
+                <input id="account-cur-pwd" type="password" maxlength="128" autocomplete="current-password" placeholder="Current password">
+              </label>
+              <label class="account-field">
+                <span id="account-new-pwd-label">Set account password (10+ chars)</span>
+                <input id="account-new-pwd" type="password" minlength="10" maxlength="128" autocomplete="new-password" placeholder="10+ chars (letters + number or symbol)">
+              </label>
+              <button type="submit" id="account-save-pwd-btn">🔒 Save Password</button>
+            </form>
+            <div class="account-vault-row">
+              <span id="account-ai-vault-status" class="account-tile-sub">🔑 Gemini AI Key: Not stored</span>
+              <button type="button" id="account-ai-vault-btn" class="mini-pill">🔑 Manage AI Key</button>
+            </div>
+          </div>
+        </details>
         <label class="sl-sandbox-check" style="font-size:.8rem;margin:2px 0;">
           <input type="checkbox" id="account-device-only-gemini">
-          <span>🔒 Keep Gemini API key on this device only (exclude from cloud sync)</span>
+          <span>🔒 Keep Gemini API key on this device only (do not store in encrypted server vault)</span>
         </label>
         <div class="account-inline-actions">
           <button type="button" id="account-sync-now" class="primary">Sync now</button>
@@ -803,6 +854,10 @@
       <div id="sl-admin-panel-users" class="sl-admin-panel">
         <div id="sl-admin-kpis" class="sl-admin-kpis"></div>
         <div id="sl-admin-classes" class="sl-admin-classes"></div>
+        <div id="sl-admin-backups-bar" class="sl-admin-backups-bar">
+          <span id="sl-admin-backup-meta">🛡 Encrypted Daily DB Backups (AES-256-GCM · 30d retention): Checking…</span>
+          <button type="button" id="sl-admin-run-backup" class="mini-pill">🛡 Backup Now</button>
+        </div>
         <div class="sl-admin-toolbar">
           <input id="sl-admin-search" type="search" placeholder="Search registered email, display name, hunter callsign, class, or guild…" autocomplete="off">
           <button type="button" id="sl-admin-refresh" class="mini-pill">↻ Refresh</button>
