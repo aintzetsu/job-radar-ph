@@ -150,18 +150,41 @@ function createMockSql() {
     }
     if (query.startsWith('INSERT INTO jr_sessions')) {
       const [token_hash, user_id] = values;
-      sessions.set(token_hash, { token_hash, user_id, expiresAtMs: Date.now() + 86_400_000 });
+      sessions.set(token_hash, {
+        token_hash,
+        user_id,
+        expiresAtMs: Date.now() + 86_400_000,
+        last_seen_at: new Date().toISOString(),
+      });
       return [];
     }
     if (query.startsWith('DELETE FROM jr_sessions WHERE token_hash =')) {
       sessions.delete(values[0]);
       return [];
     }
-    if (query.startsWith('SELECT u.id, u.email, u.display_name, s.token_hash FROM jr_sessions')) {
+    if (query.startsWith('SELECT u.id, u.email, u.display_name, s.token_hash') && query.includes('FROM jr_sessions')) {
       const sess = sessions.get(values[0]);
       if (!sess || sess.expiresAtMs <= Date.now()) return [];
       const user = users.get(sess.user_id);
-      return user ? [{ id: user.id, email: user.email, display_name: user.display_name, token_hash: sess.token_hash }] : [];
+      return user
+        ? [{
+            id: user.id,
+            email: user.email,
+            display_name: user.display_name,
+            token_hash: sess.token_hash,
+            last_seen_at: sess.last_seen_at || user.last_login_at,
+          }]
+        : [];
+    }
+    if (query.startsWith('UPDATE jr_sessions SET last_seen_at = NOW()')) {
+      const sess = sessions.get(values[0]);
+      if (sess) sess.last_seen_at = new Date().toISOString();
+      return [];
+    }
+    if (query.startsWith('UPDATE jr_users SET last_login_at = NOW()')) {
+      const user = users.get(values[0]);
+      if (user) user.last_login_at = new Date().toISOString();
+      return [];
     }
     if (query.startsWith('UPDATE jr_users SET display_name =')) {
       const [display_name, id] = values;
@@ -189,7 +212,12 @@ function createMockSql() {
     if (query.includes('FROM jr_users u') && query.includes('LEFT JOIN jr_user_state st')) {
       return [...users.values()].map(u => {
         const st = states.get(u.id);
-        const activeSessions = [...sessions.values()].filter(s => s.user_id === u.id && s.expiresAtMs > Date.now()).length;
+        const userSessions = [...sessions.values()].filter(s => s.user_id === u.id && s.expiresAtMs > Date.now());
+        const latestSeen = userSessions
+          .map(s => s.last_seen_at)
+          .filter(Boolean)
+          .sort()
+          .pop() || null;
         return {
           id: u.id,
           email: u.email,
@@ -201,7 +229,8 @@ function createMockSql() {
           filters: st?.filters ?? {},
           theme: st?.theme ?? 'dark',
           updated_at: st?.updated_at ?? null,
-          active_sessions: activeSessions,
+          active_sessions: userSessions.length,
+          latest_seen_at: latestSeen,
         };
       });
     }
@@ -242,6 +271,8 @@ function createMockSql() {
   };
 
   sql._challenges = challenges;
+  sql._users = users;
+  sql._sessions = sessions;
   return sql;
 }
 
@@ -1346,8 +1377,8 @@ test('strict class-restricted gear & skills block cross-class weapons, armor & s
   assert.equal(bonuses.goldBonusPct, 30);
   assert.equal(bonuses.fatigueReductionPct, 20);
 
-  // Active Skills strict class lock
-  assert.equal(ACTIVE_SKILLS.length, 9);
+  // Active Skills strict class lock + own-class progression kit (3 Shared + 18 Class/Evolution = 21 total)
+  assert.equal(ACTIVE_SKILLS.length, 21);
   assert.equal(canCastSkill('skill-sprint', 'MAGE').ok, true);
   assert.equal(canCastSkill('skill-stealth', 'ASSASSIN').ok, true);
   assert.equal(canCastSkill('skill-stealth', 'SHADOW MONARCH').ok, true);
@@ -2296,8 +2327,9 @@ test('Custom Solo Leveling 502-Asset System: 28 hero artworks, 246 unique 5-stag
   assert.match(toJapaneseIsekaiSpeech('ARISE SHADOW EXTRACTED').ja, /アライズ/);
   assert.equal(cycleVoiceMode(), 'off');
 
-  // 1) Verify every hero illustration file exists on disk
-  for (const relUrl of [...Object.values(vis.CLASS_HERO_ART), ...Object.values(vis.ITEM_HERO_ART)]) {
+  // 1) Verify every hero illustration file (Class, Stage 1..5 Evolution, Gear, Skill, Boss & Shop) exists on disk
+  const stageUrls = Object.values(vis.STAGE_CLASS_HERO_ART).flatMap(m => Object.values(m));
+  for (const relUrl of [...Object.values(vis.CLASS_HERO_ART), ...stageUrls, ...Object.values(vis.ITEM_HERO_ART)]) {
     const abs = path.join(rootDir, relUrl.replace(/^\.\//, ''));
     const st = await fs.stat(abs);
     assert.ok(st.size > 1000, `Expected non-empty hero illustration at ${relUrl}`);
@@ -2330,9 +2362,9 @@ test('Custom Solo Leveling 502-Asset System: 28 hero artworks, 246 unique 5-stag
   assert.equal(totalClasses, 246);
   assert.equal(renderedNormalizedSvgs.size, 246, 'Every one of the 246 classes across 5 stages must render a visually unique SVG emblem');
 
-  // 3) Verify 100% of Gear, Skills, Shop, Keys, Runes, Bosses, Titles & Shadow Commanders resolve custom art
-  for (const g of GEAR_CATALOG) assert.match(vis.renderItemArtHtml(g.id), /<(?:svg|img)\b/);
-  for (const sk of ACTIVE_SKILLS) assert.match(vis.renderItemArtHtml(sk.id), /<svg\b/);
+  // 3) Verify 100% of Gear (all 27 JPGs!), Skills (all 21 JPGs!), Shop, Keys, Runes, Bosses, Titles & Shadow Commanders resolve custom art
+  for (const g of GEAR_CATALOG) assert.match(vis.renderItemArtHtml(g.id), /<img\b.*\.jpg"/);
+  for (const sk of ACTIVE_SKILLS) assert.match(vis.renderItemArtHtml(sk.id), /<img\b.*\.jpg"/);
   for (const sh of SHOP_ITEMS) assert.match(vis.renderItemArtHtml(sh.id), /<(?:svg|img)\b/);
   for (const kt of DUNGEON_KEY_TIERS) assert.match(vis.renderItemArtHtml(`key-${kt.rank}`), /<(?:svg|img)\b/);
   for (const rn of WEAPON_RUNES) assert.match(vis.renderItemArtHtml(`rune-${rn.id}`), /<svg\b/);
@@ -2577,4 +2609,106 @@ test('Solo Leveling Immersion Pack (Items 1-6): Class Domain Lore, Monarch Domai
   assert.equal(lv1Titles.filter(t => t.unlocked).length, 0, 'Zero free Hunter Titles at LV.1');
   assert.ok(Math.min(...GEAR_CATALOG.map(g => g.price)) >= 950, 'All gear requires real Gold grind (>=950 G)');
   assert.ok(getEnhanceCost(1) >= 380);
+});
+
+test('v20 Immersion & Admin Accuracy Suite: 27/27 painted gear JPGs, 5-stage distinct evolution portraits, own-class-only skills, Raphael dynamic JP VA & live last-opened tracking', async () => {
+  const vis = await import('../gatework-visuals.js');
+  const { BASE_CLASSES } = await import('../gamify.js');
+  const { canCastSkill, GEAR_CATALOG, getVisibleSkillsForClass } = await import('../hunter-arsenal.js');
+  const { toJapaneseIsekaiSpeech } = await import('../hunter-endgame.js');
+  const { GET: authGet, POST: authPost } = await import('../api/auth.js');
+  const { GET: adminGet } = await import('../api/admin.js');
+
+  // 1) All 27 Gear items map to real .jpg illustrations (zero vector-only weapons/armors/relics)
+  for (const g of GEAR_CATALOG) {
+    assert.ok(vis.ITEM_HERO_ART[g.id]?.endsWith('.jpg'), `Gear ${g.id} (${g.name}) must have a painted .jpg hero illustration`);
+  }
+
+  // 2) Every Base Class has 5 visually distinct painted .jpg portraits across Evolution Stages 1 -> 2 -> 3 -> 4 -> 5 (both by stage override and by real evolved class names!)
+  const { getStage3Branches, STAGE2_CLASSES, STAGE4_MONARCHS, STAGE5_MYTHICS } = await import('../gamify.js');
+  for (const base of BASE_CLASSES) {
+    const stageArtSet = new Set([1, 2, 3, 4, 5].map(stg => vis.resolveClassHeroArt(base, { baseClass: base, stage: stg })));
+    assert.equal(stageArtSet.size, 5, `${base} must resolve 5 distinct painted .jpg portraits across Stages 1..5`);
+    const namedArtSet = new Set([
+      vis.resolveClassHeroArt(base),
+      vis.resolveClassHeroArt(STAGE2_CLASSES[base][0].name),
+      vis.resolveClassHeroArt(getStage3Branches(base, STAGE2_CLASSES[base][0].stat)[0].name),
+      vis.resolveClassHeroArt(STAGE4_MONARCHS[base][0].name),
+      vis.resolveClassHeroArt(STAGE5_MYTHICS[base][0].name),
+    ]);
+    assert.equal(namedArtSet.size, 5, `${base} real evolved class names across Stages 1..5 must resolve 5 distinct .jpg portraits`);
+    for (const src of namedArtSet) {
+      assert.ok(src.endsWith('.jpg'), `Expected .jpg portrait for ${base}, got ${src}`);
+    }
+  }
+
+  // 3) Active Skills filter strictly to Shared + Own Class (zero foreign-class skill cards) + Stage 2 & Stage 4 unlocks
+  for (const base of BASE_CLASSES) {
+    const ownSkills = getVisibleSkillsForClass(base);
+    assert.equal(ownSkills.length, 6, `${base} should see 3 Shared + 3 Own-Class skills`);
+    for (const sk of ownSkills) {
+      assert.ok(sk.kind === 'shared' || sk.allowedBases.includes(base), `${base} skill list leaked foreign skill ${sk.id}`);
+    }
+  }
+  assert.equal(canCastSkill('skill-vital-strike', 'ASSASSIN', { classStage: 1 }).ok, false);
+  assert.equal(canCastSkill('skill-vital-strike', 'ASSASSIN', { classStage: 2 }).ok, true);
+  assert.equal(canCastSkill('skill-shadow-domain', 'ASSASSIN', { classStage: 3 }).ok, false);
+  assert.equal(canCastSkill('skill-shadow-domain', 'ASSASSIN', { classStage: 4 }).ok, true);
+
+  // 4) Tensura Raphael Dynamic Japanese Voice speaks exact on-screen skill, gear, evolved class & reward numbers
+  assert.match(toJapaneseIsekaiSpeech('🌑 SHADOW STEALTH. Locks onto fresh gates & +2 Bonus Gold for 15m.').ja, /シャドウ・ステルス/);
+  assert.match(toJapaneseIsekaiSpeech("👑 RULER'S AUTHORITY. 10m Telekinetic Lock").ja, /支配者の権能/);
+  assert.match(toJapaneseIsekaiSpeech("👑 MONARCH'S SHADOW EXCHANGE. +10 XP, +15% Domain").ja, /シャドウ・エクスチェンジ/);
+  assert.match(toJapaneseIsekaiSpeech("Forged and equipped Kamish's Wrath. +24% XP, +30% Gold.").ja, /カミッシュの怒り/);
+  assert.match(toJapaneseIsekaiSpeech("Equipped Kasaka's Venom Fang.").ja, /カサカの毒牙/);
+  const evoLine = toJapaneseIsekaiSpeech('Stage 4 Class Evolved! Awakened into SHADOW MONARCH!');
+  assert.match(evoLine.ja, /第四段階/);
+  assert.match(evoLine.ja, /シャドウ・モナーク/);
+  const questLine = toJapaneseIsekaiSpeech('QUEST APPLIED: Data Annotator @ Scale AI. +15 XP · +20 G');
+  assert.match(questLine.ja, /プラス 15/);
+  assert.match(questLine.ja, /プラス 20/);
+
+  // 5) Admin Console Last Opened / Presence updates live when revisiting with an existing session cookie
+  const sql = createMockSql();
+  let capturedOtp = '';
+  const reqOtp = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app' },
+      body: JSON.stringify({ action: 'request-otp', email: 'edison@gmail.com' }),
+    }),
+    { sqlClient: sql, verifyDomain: async () => ({ valid: true }), mailer: async ({ code }) => { capturedOtp = code; } }
+  );
+  const { challengeId } = await reqOtp.json();
+  const verOtp = await authPost(
+    new Request('https://gatework-app.vercel.app/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', host: 'gatework-app.vercel.app', origin: 'https://gatework-app.vercel.app' },
+      body: JSON.stringify({ action: 'verify-otp', challengeId, code: capturedOtp }),
+    }),
+    { sqlClient: sql }
+  );
+  const cookie = verOtp.headers.get('set-cookie').split(';')[0];
+
+  // Simulate user signed in 14 days ago (Dec 16) without logging in again
+  const staleIso = '2026-12-16T12:50:00.000Z';
+  for (const u of sql._users.values()) u.last_login_at = staleIso;
+  for (const s of sql._sessions.values()) s.last_seen_at = staleIso;
+
+  // User simply opens the website (GET /api/auth session check) -> last_login_at & last_seen_at update to NOW!
+  const sessionOpenResp = await authGet(
+    new Request('https://gatework-app.vercel.app/api/auth', { headers: { cookie } }),
+    { sqlClient: sql }
+  );
+  assert.equal(sessionOpenResp.status, 200);
+
+  const adminResp = await adminGet(
+    new Request('https://gatework-app.vercel.app/api/admin', { headers: { cookie } }),
+    { sqlClient: sql, adminEmails: 'edison@gmail.com' }
+  );
+  assert.equal(adminResp.status, 200);
+  const adminData = await adminResp.json();
+  assert.equal(adminData.users.length, 1);
+  assert.notEqual(adminData.users[0].lastActiveAt, staleIso, 'Reopening website must refresh lastActiveAt beyond initial OTP login date');
+  assert.equal(adminData.users[0].isOnlineNow, true);
 });

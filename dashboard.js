@@ -90,6 +90,7 @@ import {
   evaluateStreakMilestones,
   GEAR_BY_ID,
   GEAR_CATALOG,
+  getVisibleSkillsForClass,
   sanitizeEquippedGear,
 } from './hunter-arsenal.js';
 import {
@@ -1399,9 +1400,11 @@ tracker = initTracker({
       addDomainCharge(12);
       const gb = getActiveGearBonuses();
       let extraGold = Math.round(4 * ((gb.goldBonusPct || 0) / 100));
-      if (isSkillActive('skill-sprint')) extraGold += 4;
-      if (isSkillActive('skill-berserk')) extraGold += 4;
-      if (isSkillActive('skill-stealth')) extraGold += 2;
+      for (const sk of ACTIVE_SKILLS) {
+        if (sk.bonusGoldOnApply > 0 && isSkillActive(sk.id)) {
+          extraGold += sk.bonusGoldOnApply;
+        }
+      }
       const chainNow = evaluateSkillChainCombo(soloState?.skillActiveUntil, getActiveHunterClassDisplay());
       if (chainNow.active && Math.random() < 0.18) {
         const curK = soloState.dungeonKeys || { C: 0, B: 0, A: 0, S: 0 };
@@ -5769,8 +5772,12 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
   if (evolveBaseBtn) {
     evolveBaseBtn.hidden = Boolean(tracker.isClassLocked?.());
   }
+  const evolveReplayBtn = byId('sl-evolve-replay-btn');
+  if (evolveReplayBtn) {
+    evolveReplayBtn.hidden = five.stage < 2;
+  }
 
-  // 5-Stage Evolution Path Ribbon (zero spoilers for locked stages!)
+  // 5-Stage Evolution Path Ribbon (zero spoilers for locked stages, real painted portraits for all unlocked stages!)
   if (evolvePathEl) {
     const h = five.history || {};
     const nodes = [
@@ -5785,8 +5792,8 @@ function openEvolveDialog(payload, { surprise = false } = {}) {
         const el = element('div', '', `sl-evo-stg-node${st.n < five.stage ? ' is-done' : st.n === five.stage ? ' is-current' : ' is-locked'}`);
         const unlockedArt = st.n <= five.stage
           ? renderClassArtHtml(st.name, {
-              size: 'xs',
-              preferHero: st.n === 1 || st.n === 5,
+              size: 'sm',
+              preferHero: true,
               baseClass: five.baseClass,
               stage: st.n,
               stage2Stat: h.stage2Stat || 'INT',
@@ -5913,10 +5920,21 @@ function launchConstellationTree() {
     currentClass: tracker?.getHunterClass?.() || 'ASSASSIN',
     onPreviewCutscene: node => {
       const stageNum = Math.max(2, Number(node?.stage) || 2);
+      const bCls = node?.baseClass || 'ASSASSIN';
+      const st2 = node?.s2Stat || 'INT';
+      const s2Hit = (CLASS_EVOLUTIONS[bCls] || []).find(x => x.stat === st2);
+      const prevPreviewCls = stageNum === 2
+        ? bCls
+        : stageNum === 3
+          ? (s2Hit?.target || bCls)
+          : stageNum === 4
+            ? (s2Hit?.target || bCls)
+            : (MYTHIC_EVOLUTIONS[s2Hit?.target] ? s2Hit.target : bCls);
       playAwakeningCutscene({
         stage: stageNum >= 5 ? 'lv50' : 'lv20',
         stageNum,
-        baseClass: node?.baseClass || 'ASSASSIN',
+        baseClass: bCls,
+        previousClass: prevPreviewCls,
         targetClass: node?.name || 'SHADOW MONARCH',
         stat: node?.s3Stat ? `${node.s2Stat}×${node.s3Stat}` : (node?.s2Stat || 'MANA'),
         surgeLabel: node?.surge || 'AWAKENED SURGE',
@@ -5935,6 +5953,32 @@ byId('sl-evolve-tree-btn')?.addEventListener('click', () => {
   evolveDialog?.close();
   playSystemChime('unfold');
   launchConstellationTree();
+});
+byId('sl-evolve-replay-btn')?.addEventListener('click', () => {
+  const evo = tracker.getEvolutionPayload?.();
+  const five = evo?.fiveStage;
+  const vis = evo?.stageVis;
+  if (!five || !vis || five.stage < 2) return;
+  const h = five.history || {};
+  const prevMap = {
+    2: five.baseClass,
+    3: h.stage2 || five.baseClass,
+    4: h.stage3 || h.stage2 || five.baseClass,
+    5: h.stage4 || h.stage3 || five.baseClass,
+  };
+  evolveDialog?.close();
+  playAwakeningCutscene({
+    stage: five.stage >= 5 ? 'lv50' : 'lv20',
+    stageNum: five.stage,
+    baseClass: five.baseClass,
+    previousClass: prevMap[five.stage] || five.baseClass,
+    targetClass: vis.name,
+    stat: h.stage3Combo || h.stage2Stat || 'MANA',
+    surgeLabel: vis.surgeLabel || 'SOVEREIGN RESONANCE',
+    mythicForm: five.stage >= 5 ? { name: vis.name, color: vis.color || '#fbbf24' } : null,
+    audio: soloAudio,
+    onComplete: () => openEvolveDialog(tracker.getEvolutionPayload?.()),
+  });
 });
 byId('sl-evolve-base-btn')?.addEventListener('click', () => {
   evolveDialog?.close();
@@ -5958,6 +6002,7 @@ evolveConfirmBtn?.addEventListener('click', async () => {
     });
     if (!ok) return;
   }
+  const prevHunterClass = tracker.getHunterClass?.() || 'ASSASSIN';
   const res = tracker.advanceEvolutionStage?.();
   if (res?.ok && res.chosen) {
     pendingNextStage = 0;
@@ -5974,6 +6019,7 @@ evolveConfirmBtn?.addEventListener('click', async () => {
       stage: res.stage >= 5 ? 'lv50' : 'lv20',
       stageNum: res.stage,
       baseClass: res.baseClass,
+      previousClass: prevHunterClass,
       targetClass: chosen.name,
       stat: chosen.comboTag || chosen.stat || 'MANA',
       surgeLabel: chosen.surgeLabel || '',
@@ -7113,6 +7159,23 @@ function formatAdminDate(iso) {
   }).format(d);
 }
 
+function formatAdminLastOpened(iso, isOnlineNow = false) {
+  if (!iso) return 'Last opened: Never';
+  const d = new Date(iso);
+  const ms = d.getTime();
+  if (Number.isNaN(ms)) return 'Last opened: —';
+  const phtStr = formatAdminDate(iso);
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (isOnlineNow || diffSec <= 300) {
+    return `🟢 Online now · ${phtStr}`;
+  }
+  let rel = '';
+  if (diffSec < 3600) rel = `${Math.max(1, Math.floor(diffSec / 60))}m ago`;
+  else if (diffSec < 86400) rel = `${Math.floor(diffSec / 3600)}h ago`;
+  else if (diffSec < 30 * 86400) rel = `${Math.floor(diffSec / 86400)}d ago`;
+  return rel ? `Last opened: ${rel} (${phtStr})` : `Last opened: ${phtStr}`;
+}
+
 function setAdminTab(tab = 'users') {
   const showUsers = tab !== 'sandbox';
   adminTabUsers?.setAttribute('aria-selected', String(showUsers));
@@ -7218,12 +7281,18 @@ function renderAdminUsers() {
       top.append(idBox, badges);
 
       const sc = u.stageCounts || {};
+      const activeIso = u.lastActiveAt || u.lastLoginAt;
+      const lastOpenedSpan = element(
+        'span',
+        formatAdminLastOpened(activeIso, Boolean(u.isOnlineNow)),
+        u.isOnlineNow ? 'sl-admin-online-tag' : ''
+      );
       const meta = element('div', '', 'sl-admin-user-meta');
       meta.append(
         element('span', `Quests: ${u.applicationsCount} (Saved ${sc.Saved || 0} · Applied ${sc.Applied || 0} · Interview ${sc.Interviewing || 0} · Offer ${sc.Offer || 0})`),
         element('span', `Résumé: ${u.hasResume ? `${u.resumeChars.toLocaleString()} chars` : 'None'}`),
         element('span', `Sessions: ${u.activeSessions}`),
-        element('span', `Last login: ${formatAdminDate(u.lastLoginAt)}`),
+        lastOpenedSpan,
         element('span', `Joined: ${formatAdminDate(u.createdAt)}`)
       );
 
@@ -7405,11 +7474,11 @@ byId('sl-admin-refresh')?.addEventListener('click', loadAdminDirectory);
 byId('sl-admin-export')?.addEventListener('click', () => {
   if (!adminUsersCache.length) return;
   const esc = v => `"${String(v ?? '').replace(/\r?\n/g, ' ').replaceAll('"', '""')}"`;
-  const header = ['Email', 'Display Name', 'Hunter Name', 'Class', 'Mythic Form', 'Level', 'XP', 'Guild', 'Total Quests', 'Applied', 'Interviewing', 'Offer', 'Has Resume', 'Last Login', 'Joined'].join(',');
+  const header = ['Email', 'Display Name', 'Hunter Name', 'Class', 'Mythic Form', 'Level', 'XP', 'Guild', 'Total Quests', 'Applied', 'Interviewing', 'Offer', 'Has Resume', 'Last Opened (PHT)', 'Joined (PHT)'].join(',');
   const rows = adminUsersCache.map(u => [
     u.email, u.displayName, u.hunterName, u.hunterClass, u.mythicName, u.level, u.xp, u.hunterGuild,
     u.applicationsCount, u.stageCounts?.Applied || 0, u.stageCounts?.Interviewing || 0, u.stageCounts?.Offer || 0,
-    u.hasResume ? 'Yes' : 'No', u.lastLoginAt || '', u.createdAt || '',
+    u.hasResume ? 'Yes' : 'No', formatAdminDate(u.lastActiveAt || u.lastLoginAt), formatAdminDate(u.createdAt),
   ].map(esc).join(','));
   const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -8031,26 +8100,29 @@ function renderSkillsModal() {
   if (!grid) return;
   const hunterClass = getActiveHunterClassDisplay();
   const baseClass = getBaseClass(hunterClass);
+  const classStage = tracker.getClassStage?.() || (isEvolvedClass(hunterClass) ? 2 : 1);
   const effectiveMp = getEffectiveHunterMpPct();
   const domFree = isDomainExpanded();
   const now = Date.now();
   const combo = evaluateSkillChainCombo(soloState.skillActiveUntil, hunterClass, now);
+  const personalSkills = getVisibleSkillsForClass(hunterClass);
   if (badge) {
     badge.textContent = domFree
       ? `DOMAIN ACTIVE · 0% MP COST · MP ${effectiveMp}%`
-      : `BASE CLASS: ${baseClass} · MP ${effectiveMp}%`;
+      : `${baseClass} · STAGE ${classStage}/5 · MP ${effectiveMp}%`;
   }
 
   const comboBanner = element('div', '', `sl-skill-combo-banner${combo.active ? ' is-active' : ''}`);
   comboBanner.style.setProperty('--combo-color', combo.color);
   comboBanner.innerHTML = combo.active
     ? `<strong>⚡ [ 2-SKILL CHAIN ACTIVE ] ${combo.name} · ${combo.jp}</strong><span>${combo.sharedSkill?.name} + ${combo.classSkill?.name} Resonating — ${combo.desc}</span>`
-    : `<strong>◈ 2-SKILL CHAIN RESONANCE: ${combo.name}</strong><span>Cast any Shared Skill (Sprint / Ruler's Authority / Bloodlust) alongside your ${baseClass} Signature Skill to awaken ${combo.desc}!</span>`;
+    : `<strong>◈ 2-SKILL CHAIN RESONANCE: ${combo.name}</strong><span>Cast any Shared Skill (Sprint / Ruler's Authority / Bloodlust) alongside any of your ${baseClass} Class Skills to awaken ${combo.desc}!</span>`;
 
   grid.replaceChildren(
     comboBanner,
-    ...ACTIVE_SKILLS.map(skill => {
-      const check = canCastSkill(skill, hunterClass);
+    ...personalSkills.map(skill => {
+      const check = canCastSkill(skill, hunterClass, { classStage });
+      const reqStage = Number(skill.minStage) || 1;
       const mpCost = domFree ? 0 : (skill.mpCost || 15);
       const enoughMp = effectiveMp >= mpCost;
       const activeUntil = Number(soloState.skillActiveUntil?.[skill.id] || 0);
@@ -8060,25 +8132,50 @@ function renderSkillsModal() {
       const card = element(
         'div',
         '',
-        `sl-skill-card${isActive ? ' is-active-buff' : ''}${!check.ok ? ' is-class-locked' : ''}`
+        `sl-skill-card${isActive ? ' is-active-buff' : ''}${!check.ok ? ' is-stage-locked' : ''}`
       );
       card.style.setProperty('--item-color', skill.color);
 
       const top = element('div', '', 'sl-skill-top');
       const costText = domFree ? '0% MP · DOMAIN' : `${mpCost}% MP`;
-      const scopeTag = skill.kind === 'shared'
-        ? element('span', `ALL · ${costText}`, 'sl-class-lock-pill is-ok')
-        : element('span', check.ok ? `✓ ${baseClass} · ${costText}` : `🔒 ${skill.allowedBases.join('/')} ONLY`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
+      const tierLabel = skill.kind === 'shared'
+        ? `SYSTEM · ${costText}`
+        : reqStage >= 4
+          ? `👑 STG 4 MONARCH · ${costText}`
+          : reqStage === 2
+            ? `⚡ STG 2 AWAKENED · ${costText}`
+            : `✓ ${baseClass} · ${costText}`;
+      const scopeTag = element('span', check.ok ? tierLabel : `🔒 STAGE ${reqStage} (LV.${reqStage >= 4 ? 75 : 25})`, `sl-class-lock-pill${check.ok ? ' is-ok' : ''}`);
+
+      const titleStack = element('span', '', 'sl-skill-title-stack');
+      titleStack.append(element('span', skill.name));
+      if (skill.jpName) {
+        titleStack.append(element('small', skill.jpName, 'sl-skill-jp-sub'));
+      }
       const titleLead = element('strong', '', 'gw-card-title-with-art');
-      titleLead.append(createItemArtElement(skill.id, { size: 'md' }), element('span', skill.name));
-      top.append(titleLead, scopeTag);
+      titleLead.append(createItemArtElement(skill.id, { size: 'md' }), titleStack);
+
+      const vaPreviewBtn = button('🔊', () => {
+        const curMode = getVoiceMode();
+        const previewMode = curMode === 'en' ? 'en' : 'jp';
+        announceSystemVoice(`${skill.name}. ${skill.effect}`, { forceMode: previewMode });
+        showToast(previewMode === 'jp'
+          ? `🗣 Raphael VA: 「${skill.jpName || skill.name}」`
+          : `🗣 System VA: ${skill.name}`);
+      }, 'sl-skill-va-btn');
+      vaPreviewBtn.title = `Hear ${skill.name} Voice Chant (Raphael JP / EN)`;
+      vaPreviewBtn.setAttribute('aria-label', `Preview ${skill.name} voice`);
+
+      const rightPills = element('div', '', 'sl-skill-top-right');
+      rightPills.append(vaPreviewBtn, scopeTag);
+      top.append(titleLead, rightPills);
 
       const desc = element('p', skill.effect, 'sl-skill-desc');
 
       let btnLabel = domFree ? '⚡ Cast Free (0% MP · Domain)' : `⚡ Cast Skill (${mpCost}% MP)`;
       let blockedReason = '';
       if (!check.ok) {
-        btnLabel = `🔒 ${skill.allowedBases.join('/')} Only`;
+        btnLabel = `🔒 Unlock at Stage ${reqStage} (LV.${reqStage >= 4 ? 75 : 25})`;
         blockedReason = check.reason;
       } else if (isActive) {
         const remS = Math.ceil((activeUntil - now) / 1000);
@@ -8099,7 +8196,8 @@ function renderSkillsModal() {
           showToast(blockedReason);
           return;
         }
-        const verify = canCastSkill(skill, tracker.getHunterClass?.() || 'ASSASSIN');
+        const liveStage = tracker.getClassStage?.() || 1;
+        const verify = canCastSkill(skill, tracker.getHunterClass?.() || 'ASSASSIN', { classStage: liveStage });
         if (!verify.ok) {
           showToast(verify.reason);
           return;
@@ -8116,9 +8214,15 @@ function renderSkillsModal() {
         if (skill.durationMs > 0) {
           soloState.skillActiveUntil = { ...(soloState.skillActiveUntil || {}), [skill.id]: castAt + skill.durationMs };
         }
-        addDomainCharge(5);
+        addDomainCharge(5 + (Number(skill.instantDomain) || 0));
+        if (skill.instantXp > 0) {
+          grantScaledReward({ bonusXp: skill.instantXp });
+        }
+        if (skill.clearPenalty) {
+          soloState.penaltyActive = false;
+        }
         const comboAfter = evaluateSkillChainCombo(soloState.skillActiveUntil, activeClsBefore, castAt);
-        if (skill.id === 'skill-ruler') {
+        if (skill.id === 'skill-ruler' || skill.id === 'skill-mana-spear') {
           skillsDialog?.close();
           setActivePage('jobs');
           if (sort) sort.value = 'smart';
@@ -8128,25 +8232,20 @@ function renderSkillsModal() {
           setActivePage('jobs');
           setGateRankFilter('fresh');
         } else if (skill.id === 'skill-overclock') {
-          grantScaledReward({ bonusXp: 5 });
-          tracker.refreshIdentity?.();
           if (sort) { sort.value = 'match'; resetResults({ sync: false }); }
-        } else if (skill.id === 'skill-fortress' || skill.id === 'skill-blessing') {
-          soloState.penaltyActive = false;
-          tracker.refreshIdentity?.();
-        } else if (skill.id === 'skill-hawkeye') {
+        } else if (skill.id === 'skill-hawkeye' || skill.id === 'skill-astral-railgun') {
           skillsDialog?.close();
           setActivePage('jobs');
           if (sort) sort.value = 'pay';
           setGateRankFilter('pay');
         }
+        tracker.refreshIdentity?.();
         saveSoloState({ sync: true });
         if (!comboBefore && comboAfter.active) {
           addDomainCharge(8);
           saveSoloState({ sync: true });
           playSystemChime('evo-fanfare');
           triggerShockwave(comboAfter.color);
-          announceSystemVoice(`Skill Chain Resonance activated! ${comboAfter.name}!`);
           triggerSystemAlert(`⚡ ${comboAfter.name}`, `${comboAfter.jp} · ${comboAfter.desc}`, '2-SKILL CHAIN RESONANCE', { arise: true });
         } else {
           playSystemChime('levelup');
@@ -8235,6 +8334,7 @@ function completeOrbMeasurement() {
     else if (reading.score >= 680) orbCrystalBtn?.classList.add('is-crack-tier-1');
     playSystemChime('reward');
     triggerShockwave(reading.color);
+    announceSystemVoice(`Mana Measurement complete. ${reading.grade} detected.`);
   }
 }
 
@@ -8426,6 +8526,7 @@ function renderGearModal() {
             saveSoloState({ sync: true });
             tracker.refreshIdentity?.();
             playSystemChime('ping');
+            announceSystemVoice(`Unequipped ${item.name}.`);
             renderGearModal();
           }, 'mini-pill')
         );
@@ -8442,6 +8543,7 @@ function renderGearModal() {
             tracker.refreshIdentity?.();
             playSystemChime('quest');
             triggerShockwave(item.color);
+            announceSystemVoice(`Equipped ${item.name}. +${item.xpPct}% XP, +${item.goldPct}% Gold.`);
             showToast(`Equipped ${item.icon} ${item.name}!`);
             renderGearModal();
           }, 'primary')
@@ -8467,6 +8569,7 @@ function renderGearModal() {
           tracker.refreshIdentity?.();
           playSystemChime('reward');
           triggerShockwave(item.color);
+          announceSystemVoice(`Forged and equipped ${item.name}. +${item.xpPct}% XP, +${item.goldPct}% Gold.`);
           showToast(`Forged & equipped ${item.icon} ${item.name}!`);
           renderGearModal();
         }, canAfford ? 'primary' : 'mini-pill is-soft-disabled');
@@ -9984,6 +10087,7 @@ jobHunt = initJobHunt({
         tracker?.refreshIdentity?.();
         updatePipelineStats();
         playSystemChime('reward');
+        if (nextTitle) announceSystemVoice(`Title Equipped: ${nextTitle}.`);
         showToast(nextTitle ? `🏅 Equipped Title: "${nextTitle}"!` : 'Unequipped Hunter Title');
       },
       onOpenEvoMap: () => {
@@ -10009,6 +10113,7 @@ jobHunt = initJobHunt({
         saveSoloState({ sync: true });
         playSystemChime('levelup');
         triggerShockwave('#fbbf24');
+        announceSystemVoice(`Floor ${floorObj.floor}: ${floorObj.boss} conquered! +${floorObj.gold} Gold${floorObj.keyRank ? `, +1 ${floorObj.keyRank}-Key` : ''}.`);
         showToast(`🏰 Floor ${floorObj.floor} Conquered! +${floorObj.gold} G${floorObj.keyRank ? ` & +1 ${floorObj.keyRank}-Key` : ''}!`);
       },
     });
@@ -10034,6 +10139,7 @@ jobHunt = initJobHunt({
         tracker?.refreshIdentity?.();
         playSystemChime('reward');
         triggerShockwave('#fbbf24');
+        announceSystemVoice(`Anvil tempered ${GEAR_BY_ID[itemId]?.name || 'Gear'} to +${nextLvl}.`);
         showToast(`🔨 Tempered ${GEAR_BY_ID[itemId]?.name || 'Gear'} to +${nextLvl}!`);
       },
       onSocketRune: (weaponId, rune) => {
@@ -10049,6 +10155,7 @@ jobHunt = initJobHunt({
         tracker?.refreshIdentity?.();
         playSystemChime('reward');
         triggerShockwave('#38bdf8');
+        announceSystemVoice(`Socketed ${rune.name} onto ${GEAR_BY_ID[weaponId]?.name || 'Weapon'}.`);
         showToast(`${rune.icon} Socketed ${rune.name}!`);
       },
     });
@@ -10123,7 +10230,7 @@ jobHunt = initJobHunt({
     const mode = getVoiceMode();
     const on = mode !== 'off';
     voiceBtn?.setAttribute('aria-pressed', String(on));
-    const vText = mode === 'jp' ? '🗣 Voice: JP' : mode === 'en' ? '🗣 Voice: EN' : '🗣 Voice: Off';
+    const vText = mode === 'jp' ? '🗣 Voice: RAPHAEL JP' : mode === 'en' ? '🗣 Voice: EN' : '🗣 Voice: Off';
     if (voiceBtn) voiceBtn.textContent = vText;
     const qmVoice = byId('sl-qm-voice');
     if (qmVoice) qmVoice.textContent = vText;
@@ -10133,8 +10240,8 @@ jobHunt = initJobHunt({
     const next = cycleVoiceMode();
     syncVoiceBtn();
     if (next === 'jp') {
-      announceSystemVoice('Japanese Isekai System Voice online.', { forceMode: 'jp' });
-      showToast('🗣 System Voice: JAPANESE (Isekai Anime · 告/システム)');
+      announceSystemVoice('Raphael Japanese System Voice online.', { forceMode: 'jp' });
+      showToast('🗣 System Voice: RAPHAEL JAPANESE (大賢者 · 智慧之王ラファエル)');
     } else if (next === 'en') {
       announceSystemVoice('System Notification. English Hunter Voice online.', { forceMode: 'en' });
       showToast('🗣 System Voice: ENGLISH (Hunter System)');
@@ -10306,12 +10413,16 @@ jobHunt = initJobHunt({
     }
   } catch {}
 
-  // Wire Always-Visible Hunter Quick-Modules Dock (#sl-quick-modules-bar)
+  // Wire Always-Visible Hunter System Command Deck (#sl-quick-modules-bar)
   byId('sl-quick-modules-bar')?.addEventListener('click', e => {
     const btn = e.target?.closest?.('button');
     if (!btn) return;
     if (btn.dataset.qmOpen === 'license') {
       openHunterLicense();
+      return;
+    }
+    if (btn.dataset.qmOpen === 'evolve') {
+      openEvolveDialog(tracker.getEvolutionPayload?.());
       return;
     }
     const targetId = btn.dataset.qmClick;

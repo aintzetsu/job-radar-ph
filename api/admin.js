@@ -69,6 +69,22 @@ function summarizeUserRow(row, adminEmails) {
     if (stageCounts[entry.status] !== undefined) stageCounts[entry.status] += 1;
   }
 
+  const candidateTimestamps = [
+    toIsoOrNull(row.last_login_at),
+    toIsoOrNull(row.latest_seen_at),
+    toIsoOrNull(row.updated_at),
+  ].filter(Boolean);
+  let lastActiveAt = toIsoOrNull(row.last_login_at);
+  let latestMs = lastActiveAt ? Date.parse(lastActiveAt) : 0;
+  for (const iso of candidateTimestamps) {
+    const ms = Date.parse(iso);
+    if (Number.isFinite(ms) && ms > latestMs) {
+      latestMs = ms;
+      lastActiveAt = iso;
+    }
+  }
+  const isOnlineNow = Boolean(latestMs && Date.now() - latestMs <= 5 * 60 * 1000);
+
   return {
     id: row.id,
     publicHunterId: formatPublicHunterId(row.id),
@@ -76,7 +92,9 @@ function summarizeUserRow(row, adminEmails) {
     displayName: row.display_name || row.email.split('@')[0],
     isAdmin: isAdminEmail(row.email, adminEmails),
     createdAt: toIsoOrNull(row.created_at),
-    lastLoginAt: toIsoOrNull(row.last_login_at),
+    lastLoginAt: lastActiveAt,
+    lastActiveAt,
+    isOnlineNow,
     updatedAt: toIsoOrNull(row.updated_at),
     activeSessions: Number(row.active_sessions || 0),
     hunterName: hp.hunterName || 'HUNTER',
@@ -129,20 +147,27 @@ export async function GET(request, { sqlClient = null, adminEmails = process.env
         st.filters,
         st.theme,
         st.updated_at,
-        COALESCE(sess.active_sessions, 0)::int AS active_sessions
+        COALESCE(sess.active_sessions, 0)::int AS active_sessions,
+        sess.latest_seen_at
       FROM jr_users u
       LEFT JOIN jr_user_state st ON st.user_id = u.id
       LEFT JOIN (
-        SELECT user_id, COUNT(*)::int AS active_sessions
+        SELECT user_id, COUNT(*)::int AS active_sessions, MAX(last_seen_at) AS latest_seen_at
         FROM jr_sessions
         WHERE expires_at > NOW()
         GROUP BY user_id
       ) sess ON sess.user_id = u.id
-      ORDER BY u.last_login_at DESC NULLS LAST, u.created_at DESC
+      ORDER BY GREATEST(
+        COALESCE(u.last_login_at, TIMESTAMPTZ '1970-01-01'),
+        COALESCE(sess.latest_seen_at, TIMESTAMPTZ '1970-01-01'),
+        COALESCE(st.updated_at, TIMESTAMPTZ '1970-01-01')
+      ) DESC, u.created_at DESC
       LIMIT 500
     `;
 
-    const users = rows.map(row => summarizeUserRow(row, adminEmails));
+    const users = rows
+      .map(row => summarizeUserRow(row, adminEmails))
+      .sort((a, b) => (Date.parse(b.lastActiveAt || '') || 0) - (Date.parse(a.lastActiveAt || '') || 0));
     const now = Date.now();
     const dayMs = 86400000;
     const classBreakdown = {};

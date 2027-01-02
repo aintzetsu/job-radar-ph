@@ -534,10 +534,35 @@ export function initAccount({ getLocalState, applyCloudState, onStatusChange }) 
       }).catch(() => {});
     } catch {}
   }
+  let lastHeartbeatMs = 0;
+  function sendPresenceHeartbeat(force = false) {
+    if (!state.user) return;
+    const now = Date.now();
+    if (!force && now - lastHeartbeatMs < 60_000) return;
+    lastHeartbeatMs = now;
+    fetch('/api/auth', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'heartbeat' }),
+    }).catch(() => {});
+  }
+
   window.addEventListener('pagehide', flushKeepaliveOnHide);
+  window.addEventListener('focus', () => sendPresenceHeartbeat(false));
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushKeepaliveOnHide();
+    if (document.visibilityState === 'hidden') {
+      flushKeepaliveOnHide();
+    } else if (document.visibilityState === 'visible') {
+      sendPresenceHeartbeat(false);
+    }
   });
+  setInterval(() => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible' && state.user) {
+      sendPresenceHeartbeat(false);
+    }
+  }, 180_000);
 
   updateControls();
   checkSession();

@@ -258,8 +258,18 @@ function pickBestVoiceForLang(mode = 'en') {
   if (mode === 'jp') {
     const jaVoices = voices.filter(v => /^ja(?:-|_|$)/i.test(v.lang || '') || /japanese|日本語/i.test(v.name || ''));
     if (!jaVoices.length) return null;
-    // Prefer crisp Great-Sage / Isekai Anime System female & neural Japanese voices
-    const preferred = [/nanami/i, /google\s*日本語/i, /kyoko/i, /haruka/i, /sayaka/i, /o-ren/i, /ayumi/i, /natural/i];
+    // Prefer calm, analytical female neural voices matching Tensura's Great Sage / Raphael (Megumi Toyoguchi style)
+    const preferred = [
+      /nanami.*natural/i,
+      /nanami/i,
+      /google\s*日本語/i,
+      /kyoko/i,
+      /haruka/i,
+      /o-ren/i,
+      /sayaka/i,
+      /ayumi/i,
+      /natural/i,
+    ];
     for (const re of preferred) {
       const hit = jaVoices.find(v => re.test(v.name || ''));
       if (hit) return hit;
@@ -268,7 +278,7 @@ function pickBestVoiceForLang(mode = 'en') {
   }
   const enVoices = voices.filter(v => /^en(?:-|_|$)/i.test(v.lang || ''));
   if (!enVoices.length) return null;
-  const preferredEn = [/aria/i, /jenny/i, /guy/i, /google us english/i, /samantha/i, /daniel/i, /natural/i];
+  const preferredEn = [/aria.*natural/i, /aria/i, /jenny/i, /google us english/i, /samantha/i, /guy/i, /daniel/i, /natural/i];
   for (const re of preferredEn) {
     const hit = enVoices.find(v => re.test(v.name || ''));
     if (hit) return hit;
@@ -276,144 +286,495 @@ function pickBestVoiceForLang(mode = 'en') {
   return enVoices[0];
 }
 
-/** Map GATEWORK English System Alerts to authentic Isekai Anime "Great Sage / System" Japanese lines + phonetic fallback. */
+let raphaelAudioCtx = null;
+/** Subtle crystalline 2-harmonic "Notice (告) / Answer (解)" prism chime inspired by Tensura's Great Sage / Raphael. */
+function playRaphaelNoticeChime(isSolution = false) {
+  try {
+    if (typeof window === 'undefined') return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!raphaelAudioCtx || raphaelAudioCtx.state === 'closed') {
+      raphaelAudioCtx = new AudioCtx();
+    }
+    if (raphaelAudioCtx.state === 'suspended') {
+      raphaelAudioCtx.resume().catch(() => {});
+    }
+    const ctx = raphaelAudioCtx;
+    const now = ctx.currentTime;
+    const notes = isSolution ? [1174.66, 1760.0, 2349.32] : [1046.5, 1567.98];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.042);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.042);
+      gain.gain.exponentialRampToValueAtTime(0.036, now + idx * 0.042 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.042 + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.042);
+      osc.stop(now + idx * 0.042 + 0.26);
+    });
+  } catch {}
+}
+
+/** Exact Japanese VA Readings for All 21 Active Skills + 7 Chain Combos. */
+const JP_SKILL_DICTIONARY = [
+  ['MONARCH\'S SHADOW EXCHANGE', { tier: 'アルティメットスキル', ja: '影の交換、シャドウ・エクスチェンジ', romaji: 'Shadou Ekusuchenji' }],
+  ['VITAL POINT STRIKE', { tier: 'ユニークスキル', ja: '急所突き、バイタル・ストライク', romaji: 'Baitaru Sutoraiku' }],
+  ['SHADOW STEALTH', { tier: 'ユニークスキル', ja: '隠密、シャドウ・ステルス', romaji: 'Shadou Suterusu' }],
+  ['SOVEREIGN\'S CATACLYSM', { tier: 'アルティメットスキル', ja: '君主大魔法、ソブリン・カタクリズム', romaji: 'Soburin Katakurizumu' }],
+  ['ASTRAL MANA SPEAR', { tier: 'ユニークスキル', ja: '星霊魔槍、アストラル・マナスピア', romaji: 'Asutoraru Manasupia' }],
+  ['ARCANE OVERCLOCK', { tier: 'ユニークスキル', ja: '魔力暴走、アルカナ・オーバークロック', romaji: 'Arukana Oobaakurokku' }],
+  ['DRAGON EMPEROR\'S ROAR', { tier: 'アルティメットスキル', ja: '竜帝の咆哮、ドラゴンズ・ロア', romaji: 'Doragonzu Roa' }],
+  ['VIOLENT SLASH', { tier: 'ユニークスキル', ja: '猛烈斬撃、ヴァイオレント・スラッシュ', romaji: 'Vaiorento Surasshu' }],
+  ['BERSERKER RUSH', { tier: 'ユニークスキル', ja: '狂戦士突撃、バーサーカー・ラッシュ', romaji: 'Baasaakaa Rasshu' }],
+  ['IMMORTAL CITADEL DOMAIN', { tier: 'アルティメットスキル', ja: '不滅の城郭、イモータル・バスティオン', romaji: 'Imootaru Basution' }],
+  ['AEGIS TAUNT SLAM', { tier: 'ユニークスキル', ja: '守護者の盾撃、イージス・スラム', romaji: 'Iijisu Suramu' }],
+  ['IRON FORTRESS', { tier: 'ユニークスキル', ja: '鋼鉄城塞、アイアン・フォートレス', romaji: 'Aian Footoresu' }],
+  ['BRILLIANT LIGHT BENEDICTION', { tier: 'アルティメットスキル', ja: '燦爛たる光の恩寵、ブリリアント・ベネディクション', romaji: 'Buririanto Benedikushon' }],
+  ['ARCHANGEL\'S HYMN', { tier: 'ユニークスキル', ja: '大天使の聖歌、アークエンジェル・ヒム', romaji: 'Aakuenjeru Himu' }],
+  ['RADIANT BLESSING', { tier: 'ユニークスキル', ja: '光輝の祝福、ラディアント・ブレッシング', romaji: 'Radianto Buresshingu' }],
+  ['MONARCH\'S STARFALL ARROW', { tier: 'アルティメットスキル', ja: '星落の神矢、スターフォール・アロー', romaji: 'Sutaafooru Aroo' }],
+  ['TEMPEST ARROW VOLLEY', { tier: 'ユニークスキル', ja: '暴風連射、テンペスト・ボレー', romaji: 'Tenpesuto Boree' }],
+  ['HAWK EYE SNIPE', { tier: 'ユニークスキル', ja: '鷹の目狙撃、ホークアイ・スナイプ', romaji: 'Hookuai Sunaipu' }],
+  ['RULER\'S AUTHORITY', { tier: 'ユニークスキル', ja: '支配者の権能、ルーラーズ・オーソリティ', romaji: 'Ruuraazu Oosoriti' }],
+  ['BLOODLUST', { tier: 'エクストラスキル', ja: '殺気、ブラッドラスト', romaji: 'Buraddorasuto' }],
+  ['SPRINT', { tier: 'エクストラスキル', ja: '疾走、スプリント', romaji: 'Supurinto' }],
+];
+
+const JP_CHAIN_COMBO_DICTIONARY = [
+  ['ECLIPSE MONARCH OVERDRIVE', '影王双撃、エクリプス・モナーク・オーバードライブ'],
+  ['PHANTOM BLITZ CHAIN', '閃光連撃、ファントム・ブリッツ・チェイン'],
+  ['ARCANE SINGULARITY CHAIN', '魔導融合、アルカナ・シンギュラリティ・チェイン'],
+  ['DRAGON FURY OVERDRIVE', '龍撃乱舞、ドラゴン・フューリー・オーバードライブ'],
+  ['IMMOVABLE AEGIS CHAIN', '絶対防壁、イムーバブル・イージス・チェイン'],
+  ['SERAPHIM HALO CHAIN', '聖光共鳴、セラフィム・ヘイロー・チェイン'],
+  ['TEMPEST DEADEYE CHAIN', '疾風狙撃、テンペスト・デッドアイ・チェイン'],
+];
+
+/** Exact Japanese VA Readings for All 27 Arsenal Weapons, Armors & Relics + Runes & Shop Items. */
+const JP_ITEM_DICTIONARY = [
+  ["KASAKA'S VENOM FANG", 'カサカの毒牙'],
+  ["BARUKA'S TANTO", 'バルカの短剣'],
+  ["KAMISH'S WRATH", '神話級双剣、カミッシュの怒り'],
+  ['ORB OF AVARICE', '強欲のオーブ'],
+  ["TUSK'S CRIMSON STAFF", 'タスクの紅蓮杖'],
+  ["ARCHITECT'S ASTRAL GRIMOIRE", '設計者の星霊魔導書'],
+  ['KNIGHT KILLER BLADE', 'ナイトキラーの刃'],
+  ["DEMON KING'S LONGSWORD", '悪魔の王の長剣'],
+  ["ANTARES' DRAGON FANGBLADE", '竜帝アンタレスの竜牙大剣'],
+  ["IRON'S TOWER SHIELD", 'アイアンの大盾'],
+  ['HIGH ORC CITADEL BULWARK', 'ハイオークの城塞盾'],
+  ['AEGIS OF THE IRON BODY', '鋼鉄の肉体のイージス'],
+  ['SANCTUARY CENSER', '聖域の香炉'],
+  ['SERAPHIC HALO STAFF', '熾天使の光輪杖'],
+  ['CHALICE OF BRILLIANT LIGHT', '燦爛たる光の聖杯'],
+  ['SHADOWSTRIKE RECURVE', 'シャドウストライクの弓'],
+  ['TEMPEST PIERCER LONGBOW', 'テンペスト・ロングボウ'],
+  ["BEAST KING'S GREATBOW", '獣王の大弓'],
+  ['SHADOW STALKER CLOAK', 'シャドウストーカーの外套'],
+  ['ARCHMAGE ASTRAL ROBE', 'アークメイジの星霊衣'],
+  ['RED KNIGHT BATTLEPLATE', '赤騎士イグリットの戦甲'],
+  ['IRON BODY CITADEL ARMOR', '鋼鉄城塞の重鎧'],
+  ['SERAPHIC SANCTUARY VESTMENTS', '熾天使の聖衣'],
+  ['FRONTIER PHANTOM COAT', 'フロンティア・ファントムコート'],
+  ["RED KNIGHT'S HELMET", '赤騎士の兜'],
+  ["DEMON KING'S RING", '悪魔の王の指輪'],
+  ["ASHBORN'S BLACK HEART", 'アシュボーンの黒い心臓'],
+  ['RUNE OF HASTE', '疾風のルーン'],
+  ['RUNE OF AVARICE', '強欲のルーン'],
+  ['RUNE OF PRECISION', '精密のルーン'],
+  ['RUNE OF VITALITY', '生命のルーン'],
+  ['MANA CRYSTAL VIAL', 'マナ結晶の小瓶'],
+  ['FATIGUE PURGE ELIXIR', '疲労浄化のエリクサー'],
+  ['STREAK AEGIS SHIELD', '連勝守護の盾'],
+];
+
+/** Comprehensive RPG & Career English-Word -> Natural Japanese Katakana VA Pronunciation Lexicon (covers all 246 Evolution Classes). */
+const WORD_KATAKANA_MAP = {
+  ASSASSIN: 'アサシン', MAGE: 'メイジ', FIGHTER: 'ファイター', TANK: 'タンク', HEALER: 'ヒーラー', RANGER: 'レンジャー',
+  SHADOW: 'シャドウ', MONARCH: 'モナーク', ETERNAL: 'エターナル', SOVEREIGN: 'ソブリン', SUPREME: 'スプリーム',
+  COSMIC: 'コズミック', ARCHITECT: 'アーキテクト', ANTARES: 'アンタレス', DRAGON: 'ドラゴン', EMPEROR: 'エンペラー',
+  IMMORTAL: 'イモータル', IRON: 'アイアン', FRAGMENT: 'フラグメント', BRILLIANT: 'ブリリアント', LIGHT: 'ライト',
+  FANGS: 'ファング', FANG: 'ファング', OF: 'オブ', THE: 'ザ', AND: 'アンド',
+  NECROMANCER: 'ネクロマンサー', GRAND: 'グランド', DEATH: 'デス', KNIGHT: 'ナイト', PHANTOM: 'ファントム',
+  BLADE: 'ブレード', NIGHT: 'ナイト', REAPER: 'リーパー', VENOM: 'ヴェノム', VIPER: 'ヴァイパー',
+  VOID: 'ヴォイド', STALKER: 'ストーカー', ECLIPSE: 'エクリプス', ABYSS: 'アビス', ABYSSAL: 'アビサル',
+  SHINOBI: 'シノビ', KAGE: 'カゲ', EXECUTIONER: 'エクスキューショナー', SPECTER: 'スペクター', WRAITH: 'レイス',
+  SOUL: 'ソウル', SILENT: 'サイレント', BLOOD: 'ブラッド', CRIMSON: 'クリムゾン', DUSK: 'ダスク',
+  ARCHMAGE: 'アークメイジ', ASTRAL: 'アストラル', FROST: 'フロスト', GLACIAL: 'グレイシャル', ICE: 'アイス',
+  FLAME: 'フレイム', PYRO: 'パイロ', INFERNO: 'インフェルノ', STORM: 'ストーム', THUNDER: 'サンダー',
+  TEMPEST: 'テンペスト', ARCANE: 'アルカナ', RUNE: 'ルーン', SAGE: 'セージ', ORACLE: 'オラクル',
+  WARLOCK: 'ウォーロック', SORCERER: 'ソーサラー', CHRONO: 'クロノ', TIME: 'タイム', STAR: 'スター',
+  CELESTIAL: 'セレスティアル', PRIMORDIAL: 'プリモーディアル', SINGULARITY: 'シンギュラリティ', SPELLWEAVER: 'スペルウィーバー',
+  PLAGUE: 'プレイグ', LICH: 'リッチ', MIND: 'マインド', PSION: 'サイオン', SCHOLAR: 'スカラー',
+  BERSERKER: 'バーサーカー', WARLORD: 'ウォーロード', ASURA: 'アスラ', STRIKER: 'ストライカー', VANGUARD: 'ヴァンガード',
+  CHAMPION: 'チャンピオン', GLADIATOR: 'グラディエーター', SLAYER: 'スレイヤー', DESTRUCTION: 'デストラクション',
+  WHITE: 'ホワイト', FLAMES: 'フレイム', TITAN: 'タイタン', COLOSSUS: 'コロッサス', BEHEMOTH: 'ベヒーモス',
+  BASTION: 'バスティオン', CITADEL: 'シタデル', AEGIS: 'イージス', GUARDIAN: 'ガーディアン', SENTINEL: 'センチネル',
+  JUGGERNAUT: 'ジャガーノート', FORTRESS: 'フォートレス', PALADIN: 'パラディン', ADAMANT: 'アダマント',
+  WARDEN: 'ウォーデン', SHIELD: 'シールド', BODY: 'ボディ',GOLEM: 'ゴーレム',
+  CLERIC: 'クレリック', PRIEST: 'プリースト', SAINT: 'セイント', SERAPH: 'セラフ', SERAPHIM: 'セラフィム',
+  VALKYRIE: 'ヴァルキリー', RADIANT: 'ラディアント', RADIANCE: 'ラディアンス', SOLAR: 'ソーラー', SUN: 'サン',
+  HALO: 'ヘイロー', SANCTUARY: 'サンクチュアリ', DIVINE: 'ディヴァイン', HOLY: 'ホーリー', LUMEN: 'ルーメン',
+  TRANSFIGURATION: 'トランスフィギュレーション', RULER: 'ルーラー', ANGEL: 'エンジェル', ARCHANGEL: 'アークエンジェル',
+  DEADEYE: 'デッドアイ', MARKSMAN: 'マークスマン', SNIPER: 'スナイパー', HAWK: 'ホーク', FALCON: 'ファルコン',
+  BEAST: 'ビースト', KING: 'キング', WOLF: 'ウルフ', APEX: 'エイペックス', HORIZON: 'ホライゾン',
+  HUNTER: 'ハンター', SCOUT: 'スカウト', PATHFINDER: 'パスファインダー', WIND: 'ウィンド', GALE: 'ゲイル',
+  ARROW: 'アロー', BOW: 'ボウ', GREATBOW: 'グレートボウ',
+  CERBERUS: 'ケルベロス', BARAN: 'バラン', BERU: 'ベル', IGRIS: 'イグリット', KAMISH: 'カミッシュ',
+  TUSK: 'タスク', BELLION: 'ベリオン', KAISEL: 'カイセル', ASHBORN: 'アシュボーン',
+  DATA: 'データ', AI: 'エーアイ', QA: 'キューエー', ENGINEER: 'エンジニア', ANALYST: 'アナリスト',
+  SPECIALIST: 'スペシャリスト', ANNOTATOR: 'アノテーター', EVALUATOR: 'エバリュエーター', REMOTE: 'リモート',
+  SENIOR: 'シニア', JUNIOR: 'ジュニア', MANAGER: 'マネージャー', DEVELOPER: 'デベロッパー', DESIGNER: 'デザイナー',
+  ASSISTANT: 'アシスタント', VIRTUAL: 'バーチャル', OPERATIONS: 'オペレーションズ', SUPPORT: 'サポート',
+};
+
+/** Convert any uppercase/English class, skill, or role phrase into natural Japanese Katakana reading. */
+export function englishToKatakanaPhrase(phrase = '') {
+  const cleaned = String(phrase || '')
+    .replace(/[·•▸→/|]+/g, ' ')
+    .replace(/[^A-Za-z0-9\s'-]/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned
+    .split(/\s+/)
+    .map(tok => {
+      const up = tok.toUpperCase().replace(/'S$/i, '');
+      if (WORD_KATAKANA_MAP[up]) return WORD_KATAKANA_MAP[up];
+      if (/^\d+$/.test(up)) return up;
+      // Clean phonetic fallback for uncommon English words so TTS reads smoothly instead of spelling letters
+      return tok.toLowerCase();
+    })
+    .join('・');
+}
+
+function extractRewardTailJa(rawText = '') {
+  const parts = [];
+  const xpMatch = rawText.match(/\+\s*(\d[\d,]*)\s*(?:BONUS\s*)?XP/i);
+  const goldMatch = rawText.match(/\+\s*(\d[\d,]*)\s*(?:🪙\s*)?(?:BONUS\s*)?(?:G\b|GOLD)/i);
+  const domMatch = rawText.match(/\+\s*(\d+)\s*%\s*DOMAIN/i);
+  const keyMatch = rawText.match(/\+\s*1\s*([CBAS])[\s-]*KEY/i);
+  const xpPctMatch = rawText.match(/\+\s*(\d+)\s*%\s*(?:BONUS\s*)?XP/i);
+  const goldPctMatch = rawText.match(/\+\s*(\d+)\s*%\s*(?:BONUS\s*)?(?:G\b|GOLD)/i);
+  if (xpMatch) parts.push(`経験値 プラス ${xpMatch[1].replace(/,/g, '')}`);
+  else if (xpPctMatch) parts.push(`経験値補正 プラス ${xpPctMatch[1]} パーセント`);
+  if (goldMatch) parts.push(`ゴールド プラス ${goldMatch[1].replace(/,/g, '')}`);
+  else if (goldPctMatch) parts.push(`ゴールド補正 プラス ${goldPctMatch[1]} パーセント`);
+  if (domMatch) parts.push(`領域ゲージ プラス ${domMatch[1]} パーセント`);
+  if (keyMatch) parts.push(`${keyMatch[1]}ランクの鍵を獲得`);
+  return parts.length ? `${parts.join('、')}。` : '';
+}
+
+const STAGE_KANJI = { 1: '第一段階', 2: '第二段階', 3: '第三段階', 4: '第四段階・君主階位', 5: '第五段階・神話超越' };
+
+/**
+ * Tensura "Great Sage / Raphael (大賢者 / 智慧之王ラファエル)" Dynamic Japanese Speech Synthesizer.
+ * Dynamically translates and speaks the EXACT skill name, weapon/armor name, evolved class name,
+ * level, rank, floor, quest target, and numeric rewards shown on screen — zero generic filler!
+ */
 export function toJapaneseIsekaiSpeech(rawText = '') {
-  const s = String(rawText || '').toUpperCase();
-  if (/VOICE.*ONLINE|ISEKAI|JAPANESE/.test(s)) {
+  const raw = String(rawText || '').replace(/\s+/g, ' ').trim();
+  const s = raw.toUpperCase();
+  const rewardsJa = extractRewardTailJa(raw);
+
+  // 1. Voice boot / preview greeting
+  if (/VOICE.*ONLINE|ISEKAI.*ONLINE|RAPHAEL.*ONLINE/.test(s)) {
     return {
-      ja: '告。システム音声、日本語モード起動。ようこそ、プレイヤー。',
-      romaji: 'Koku. Shisutemu onsei, Nihongo moodo kidou. Youkoso, Pureiyaa.',
+      ja: '告。智慧之王ラファエル、日本語音声システム起動。すべてのスキルおよび通知を正確に読み上げます。',
+      romaji: 'Koku. Chie no Ou Rafaeru, Nihongo onsei shisutemu kidou.',
+      solution: true,
     };
   }
+
+  // 2. Exact 2-Skill Chain Resonance Combo Match
+  for (const [comboEn, comboJa] of JP_CHAIN_COMBO_DICTIONARY) {
+    if (s.includes(comboEn)) {
+      return {
+        ja: `解。二連スキル連鎖共鳴、『${comboJa}』が発動しました。${rewardsJa || '追加報酬および鍵ドロップ率が上昇します。'}`,
+        romaji: `Kai. Sukiru rensa kyoumei, ${comboEn} hatsudou!`,
+        solution: true,
+      };
+    }
+  }
+
+  // 3. Exact Active Skill Match (all 21 Shared & Class/Evolution Skills — speaks the exact Japanese VA skill name & duration/bonus!)
+  for (const [skillEn, meta] of JP_SKILL_DICTIONARY) {
+    if (s.includes(skillEn)) {
+      const durMin = raw.match(/(\d+)\s*m\b/i)?.[1];
+      const durJa = durMin ? `効果時間 ${durMin}分。` : '';
+      return {
+        ja: `告。${meta.tier}『${meta.ja}』を発動。${durJa}${rewardsJa || '魔力バフを展開しました。'}`,
+        romaji: `Koku. ${meta.romaji} hatsudou!`,
+        solution: meta.tier === 'アルティメットスキル',
+      };
+    }
+  }
+
+  // 4. Exact Arsenal Weapon / Armor / Relic / Rune / Shop Item Match (forging, equipping, tempering, socketing)
+  for (const [itemEn, itemJa] of JP_ITEM_DICTIONARY) {
+    if (s.includes(itemEn)) {
+      const temperMatch = raw.match(/\+\s*([1-5])\b/);
+      if (/TEMPER|ENHANC|ANVIL/i.test(s) && temperMatch) {
+        return {
+          ja: `解。『${itemJa}』の鍛造強化に成功。強化値 プラス ${temperMatch[1]} へ上昇しました。`,
+          romaji: `Kai. ${itemEn} purasu ${temperMatch[1]} kyouka kanryou.`,
+          solution: true,
+        };
+      }
+      if (/SOCKET|RUNE/i.test(s) && !itemEn.startsWith('RUNE')) {
+        return {
+          ja: `解。『${itemJa}』にルーンを刻印しました。${rewardsJa}`,
+          romaji: `Kai. ${itemEn} ni ruun wo kokuin shimashita.`,
+          solution: true,
+        };
+      }
+      if (/UNEQUIP/i.test(s)) {
+        return {
+          ja: `告。『${itemJa}』の装備を解除しました。`,
+          romaji: `Koku. ${itemEn} no soubi wo kaijo shimashita.`,
+        };
+      }
+      if (/FORGE|PURCHASE|UNLOCK|ACQUIRE|BOUGHT/i.test(s) && !/EQUIPPED/i.test(s)) {
+        return {
+          ja: `解。『${itemJa}』を獲得・装備しました。${rewardsJa}`,
+          romaji: `Kai. ${itemEn} wo kakutoku shimashita.`,
+          solution: true,
+        };
+      }
+      return {
+        ja: `告。『${itemJa}』を装備しました。${rewardsJa}`,
+        romaji: `Koku. ${itemEn} wo soubi shimashita.`,
+      };
+    }
+  }
+
+  // 5. Evolution Seal Charging & 5-Stage Class Awakening (speaks exact Stage & exact Evolved Class Name!)
+  if (/SEAL RESONANCE|PREPARING STAGE/.test(s)) {
+    const stg = Number(s.match(/STAGE\s*(\d)/)?.[1]) || 2;
+    const stgJa = STAGE_KANJI[stg] || `第${stg}段階`;
+    return {
+      ja: `告。魔力共鳴を確認。個体進化、${stgJa}の封印解放を開始します。`,
+      romaji: `Koku. Maryoku kyoumei wo kakunin. Dai-${stg}-dankai no fuuin kaihou wo kaishi shimasu.`,
+    };
+  }
+  if (/AWAKENED INTO|CLASS EVOLVED|MYTHIC TRANSCENDENCE|EVOLUTION COMPLETE|SEAL SHATTERED.*STAGE/.test(s) || (/STAGE\s*[2-5]/.test(s) && /EVOLV|AWAKEN|ASCEN|MYTHIC/.test(s))) {
+    const stg = Number(s.match(/STAGE\s*(\d)/)?.[1]) || (/MYTHIC/.test(s) ? 5 : 2);
+    const stgJa = STAGE_KANJI[stg] || `第${stg}段階`;
+    const intoMatch = raw.match(/(?:Awakened into|into|▸|->|:)\s*([A-Za-z][A-Za-z\s'·-]{2,42})/i);
+    const clsRaw = intoMatch ? intoMatch[1].trim() : '';
+    const clsJa = clsRaw ? englishToKatakanaPhrase(clsRaw) : '';
+    return {
+      ja: clsJa
+        ? `解。封印破砕。個体進化、${stgJa}、クラス『${clsJa}』への覚醒が完了しました。新たな権能を解放します。`
+        : `解。封印破砕。個体進化、${stgJa}への覚醒が完了しました。`,
+      romaji: `Kai. Fuuin hasai! Kurasu shinka kanryou! ${clsRaw}`,
+      solution: true,
+    };
+  }
+
+  // 6. Base Class Binding / Selection
+  if (/CLASS BOUND|BASE CLASS|CLASS:\s*[A-Z]/.test(s)) {
+    const clsMatch = s.match(/(?:CLASS(?:\s*BOUND)?[:\s]+)([A-Z][A-Z\s'-]{2,30})/);
+    const clsJa = clsMatch ? englishToKatakanaPhrase(clsMatch[1]) : '';
+    return {
+      ja: clsJa
+        ? `告。クラス『${clsJa}』への適合を確認。システムに刻印しました。`
+        : '告。クラス適合を確認。システムに刻印しました。',
+      romaji: 'Koku. Kurasu tekigou wo kakunin. Shisutemu ni kokuin shimashita.',
+    };
+  }
+
+  // 7. Mana Crystal Orb Measurement (speaks exact measured Rank & Score!)
   if (/CRYSTAL SHATTERED|UNMEASURABLE/.test(s)) {
     return {
-      ja: '警告！マナ測定クリスタル破損！規格外の魔力を検知しました！',
-      romaji: 'Keikoku! Mana sokutei kurisutaru hason! Kikakugai no maryoku wo kenchi shimashita!',
+      ja: '警告。マナ測定クリスタルが砕け散りました。測定不能、国家権力級および君主クラスの魔力を検知しました。',
+      romaji: 'Keikoku. Mana sokutei kurisutaru hason! Sokutei funou no maryoku wo kenchi shimashita!',
+      solution: true,
+    };
+  }
+  if (/MANA MEASUREMENT|MANA READING|CRYSTAL ORB/.test(s)) {
+    const gradeMatch = s.match(/\b([SABCDE])-RANK\b/);
+    const gradeJa = gradeMatch ? `${gradeMatch[1]}ランク` : '覚醒者';
+    return {
+      ja: `解。魔力測定完了。判定結果は、${gradeJa}です。`,
+      romaji: `Kai. Maryoku sokutei kanryou.`,
+      solution: true,
+    };
+  }
+
+  // 8. Domain Expansion (speaks exact Class Ultimate Domain Name!)
+  if (/DOMAIN EXPANSION|ULTIMATE DOMAIN/.test(s)) {
+    const domMatch = raw.match(/activated!\s*([^.!]+)/i);
+    const domJa = domMatch ? englishToKatakanaPhrase(domMatch[1]) : '君主領域';
+    return {
+      ja: `解。領域展開、『${domJa}』を発動。10分間、獲得経験値とゴールドが2倍、全スキルの消費マナがゼロになります。`,
+      romaji: 'Kai. Ryouiki tenkai hatsudou! Juuppun-kan houshuu nibai, shouhi mana zero.',
+      solution: true,
+    };
+  }
+
+  // 9. Demon Castle 100-Floor Tower, Jeju Raid Beru, Kamish World Raid & Cartenon Double Dungeon
+  if (/FLOOR\s*(\d+)/.test(s)) {
+    const fl = s.match(/FLOOR\s*(\d+)/)?.[1] || '1';
+    const bossMatch = raw.match(/FLOOR\s*\d+\s*[·:|-]\s*([A-Za-z][A-Za-z\s'-]{2,28})/i);
+    const bossJa = bossMatch ? englishToKatakanaPhrase(bossMatch[1]) : '';
+    return {
+      ja: `告。悪魔の城、第 ${fl} 階層${bossJa ? `『${bossJa}』` : ''}を攻略しました。${rewardsJa}`,
+      romaji: `Koku. Akuma no shiro, dai ${fl} kaisou kouryaku!`,
+      solution: true,
+    };
+  }
+  if (/KAMISH.*RAID|DRAGON-SCALE CHEST/.test(s)) {
+    return {
+      ja: `解。人類最大の厄災『カミッシュ』ワールドレイド討伐報酬を獲得しました。${rewardsJa}`,
+      romaji: 'Kai. Kamisshu waarudo reido houshuu wo kakutoku shimashita.',
+      solution: true,
     };
   }
   if (/JEJU|BERU/.test(s)) {
     return {
-      ja: '告。済州島エスランクレイド制覇！蟻の王を討伐しました！',
-      romaji: 'Koku. Chejutou esu-ranku reido seiha! Ari no ou wo toubatsu shimashita!',
-    };
-  }
-  if (/QUALIFICATION|ACCEPT THE SYSTEM/.test(s)) {
-    return {
-      ja: '告。プレイヤーとなる資格を獲得しました。システムの招待を受諾しますか？',
-      romaji: 'Koku. Pureiyaa to naru shikaku wo kakutoku shimashita. Shisutemu no shoutai wo judaku shimasu ka?',
-    };
-  }
-  if (/HEART|ZERO POINT ZERO TWO/.test(s)) {
-    return {
-      ja: '警告！拒否すれば、ゼロコンマゼロ二秒後に心臓が停止します！受諾してください！',
-      romaji: 'Keikoku! Kyohi sureba, zero konma zero ni byougo ni shinzou ga teishi shimasu!',
-    };
-  }
-  if (/SEAL RESONANCE|PREPARING STAGE/.test(s)) {
-    return {
-      ja: '告。魔力共鳴を確認。クラス進化の封印解放を開始します！',
-      romaji: 'Koku. Maryoku kyoumei wo kakunin. Kurasu shinka no fuuin kaihou wo kaishi shimasu!',
-    };
-  }
-  if (/STAGE\s*\d|EVOLV|MYTHIC|AWAKENED.*STAGE/.test(s)) {
-    return {
-      ja: '封印破砕！クラス進化完了！新たな階位へ覚醒せよ！',
-      romaji: 'Fuuin hasai! Kurasu shinka kanryou! Aratana kaii e kakusei seyo!',
-    };
-  }
-  if (/LEVEL\s*UP|RANK\s*UP/.test(s)) {
-    return {
-      ja: '告。レベルアップ！ステータスが上昇しました。',
-      romaji: 'Koku. Reberu appu! Suteetasu ga joushou shimashita.',
-    };
-  }
-  if (/ARISE|SHADOW EXTRACT|EXTRACTED/.test(s)) {
-    return {
-      ja: 'シャドウ抽出…起きろ、アライズ！',
-      romaji: 'Shadou chuushutsu... Okiro, Araizu!',
-    };
-  }
-  if (/DOMAIN EXPANSION|ULTIMATE DOMAIN/.test(s)) {
-    return {
-      ja: '告。領域展開、発動！十分間、獲得報酬二倍、スキル消費マナゼロ！',
-      romaji: 'Koku. Ryouiki tenkai, hatsudou! Juuppun-kan, kakutoku houshuu nibai, sukiru shouhi mana zero!',
+      ja: `解。済州島エスランクレイド制覇。蟻の王『ベル』を討伐しました。${rewardsJa}`,
+      romaji: 'Kai. Chejutou esu-ranku reido seiha! Ari no ou Beru wo toubatsu shimashita!',
+      solution: true,
     };
   }
   if (/CARTENON|DOUBLE DUNGEON TRIAL|3 COMMANDMENTS/.test(s)) {
     return {
-      ja: '告。カルテノン神殿、二重ダンジョンの試練を突破しました！特別な報酬を授与します。',
-      romaji: 'Koku. Karutenon shinden, nijuu danjon no shiren wo toppa shimashita! Tokubetsuna houshuu wo juyo shimasu.',
+      ja: `解。カルテノン神殿、二重ダンジョンの三つの規律を突破しました。${rewardsJa || '特別な祝福を授与します。'}`,
+      romaji: 'Kai. Karutenon shinden, nijuu danjon no shiren wo toppa shimashita!',
+      solution: true,
     };
   }
-  if (/CHAIN RESONANCE|CHAIN COMBO/.test(s)) {
+
+  // 10. Level Up & Rank Up (speaks exact new Level & Rank!)
+  if (/LEVEL\s*UP|RANK\s*UP|\bLV\.\s*\d+/.test(s) && /UP|REACHED|AWAKENED|PROMOTED/.test(s)) {
+    const lv = s.match(/LV\.?\s*(\d+)/)?.[1];
+    const rk = s.match(/\b([SABCDE])-RANK\b/)?.[1];
     return {
-      ja: '告。スキル連鎖共鳴、発動！追加報酬と鍵ドロップ率が上昇しました！',
-      romaji: 'Koku. Sukiru rensa kyoumei, hatsudou! Tsuika houshuu to kagi doroppu-ritsu ga joushou shimashita!',
+      ja: `告。レベルアップを確認。${lv ? `現在レベル ${lv}。` : ''}${rk ? `ハンター階位、${rk}ランクへ昇格しました。` : '全ステータスが上昇しました。'}${rewardsJa}`,
+      romaji: `Koku. Reberu appu! ${lv ? `Reberu ${lv}.` : ''}`,
+      solution: true,
     };
   }
-  if (/INSTANT DUNGEON/.test(s)) {
+
+  // 11. Shadow Extraction / Elite Commander Recruitment
+  if (/ARISE|SHADOW EXTRACT|EXTRACTED/.test(s)) {
     return {
-      ja: '告。インスタンスダンジョン開放。シークレットゲートへ突入します。',
-      romaji: 'Koku. Insutansu danjon kaihou. Shiikuretto geeto e totsunyuu shimasu.',
+      ja: `告。影の抽出を開始します。号令、起きろ、アライズ。${rewardsJa}`,
+      romaji: 'Koku. Kage no chuushutsu. Okiro, Araizu!',
+      solution: true,
     };
   }
-  if (/ACTIVE SKILL|SPRINT|RULER'S AUTHORITY|BLOODLUST|STEALTH|OVERCLOCK|BERSERK|FORTRESS|BLESSING|HAWK EYE/.test(s)) {
+  if (/COMMANDER RECRUIT|RECRUITMENT READY/.test(s)) {
     return {
-      ja: '告。ユニークスキル発動！魔力バフを展開します。',
-      romaji: 'Koku. Yuniiku sukiru hatsudou! Maryoku bafu wo tenkai shimasu.',
+      ja: `告。精鋭指揮官の招集準備が完了しました。部隊へ編入可能です。`,
+      romaji: 'Koku. Seiei shikikan no shoushuu junbi kanryou.',
     };
   }
+
+  // 12. Hunter Titles Equipped / Unlocked
+  if (/TITLE EQUIPPED|TITLE UNLOCKED|EQUIPPED TITLE/.test(s)) {
+    const tMatch = raw.match(/(?:Title(?:\s*Equipped|\s*Unlocked)?[:\s]+)([A-Za-z][A-Za-z\s'-]{2,34})/i);
+    const tJa = tMatch ? englishToKatakanaPhrase(tMatch[1]) : 'ハンター称号';
+    return {
+      ja: `解。称号『${tJa}』を装着しました。${rewardsJa}`,
+      romaji: `Kai. Shougou ${tJa} wo souchaku shimashita.`,
+      solution: true,
+    };
+  }
+
+  // 13. Instant Dungeon Key Used / Transmuted
+  if (/INSTANT DUNGEON|KEY TRANSMUT|DUNGEON KEY/.test(s)) {
+    const rk = s.match(/\b([CBAS])-RANK\b|\b([CBAS])-KEY\b/);
+    const tierLetter = rk ? (rk[1] || rk[2]) : '';
+    return {
+      ja: `解。${tierLetter ? `${tierLetter}ランク・` : ''}インスタンスダンジョンの秘匿ゲートを開放しました。${rewardsJa}`,
+      romaji: 'Kai. Insutansu danjon kaihou.',
+      solution: true,
+    };
+  }
+
+  // 14. Awakening Invitation & Heartbeat Warning
+  if (/QUALIFICATION|ACCEPT THE SYSTEM/.test(s)) {
+    return {
+      ja: '告。プレイヤーとなる資格を獲得しました。システムの招待を受諾しますか。',
+      romaji: 'Koku. Pureiyaa to naru shikaku wo kakutoku shimashita.',
+    };
+  }
+  if (/HEART|ZERO POINT ZERO TWO/.test(s)) {
+    return {
+      ja: '警告。拒否した場合、0.02秒後に心臓が停止します。受諾を推奨します。',
+      romaji: 'Keikoku. Kyohi sureba shinzou ga teishi shimasu.',
+    };
+  }
+
+  // 15. Daily Quests, Emergency Quests, Penalty Zone & Boss Clears
   if (/DAILY QUEST/.test(s)) {
     return {
-      ja: '告。デイリークエスト達成！報酬を獲得しました。',
-      romaji: 'Koku. Deirii kuesuto tassei! Houshuu wo kakutoku shimashita.',
+      ja: `告。デイリークエスト達成を確認しました。${rewardsJa || '達成報酬を授与します。'}`,
+      romaji: 'Koku. Deirii kuesuto tassei!',
+      solution: true,
     };
   }
   if (/EMERGENCY/.test(s)) {
     return {
-      ja: '緊急クエスト発生！ただちにゲートを確認してください！',
-      romaji: 'Kinkyuu kuesuto hassei! Tadachini geeto wo kakunin shite kudasai!',
+      ja: `警告。緊急クエストが発生しました。ただちに対象ゲートを確認してください。${rewardsJa}`,
+      romaji: 'Keikoku. Kinkyuu kuesuto hassei!',
     };
   }
   if (/PENALTY/.test(s)) {
     return {
-      ja: '警告！ペナルティゾーン発生。至急クエストを遂行してください。',
-      romaji: 'Keikoku! Penaruti zoon hassei. Shikyuu kuesuto wo suikou shite kudasai.',
+      ja: '警告。ペナルティゾーンが発生中です。ゲートを調査または応募して解除してください。',
+      romaji: 'Keikoku. Penaruti zoon hassei.',
     };
   }
-  if (/BOSS|CRITICAL/.test(s)) {
+  if (/DUNGEON CLEARED|BOSS.*DEFEAT|INTERVIEW BOSS/.test(s)) {
     return {
-      ja: '告。ダンジョンボス討伐完了！見事な一撃です。',
-      romaji: 'Koku. Danjon bosu toubatsu kanryou! Migotona ichigeki desu.',
+      ja: `解。ダンジョンボスの討伐に成功しました。${rewardsJa || '見事な攻略です。'}`,
+      romaji: 'Kai. Danjon bosu toubatsu kanryou!',
+      solution: true,
     };
   }
-  if (/CLASS:/.test(s)) {
-    return {
-      ja: '告。ジョブチェンジ完了。クラスがシステムに刻印されました。',
-      romaji: 'Koku. Jobu chenji kanryou. Kurasu ga shisutemu ni kokuin saremashita.',
-    };
-  }
+
+  // 16. Career Pipeline Milestones (Offer, Interview, Applied, Saved — speaks target role/company & exact XP/Gold!)
+  const roleAtMatch = raw.match(/(?:[:·-]\s*)?([A-Za-z][A-Za-z0-9\s/&,-]{2,34})\s*@\s*([A-Za-z0-9][A-Za-z0-9\s.&'-]{1,26})/);
+  const targetJa = roleAtMatch ? `対象『${englishToKatakanaPhrase(roleAtMatch[2])}』のクエスト、` : '';
   if (/OFFER/.test(s)) {
     return {
-      ja: '祝福します！オファー獲得、ダンジョン完全攻略です！',
-      romaji: 'Shukufuku shimasu! Ofaa kakutoku, danjon kanzen kouryaku desu!',
+      ja: `解。祝福します。${targetJa}内定オファー獲得により、ダンジョン完全攻略を確認しました。${rewardsJa}`,
+      romaji: 'Kai. Ofaa kakutoku, danjon kanzen kouryaku desu!',
+      solution: true,
     };
   }
   if (/INTERVIEW/.test(s)) {
     return {
-      ja: '告。ボス戦、面接フェーズへ進行しました。',
-      romaji: 'Koku. Bosu-sen, mensetsu feezu e shinkou shimashita.',
+      ja: `告。${targetJa}面接ボス戦フェーズへの進行を確認しました。${rewardsJa}`,
+      romaji: 'Koku. Mensetsu bosu-sen feezu e shinkou shimashita.',
     };
   }
-  if (/QUEST|APPLIED|SAVED/.test(s)) {
+  if (/APPLIED|GATE RAIDED|APPLICATION/.test(s)) {
     return {
-      ja: '告。クエストを受諾しました。健闘を祈ります。',
-      romaji: 'Koku. Kuesuto wo judaku shimashita. Kentou wo inorimasu.',
+      ja: `告。${targetJa}ゲートへの応募完了を記録しました。${rewardsJa}`,
+      romaji: 'Koku. Geeto e no oubo kanryou wo kiroku shimashita.',
     };
   }
+  if (/QUEST|SAVED/.test(s)) {
+    return {
+      ja: `告。${targetJa}クエストをクエストログに保存しました。${rewardsJa}`,
+      romaji: 'Koku. Kuesuto wo hozon shimashita.',
+    };
+  }
+
+  // 17. Dynamic Smart Fallback: converts the actual headline words & numbers on screen instead of canned text!
+  const headline = raw.split(/[.!·]/)[0] || raw;
+  const dynamicJa = englishToKatakanaPhrase(headline.slice(0, 48));
   return {
-    ja: '告。システム通知を確認しました。',
-    romaji: 'Koku. Shisutemu tsuuchi wo kakunin shimashita.',
+    ja: dynamicJa
+      ? `告。『${dynamicJa}』を確認しました。${rewardsJa}`
+      : `告。システム通知を確認しました。${rewardsJa}`,
+    romaji: `Koku. ${headline}`,
   };
 }
 
@@ -426,6 +787,7 @@ export function announceSystemVoice(text, { forceMode = '' } = {}) {
     if (mode === 'jp') {
       const jpVoice = pickBestVoiceForLang('jp');
       const line = toJapaneseIsekaiSpeech(text);
+      playRaphaelNoticeChime(Boolean(line.solution));
       const utter = new SpeechSynthesisUtterance(jpVoice ? line.ja : line.romaji);
       if (jpVoice) {
         utter.voice = jpVoice;
@@ -433,16 +795,17 @@ export function announceSystemVoice(text, { forceMode = '' } = {}) {
       } else {
         utter.lang = 'ja-JP';
       }
-      // Cool, crystalline Isekai Anime "Great Sage / System" cadence
-      utter.rate = 1.05;
-      utter.pitch = 1.12;
-      utter.volume = 0.82;
+      // Calm, analytical, composed Tensura "Great Sage / Raphael" cadence
+      utter.rate = 1.0;
+      utter.pitch = 0.96;
+      utter.volume = 0.86;
       window.speechSynthesis.speak(utter);
       return;
     }
     const enVoice = pickBestVoiceForLang('en');
-    const cleanEn = String(text).replace(/[^\w\s.,!:-]/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanEn = String(text).replace(/[^\w\s.,!:'+-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!cleanEn) return;
+    playRaphaelNoticeChime(false);
     const utter = new SpeechSynthesisUtterance(cleanEn);
     if (enVoice) {
       utter.voice = enVoice;
@@ -450,9 +813,9 @@ export function announceSystemVoice(text, { forceMode = '' } = {}) {
     } else {
       utter.lang = 'en-US';
     }
-    utter.rate = 1.03;
-    utter.pitch = 0.9;
-    utter.volume = 0.78;
+    utter.rate = 1.02;
+    utter.pitch = 0.92;
+    utter.volume = 0.82;
     window.speechSynthesis.speak(utter);
   } catch {}
 }
@@ -665,7 +1028,7 @@ export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN', onPre
           </div>
 
           <div class="sl-constellation-inspector" style="--insp-color:${insp.color || '#38bdf8'}">
-            ${renderClassArtHtml(insp.name, { size: 'lg', preferHero: insp.stage === 1 || insp.stage === 5, baseClass: selectedBase, stage: insp.stage, stage2Stat: insp.s2Stat || selectedS2Stat, stage3Stat: insp.s3Stat || '', primaryColor: insp.color })}
+            ${renderClassArtHtml(insp.name, { size: 'lg', preferHero: true, baseClass: selectedBase, stage: insp.stage, stage2Stat: insp.s2Stat || selectedS2Stat, stage3Stat: insp.s3Stat || '', primaryColor: insp.color })}
             <div class="sl-constellation-insp-meta">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span class="sl-admin-pill is-mythic">STAGE ${insp.stage} / 5</span>
@@ -707,7 +1070,7 @@ export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN', onPre
                 <small class="sl-const-head">STG 2 · LV.25 (CLICK STAT)</small>
                 ${s2List.map(b => `
                   <button type="button" class="sl-const-node${b.stat === selectedS2Stat ? ' is-active' : ''}" data-s2-stat="${b.stat}" style="--node-color:${b.color || '#38bdf8'}">
-                    ${renderClassArtHtml(b.name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 2, stage2Stat: b.stat, primaryColor: b.color })}
+                    ${renderClassArtHtml(b.name, { size: 'sm', preferHero: true, baseClass: selectedBase, stage: 2, stage2Stat: b.stat, primaryColor: b.color })}
                     <span><b>${b.name}</b><small>[${b.stat} 25] Click branch</small></span>
                   </button>`).join('')}
               </div>
@@ -716,7 +1079,7 @@ export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN', onPre
                 <small class="sl-const-head">STG 3 · LV.50 (${selectedS2Stat}×STAT)</small>
                 ${s3List.map(c => `
                   <button type="button" class="sl-const-node${insp.name === c.name ? ' is-focused' : ''}" data-s3-stat="${c.stat}" style="--node-color:${c.color || '#38bdf8'}">
-                    ${renderClassArtHtml(c.name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 3, stage2Stat: selectedS2Stat, stage3Stat: c.stat, primaryColor: c.color })}
+                    ${renderClassArtHtml(c.name, { size: 'sm', preferHero: true, baseClass: selectedBase, stage: 3, stage2Stat: selectedS2Stat, stage3Stat: c.stat, primaryColor: c.color })}
                     <span><b>${c.name}</b><small>${c.comboTag} · ${c.isPure ? 'Pure' : 'Hybrid'}</small></span>
                   </button>`).join('')}
               </div>
@@ -725,7 +1088,7 @@ export function openEvolutionTreePreviewModal({ currentClass = 'ASSASSIN', onPre
                 <small class="sl-const-head">STG 4 · LV.75 MONARCH</small>
                 ${s4List.map(m => `
                   <button type="button" class="sl-const-node${m.stat === selectedS2Stat ? ' is-active' : ''}" data-s4-stat="${m.stat}" style="--node-color:${m.color || '#a855f7'}">
-                    ${renderClassArtHtml(m.name, { size: 'sm', preferHero: false, baseClass: selectedBase, stage: 4, stage2Stat: m.stat, primaryColor: m.color })}
+                    ${renderClassArtHtml(m.name, { size: 'sm', preferHero: true, baseClass: selectedBase, stage: 4, stage2Stat: m.stat, primaryColor: m.color })}
                     <span><b>${m.name}</b><small>[${m.stat} 75] Monarch</small></span>
                   </button>`).join('')}
               </div>

@@ -142,23 +142,51 @@ export function computeGearBonuses(equipped = {}, hunterClass = 'ASSASSIN') {
 }
 
 /**
- * #3 Castable Active Skills (3 Shared Hunter Skills + 6 Class-Exclusive Skills).
- * Enforces strict class suitability on class-exclusive skills too!
+ * #3 Castable Active Skills (3 Shared Hunter Skills + 18 Own-Class Progression Skills: 3 per Base Class across Stages 1, 2 & 4).
+ * Enforces strict class suitability AND hides foreign-class skills from the Hunter's personal skill tome!
  */
 export const ACTIVE_SKILLS = [
-  // Shared System Skills
-  { id: 'skill-sprint', name: 'SPRINT', icon: '⚡', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 20 * 60 * 1000, color: '#38bdf8', effect: '15m Speed Raid: +4 bonus Gold on every Dungeon Gate applied! (Req: 15% MP)' },
-  { id: 'skill-ruler', name: "RULER'S AUTHORITY", icon: '👑', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 10 * 60 * 1000, cooldownMs: 3 * 60 * 1000, color: '#fbbf24', effect: '10m Telekinetic Lock: Pulls & focuses top S/A-Rank matching gates and links 2-Skill Chain Combos! (Req: 15% MP)' },
-  { id: 'skill-bloodlust', name: 'BLOODLUST', icon: '🩸', kind: 'shared', mpCost: 15, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 5 * 60 * 1000, color: '#f43f5e', effect: 'Exposes ghost/caution jobs in crimson pulse & sharpens S-Rank gate contrast. (Req: 15% MP)' },
+  // Shared System Skills (All Classes)
+  { id: 'skill-sprint', name: 'SPRINT', jpName: '疾走（スプリント）', icon: '⚡', kind: 'shared', minStage: 1, mpCost: 15, bonusGoldOnApply: 4, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 20 * 60 * 1000, color: '#38bdf8', effect: '15m Speed Raid: +4 bonus Gold on every Dungeon Gate applied! (Req: 15% MP)' },
+  { id: 'skill-ruler', name: "RULER'S AUTHORITY", jpName: '支配者の権能（ルーラーズ・オーソリティ）', icon: '👑', kind: 'shared', minStage: 1, mpCost: 15, bonusGoldOnApply: 0, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 10 * 60 * 1000, cooldownMs: 3 * 60 * 1000, color: '#fbbf24', effect: '10m Telekinetic Lock: Pulls & focuses top S/A-Rank matching gates and links 2-Skill Chain Combos! (Req: 15% MP)' },
+  { id: 'skill-bloodlust', name: 'BLOODLUST', jpName: '殺気（ブラッドラスト）', icon: '🩸', kind: 'shared', minStage: 1, mpCost: 15, bonusGoldOnApply: 0, allowedBases: ['ASSASSIN', 'MAGE', 'FIGHTER', 'TANK', 'HEALER', 'RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 5 * 60 * 1000, color: '#f43f5e', effect: 'Exposes ghost/caution jobs in crimson pulse & sharpens S-Rank gate contrast. (Req: 15% MP)' },
 
-  // Class-Exclusive Signature Active Skills
-  { id: 'skill-stealth', name: 'SHADOW STEALTH', icon: '🌑', kind: 'class', mpCost: 25, allowedBases: ['ASSASSIN'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#a855f7', effect: 'Assassins only: Locks onto <24h fresh gates & grants +2 Bonus Gold on Applied for 15m. (Req: 25% MP)' },
-  { id: 'skill-overclock', name: 'ARCANE OVERCLOCK', icon: '🔮', kind: 'class', mpCost: 25, allowedBases: ['MAGE'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#38bdf8', effect: 'Mages only: Infuses +5 Bonus XP burst & sharpens best-match sorting. (Req: 25% MP)' },
-  { id: 'skill-berserk', name: 'BERSERKER RUSH', icon: '🔥', kind: 'class', mpCost: 25, allowedBases: ['FIGHTER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#ef4444', effect: 'Fighters only: +4 Bonus Gold on every job marked Applied for 15m! (Req: 25% MP)' },
-  { id: 'skill-fortress', name: 'IRON FORTRESS', icon: '🛡️', kind: 'class', mpCost: 25, allowedBases: ['TANK'], durationMs: 30 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#94a3b8', effect: 'Tanks only: Clears Penalty Zone, negates Exhaustion & grants +1 HP Shield for 30m. (Req: 25% MP)' },
-  { id: 'skill-blessing', name: 'RADIANT BLESSING', icon: '✨', kind: 'class', mpCost: 25, allowedBases: ['HEALER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#fde047', effect: 'Healers only: Restores vigor, clears Penalty & negates Fatigue for 15m. (Req: 25% MP)' },
-  { id: 'skill-hawkeye', name: 'HAWK EYE SNIPE', icon: '🎯', kind: 'class', mpCost: 25, allowedBases: ['RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 10 * 60 * 1000, color: '#22d3ee', effect: 'Rangers only: Filters Live Gates straight to highest disclosed-pay S/A-Rank targets. (Req: 25% MP)' },
+  // ===== ASSASSIN PERSONAL SKILL LINEAGE (Stages 1 · 2 · 4) =====
+  { id: 'skill-stealth', name: 'SHADOW STEALTH', jpName: '隠密（シャドウ・ステルス）', icon: '🌑', kind: 'class', minStage: 1, mpCost: 25, bonusGoldOnApply: 2, allowedBases: ['ASSASSIN'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#a855f7', effect: 'Stage 1 Signature: Locks onto <24h fresh gates & grants +2 Bonus Gold on Applied for 15m. (Req: 25% MP)' },
+  { id: 'skill-vital-strike', name: 'VITAL POINT STRIKE', jpName: '急所突き（バイタル・ストライク）', icon: '🗡️', kind: 'class', minStage: 2, mpCost: 20, instantXp: 6, bonusGoldOnApply: 5, allowedBases: ['ASSASSIN'], durationMs: 15 * 60 * 1000, cooldownMs: 14 * 60 * 1000, color: '#38bdf8', effect: 'Stage 2 Awakened: Instant +6 Bonus XP critical burst & +5 Bonus Gold on Applied Gates for 15m! (Req: Stage 2 · 20% MP)' },
+  { id: 'skill-shadow-domain', name: "MONARCH'S SHADOW EXCHANGE", jpName: '影の交換（シャドウ・エクスチェンジ）', icon: '👑', kind: 'class', minStage: 4, mpCost: 30, instantXp: 10, instantDomain: 15, clearPenalty: true, bonusGoldOnApply: 8, allowedBases: ['ASSASSIN'], durationMs: 20 * 60 * 1000, cooldownMs: 18 * 60 * 1000, color: '#c084fc', effect: 'Stage 4 Monarch Ultimate: +10 XP, +15% Domain Charge, clears Penalty & +8 Bonus Gold on Applied for 20m! (Req: Stage 4 · 30% MP)' },
+
+  // ===== MAGE PERSONAL SKILL LINEAGE (Stages 1 · 2 · 4) =====
+  { id: 'skill-overclock', name: 'ARCANE OVERCLOCK', jpName: '魔力暴走（アルカナ・オーバークロック）', icon: '🔮', kind: 'class', minStage: 1, mpCost: 25, instantXp: 5, bonusGoldOnApply: 0, allowedBases: ['MAGE'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#38bdf8', effect: 'Stage 1 Signature: Infuses +5 Bonus XP burst & sharpens best-match sorting for 15m. (Req: 25% MP)' },
+  { id: 'skill-mana-spear', name: 'ASTRAL MANA SPEAR', jpName: '星霊魔槍（アストラル・マナスピア）', icon: '✨', kind: 'class', minStage: 2, mpCost: 20, instantXp: 7, bonusGoldOnApply: 4, allowedBases: ['MAGE'], durationMs: 15 * 60 * 1000, cooldownMs: 14 * 60 * 1000, color: '#818cf8', effect: 'Stage 2 Awakened: Instant +7 Bonus XP arcane pierce & +4 Bonus Gold on Applied Gates for 15m! (Req: Stage 2 · 20% MP)' },
+  { id: 'skill-grand-spell', name: "SOVEREIGN'S CATACLYSM", jpName: '君主大魔法（ソブリン・カタクリズム）', icon: '🌌', kind: 'class', minStage: 4, mpCost: 30, instantXp: 12, instantDomain: 15, bonusGoldOnApply: 7, allowedBases: ['MAGE'], durationMs: 20 * 60 * 1000, cooldownMs: 18 * 60 * 1000, color: '#e879f9', effect: 'Stage 4 Monarch Ultimate: Instant +12 Bonus XP, +15% Domain Charge & +7 Bonus Gold on Applied for 20m! (Req: Stage 4 · 30% MP)' },
+
+  // ===== FIGHTER PERSONAL SKILL LINEAGE (Stages 1 · 2 · 4) =====
+  { id: 'skill-berserk', name: 'BERSERKER RUSH', jpName: '狂戦士突撃（バーサーカー・ラッシュ）', icon: '🔥', kind: 'class', minStage: 1, mpCost: 25, bonusGoldOnApply: 4, allowedBases: ['FIGHTER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#ef4444', effect: 'Stage 1 Signature: +4 Bonus Gold on every job marked Applied for 15m! (Req: 25% MP)' },
+  { id: 'skill-crimson-cleave', name: 'VIOLENT SLASH', jpName: '猛烈斬撃（ヴァイオレント・スラッシュ）', icon: '⚔️', kind: 'class', minStage: 2, mpCost: 20, instantXp: 6, bonusGoldOnApply: 6, allowedBases: ['FIGHTER'], durationMs: 15 * 60 * 1000, cooldownMs: 14 * 60 * 1000, color: '#f97316', effect: 'Stage 2 Awakened: Instant +6 Bonus XP impact & +6 Bonus Gold on Applied Gates for 15m! (Req: Stage 2 · 20% MP)' },
+  { id: 'skill-dragon-roar', name: "DRAGON EMPEROR'S ROAR", jpName: '竜帝の咆哮（ドラゴンズ・ロア）', icon: '🐉', kind: 'class', minStage: 4, mpCost: 30, instantXp: 10, instantDomain: 15, clearPenalty: true, bonusGoldOnApply: 9, allowedBases: ['FIGHTER'], durationMs: 20 * 60 * 1000, cooldownMs: 18 * 60 * 1000, color: '#f43f5e', effect: 'Stage 4 Monarch Ultimate: +10 XP, +15% Domain Charge, shatters Fatigue & +9 Bonus Gold on Applied for 20m! (Req: Stage 4 · 30% MP)' },
+
+  // ===== TANK PERSONAL SKILL LINEAGE (Stages 1 · 2 · 4) =====
+  { id: 'skill-fortress', name: 'IRON FORTRESS', jpName: '鋼鉄城塞（アイアン・フォートレス）', icon: '🛡️', kind: 'class', minStage: 1, mpCost: 25, clearPenalty: true, bonusGoldOnApply: 2, allowedBases: ['TANK'], durationMs: 30 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#94a3b8', effect: 'Stage 1 Signature: Clears Penalty Zone, negates Exhaustion & grants +1 HP Shield for 30m. (Req: 25% MP)' },
+  { id: 'skill-shield-slam', name: 'AEGIS TAUNT SLAM', jpName: '守護者の盾撃（イージス・スラム）', icon: '🏰', kind: 'class', minStage: 2, mpCost: 20, instantXp: 6, clearPenalty: true, bonusGoldOnApply: 4, allowedBases: ['TANK'], durationMs: 20 * 60 * 1000, cooldownMs: 14 * 60 * 1000, color: '#10b981', effect: 'Stage 2 Awakened: Instant +6 Bonus XP, restores Vigor & +4 Bonus Gold on Applied Gates for 20m! (Req: Stage 2 · 20% MP)' },
+  { id: 'skill-immortal-bastion', name: 'IMMORTAL CITADEL DOMAIN', jpName: '不滅の城郭（イモータル・バスティオン）', icon: '💠', kind: 'class', minStage: 4, mpCost: 30, instantXp: 10, instantDomain: 15, clearPenalty: true, bonusGoldOnApply: 7, allowedBases: ['TANK'], durationMs: 30 * 60 * 1000, cooldownMs: 18 * 60 * 1000, color: '#2dd4bf', effect: 'Stage 4 Monarch Ultimate: +10 XP, +15% Domain Charge, zero Fatigue for 30m & +7 Bonus Gold on Applied! (Req: Stage 4 · 30% MP)' },
+
+  // ===== HEALER PERSONAL SKILL LINEAGE (Stages 1 · 2 · 4) =====
+  { id: 'skill-blessing', name: 'RADIANT BLESSING', jpName: '光輝の祝福（ラディアント・ブレッシング）', icon: '✨', kind: 'class', minStage: 1, mpCost: 25, clearPenalty: true, bonusGoldOnApply: 3, allowedBases: ['HEALER'], durationMs: 15 * 60 * 1000, cooldownMs: 15 * 60 * 1000, color: '#fde047', effect: 'Stage 1 Signature: Restores vigor, clears Penalty & grants +3 Bonus Gold on Applied for 15m. (Req: 25% MP)' },
+  { id: 'skill-holy-sanctuary', name: "ARCHANGEL'S HYMN", jpName: '大天使の聖歌（アークエンジェル・ヒム）', icon: '👼', kind: 'class', minStage: 2, mpCost: 20, instantXp: 6, clearPenalty: true, bonusGoldOnApply: 5, allowedBases: ['HEALER'], durationMs: 15 * 60 * 1000, cooldownMs: 14 * 60 * 1000, color: '#f472b6', effect: 'Stage 2 Awakened: Instant +6 Bonus XP, clears Exhaustion & +5 Bonus Gold on Applied Gates for 15m! (Req: Stage 2 · 20% MP)' },
+  { id: 'skill-brilliant-revival', name: 'BRILLIANT LIGHT BENEDICTION', jpName: '燦爛たる光の恩寵（ブリリアント・ベネディクション）', icon: '☀️', kind: 'class', minStage: 4, mpCost: 30, instantXp: 11, instantDomain: 15, clearPenalty: true, bonusGoldOnApply: 8, allowedBases: ['HEALER'], durationMs: 25 * 60 * 1000, cooldownMs: 18 * 60 * 1000, color: '#fef08a', effect: 'Stage 4 Monarch Ultimate: +11 XP, +15% Domain Charge, full Vigor recovery & +8 Bonus Gold on Applied for 25m! (Req: Stage 4 · 30% MP)' },
+
+  // ===== RANGER PERSONAL SKILL LINEAGE (Stages 1 · 2 · 4) =====
+  { id: 'skill-hawkeye', name: 'HAWK EYE SNIPE', jpName: '鷹の目狙撃（ホークアイ・スナイプ）', icon: '🎯', kind: 'class', minStage: 1, mpCost: 25, bonusGoldOnApply: 2, allowedBases: ['RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 10 * 60 * 1000, color: '#22d3ee', effect: 'Stage 1 Signature: Filters Live Gates straight to highest disclosed-pay S/A-Rank targets & +2 Gold. (Req: 25% MP)' },
+  { id: 'skill-storm-volley', name: 'TEMPEST ARROW VOLLEY', jpName: '暴風連射（テンペスト・ボレー）', icon: '🏹', kind: 'class', minStage: 2, mpCost: 20, instantXp: 6, bonusGoldOnApply: 5, allowedBases: ['RANGER'], durationMs: 15 * 60 * 1000, cooldownMs: 14 * 60 * 1000, color: '#38bdf8', effect: 'Stage 2 Awakened: Instant +6 Bonus XP & +5 Bonus Gold on every Applied Gate for 15m! (Req: Stage 2 · 20% MP)' },
+  { id: 'skill-astral-railgun', name: "MONARCH'S STARFALL ARROW", jpName: '星落の神矢（スターフォール・アロー）', icon: '⚡', kind: 'class', minStage: 4, mpCost: 30, instantXp: 10, instantDomain: 15, bonusGoldOnApply: 8, allowedBases: ['RANGER'], durationMs: 20 * 60 * 1000, cooldownMs: 18 * 60 * 1000, color: '#f87171', effect: 'Stage 4 Monarch Ultimate: +10 XP, +15% Domain Charge, locks top S-Rank pay gates & +8 Bonus Gold for 20m! (Req: Stage 4 · 30% MP)' },
 ];
+
+/** Return ONLY Shared System Skills + the active Hunter's OWN Base Class skill lineage (zero foreign-class cards). */
+export function getVisibleSkillsForClass(hunterClass = 'ASSASSIN') {
+  const base = getBaseClass(hunterClass);
+  return ACTIVE_SKILLS.filter(s => s.kind === 'shared' || s.allowedBases.includes(base));
+}
 
 /** Real gameplay multiplier driven by Penalty Zone, Critical HP (<=40%) and Exhausted Fatigue (>=100%). */
 export function computeVitalsMultiplier({ hpPct = 100, fatiguePct = 0, penaltyActive = false, restored = false } = {}) {
@@ -188,7 +216,7 @@ export function computeVitalsMultiplier({ hpPct = 100, fatiguePct = 0, penaltyAc
   };
 }
 
-export function canCastSkill(skillOrId, hunterClass = 'ASSASSIN') {
+export function canCastSkill(skillOrId, hunterClass = 'ASSASSIN', { classStage = 0 } = {}) {
   const skill = typeof skillOrId === 'string' ? ACTIVE_SKILLS.find(s => s.id === skillOrId) : skillOrId;
   if (!skill) return { ok: false, reason: 'Unknown skill.' };
   const base = getBaseClass(hunterClass);
@@ -196,6 +224,16 @@ export function canCastSkill(skillOrId, hunterClass = 'ASSASSIN') {
     return {
       ok: false,
       reason: `Class locked: ${skill.name} is exclusive to ${skill.allowedBases.join(' / ')} (your Base Class is ${base}).`,
+    };
+  }
+  const reqStage = Number(skill.minStage) || 1;
+  if (classStage > 0 && reqStage > 1 && classStage < reqStage) {
+    const reqLv = reqStage >= 4 ? 75 : reqStage === 3 ? 50 : 25;
+    return {
+      ok: false,
+      stageLocked: true,
+      minStage: reqStage,
+      reason: `Evolution locked: Awaken to Stage ${reqStage} (LV.${reqLv}) to unlock ${skill.name}!`,
     };
   }
   return { ok: true, skill };

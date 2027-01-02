@@ -40,11 +40,12 @@ export async function GET(request, { sqlClient = null } = {}) {
   try {
     const sql = sqlClient || getSql();
     await ensureAccountSchema(sql);
-    const user = await resolveAuthenticatedUser(request, sql);
+    const user = await resolveAuthenticatedUser(request, sql, { touchPresence: true, forceTouch: true });
     return jsonResponse({
       ok: true,
       configured,
       authenticated: Boolean(user),
+      lastSeenAt: user ? new Date().toISOString() : null,
       user: user ? { id: user.id, email: user.email, displayName: user.displayName, isAdmin: Boolean(user.isAdmin) } : null,
     });
   } catch (error) {
@@ -95,6 +96,15 @@ export async function POST(
 
   const sql = sqlClient || getSql();
   await ensureAccountSchema(sql);
+
+  if (action === 'heartbeat') {
+    const user = await resolveAuthenticatedUser(request, sql, { touchPresence: true, forceTouch: true });
+    return jsonResponse({
+      ok: true,
+      authenticated: Boolean(user),
+      lastSeenAt: user ? new Date().toISOString() : null,
+    });
+  }
 
   if (action === 'request-otp') {
     const hasEmail = Boolean(getMailConfig() || mailer !== sendOtpEmail);

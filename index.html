@@ -111,22 +111,39 @@
     <div id="sl-scroll-laser" class="sl-scroll-laser" aria-hidden="true"></div>
   </header>
 
-  <nav id="sl-quick-modules-bar" class="sl-quick-modules-bar" aria-label="Hunter Modules Quick Dock">
+  <nav id="sl-quick-modules-bar" class="sl-quick-modules-bar" aria-label="Hunter System Command Deck">
+    <span class="sl-qm-corner is-tl" aria-hidden="true"></span>
+    <span class="sl-qm-corner is-tr" aria-hidden="true"></span>
+    <span class="sl-qm-corner is-bl" aria-hidden="true"></span>
+    <span class="sl-qm-corner is-br" aria-hidden="true"></span>
     <div class="sl-qm-scroll">
-      <button type="button" class="sl-qm-btn" data-qm-open="license" title="3D Hunter Association License [L]">🪪 License</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-orb-btn" title="Mana Measurement Crystal Orb">🔮 Orb</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-gear-btn" title="Class-Restricted Weapons, Armor &amp; Relics">🗡️ Gear</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-anvil-btn" title="Blacksmith Rune Anvil (+1..+5 &amp; Runes)">🔨 Anvil</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-skills-btn" title="Active Hunter &amp; Class Skills">⚡ Skills</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-vaultkeys-btn" title="Dungeon Keys &amp; Secret Instant Dungeons">🔑 Keys</button>
-      <button type="button" class="sl-qm-btn is-gold-pill" data-qm-click="sl-shop-btn" title="System Shop &amp; Hunter Gold"><span id="sl-qm-gold">🪙 Shop</span></button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-titles-btn" title="25 Hunter Titles Codex &amp; 5-Stage Constellation">🏅 Titles</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-tower-btn" title="Demon Castle 100-Floor Career Tower">🏰 Tower</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-patrol-btn" id="sl-qm-patrol" title="Offline Recon Patrol Report">🗡️ Patrol</button>
-      <button type="button" class="sl-qm-btn" data-qm-click="sl-ranks-btn" title="Hunters Association Global &amp; Guild Rankings">🏆 Rankings</button>
+      <div class="sl-qm-sector" role="group" aria-label="Hunter Identity">
+        <span class="sl-qm-sector-tag">[ HUNTER ]</span>
+        <button type="button" class="sl-qm-btn" data-qm-open="license" title="3D Hunter Association License [L]">🪪 License</button>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-orb-btn" title="Mana Measurement Crystal Orb">🔮 Orb</button>
+        <button type="button" class="sl-qm-btn is-evo-pill" data-qm-open="evolve" title="5-Stage Class Evolution Chamber &amp; Constellation">⚡ Evolve</button>
+      </div>
+      <span class="sl-qm-sep" aria-hidden="true"></span>
+      <div class="sl-qm-sector" role="group" aria-label="Arsenal and Skills">
+        <span class="sl-qm-sector-tag">[ ARSENAL ]</span>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-gear-btn" title="Class-Restricted Weapons, Armor &amp; Relics">🗡️ Gear</button>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-anvil-btn" title="Blacksmith Rune Anvil (+1..+5 &amp; Runes)">🔨 Anvil</button>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-skills-btn" title="Your Personal Class &amp; System Active Skills">⚡ Skills</button>
+        <button type="button" class="sl-qm-btn is-gold-pill" data-qm-click="sl-shop-btn" title="System Shop &amp; Hunter Gold"><span id="sl-qm-gold">🪙 Shop</span></button>
+      </div>
+      <span class="sl-qm-sep" aria-hidden="true"></span>
+      <div class="sl-qm-sector" role="group" aria-label="Dungeons and Rankings">
+        <span class="sl-qm-sector-tag">[ GATES ]</span>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-vaultkeys-btn" title="Dungeon Keys &amp; Secret Instant Dungeons">🔑 Keys</button>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-titles-btn" title="25 Hunter Titles Codex &amp; 5-Stage Constellation">🏅 Titles</button>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-tower-btn" title="Demon Castle 100-Floor Career Tower">🏰 Tower</button>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-patrol-btn" id="sl-qm-patrol" title="Offline Recon Patrol Report">🗡️ Patrol</button>
+        <button type="button" class="sl-qm-btn" data-qm-click="sl-ranks-btn" title="Hunters Association Global &amp; Guild Rankings">🏆 Rankings</button>
+      </div>
     </div>
-    <div class="sl-qm-right">
-      <button type="button" class="sl-qm-btn is-audio" data-qm-click="sl-voice-toggle" id="sl-qm-voice" title="Cycle System Voice (Off / EN / JP Isekai)">🗣 Voice: Off</button>
+    <div class="sl-qm-right" role="group" aria-label="System Audio">
+      <span class="sl-qm-sector-tag">[ AUDIO ]</span>
+      <button type="button" class="sl-qm-btn is-audio" data-qm-click="sl-voice-toggle" id="sl-qm-voice" title="Cycle System Voice (Off / EN / Raphael JP)">🗣 Voice: Off</button>
       <button type="button" class="sl-qm-btn is-audio" data-qm-click="sl-ambience-toggle" id="sl-qm-bgm" title="Cycle Dungeon BGM (Off / Abyss / Raid)">🎵 BGM: Off</button>
     </div>
   </nav>
@@ -702,6 +719,7 @@
       <div class="sl-console-foot sl-class-foot">
         <button type="button" id="sl-evolve-base-btn">⇄ Switch Base Class</button>
         <button type="button" id="sl-evolve-tree-btn">🌌 5-Stage Constellation</button>
+        <button type="button" id="sl-evolve-replay-btn" hidden>🎬 Replay Awakening</button>
         <button type="button" id="sl-evolve-close">Close</button>
         <button type="button" id="sl-evolve-confirm" class="primary" disabled>⚡ Evolve Class</button>
       </div>
@@ -1128,7 +1146,7 @@
         <kbd id="sl-skills-badge">LIVE BUFFS</kbd>
       </div>
       <div class="sl-skills-body">
-        <p id="sl-skills-intro" class="sl-class-intro">Cast System Active Skills to trigger real-time Gold multipliers, instant S/A-Rank gate focus, ghost-job detection, and class-exclusive signature buffs. Cross-class abilities remain strictly locked.</p>
+        <p id="sl-skills-intro" class="sl-class-intro">Your personal System Skill Tome: 3 Shared System Abilities + your own Base Class &amp; Evolution Stage exclusive skills (Stage 1 Signature · Stage 2 Awakened · Stage 4 Monarch Ultimate). Tap the voice badge on any skill to hear its Japanese VA chant.</p>
         <div id="sl-skills-grid" class="sl-skills-grid"></div>
       </div>
       <div class="sl-console-foot sl-class-foot">

@@ -17,6 +17,7 @@
 
 import { CLASS_PROFILES, getClassPatrolMeta, getClassRosterMeta, getMythicEvolution, isEvolvedClass, isShadowMonarchClass, RANKS } from './gamify.js';
 import { loadCanvasArtImage, renderClassArtHtml, renderCommanderCrestHtml, resolveClassCanvasImage, resolveItemCanvasImage } from './gatework-visuals.js';
+import { getVisibleSkillsForClass } from './hunter-arsenal.js';
 import { announceSystemVoice } from './hunter-endgame.js';
 import { renderWorldRadar } from './world-radar.js';
 
@@ -466,74 +467,117 @@ export function createSoloAudio({ isSfxEnabled = () => true } = {}) {
         playNote(155.56, 0, 0.24, 'sawtooth', 0.05);
         playNote(146.83, 0.22, 0.32, 'sawtooth', 0.055);
       } else if (kind === 'cutscene' || kind === 'evo-charge') {
-        // Deep sub-bass rumble + rising harmonic mana swell
+        // 1) Deep Abyssal Mana Riser + Accelerating Monarch Heartbeat Pulse (4 accelerating thumps)
         const riser = ctx.createOscillator();
         const rFilter = ctx.createBiquadFilter();
         const rGain = ctx.createGain();
         riser.type = 'sawtooth';
-        riser.frequency.setValueAtTime(55 * pitchMult, now);
-        riser.frequency.exponentialRampToValueAtTime(220 * pitchMult, now + 1.55);
+        riser.frequency.setValueAtTime(46 * pitchMult, now);
+        riser.frequency.exponentialRampToValueAtTime(246 * pitchMult, now + 1.65);
         rFilter.type = 'lowpass';
-        rFilter.frequency.setValueAtTime(140, now);
-        rFilter.frequency.exponentialRampToValueAtTime(1800, now + 1.55);
+        rFilter.frequency.setValueAtTime(120, now);
+        rFilter.frequency.exponentialRampToValueAtTime(2200, now + 1.65);
         rGain.gain.setValueAtTime(0.0001, now);
-        rGain.gain.exponentialRampToValueAtTime(0.075 * volMult, now + 0.18);
-        rGain.gain.exponentialRampToValueAtTime(0.095 * volMult, now + 1.4);
-        rGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.65);
+        rGain.gain.exponentialRampToValueAtTime(0.085 * volMult, now + 0.18);
+        rGain.gain.exponentialRampToValueAtTime(0.115 * volMult, now + 1.48);
+        rGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.72);
         riser.connect(rFilter);
         rFilter.connect(rGain);
         rGain.connect(ctx.destination);
         riser.start(now);
-        riser.stop(now + 1.7);
-        [110, 164.81, 220, 329.63, 440, 659.25].forEach((f, idx) =>
-          playNote(f, idx * 0.22, 0.45, 'triangle', 0.048)
+        riser.stop(now + 1.76);
+
+        // Accelerating Monarch Heartbeats
+        [0.02, 0.52, 0.92, 1.24, 1.48].forEach((t, idx) => {
+          playNote(74 + idx * 4, t, 0.15, 'sine', 0.095 + idx * 0.01);
+          playNote(58 + idx * 3, t + 0.09, 0.17, 'sine', 0.08);
+        });
+
+        // Ascending Rune Circle Shimmer
+        [146.83, 220, 293.66, 369.99, 440, 587.33, 739.99, 880].forEach((f, idx) =>
+          playNote(f, idx * 0.18, 0.48, 'triangle', 0.048)
         );
       } else if (kind === 'evo-crack') {
-        // High-tension rune fracture chimes + rapid heartbeat double-thump
-        playNote(68, 0, 0.18, 'sine', 0.11);
-        playNote(62, 0.16, 0.22, 'sine', 0.095);
-        [880, 1174.66, 1396.91, 1760, 2093].forEach((f, idx) =>
-          playNote(f, idx * 0.13, 0.24, 'sawtooth', 0.045)
+        // Dimensional Lightning Snap + Tension Dominant Chord + Rapid Crystalline Seal Fracture
+        const snapLen = Math.floor(ctx.sampleRate * 0.22);
+        const snapBuf = ctx.createBuffer(1, snapLen, ctx.sampleRate);
+        const sCh = snapBuf.getChannelData(0);
+        for (let i = 0; i < snapLen; i++) sCh[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.06));
+        const snap = ctx.createBufferSource();
+        snap.buffer = snapBuf;
+        const sFilter = ctx.createBiquadFilter();
+        sFilter.type = 'highpass';
+        sFilter.frequency.setValueAtTime(1600, now);
+        const sGain = ctx.createGain();
+        sGain.gain.setValueAtTime(0.14 * volMult, now);
+        sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        snap.connect(sFilter);
+        sFilter.connect(sGain);
+        sGain.connect(ctx.destination);
+        snap.start(now);
+
+        playNote(72, 0, 0.2, 'sine', 0.13);
+        playNote(64, 0.14, 0.24, 'sine', 0.115);
+        // Dramatic A7sus4 -> A7 dominant buildup chord
+        [110, 220, 329.63, 392.0, 554.37].forEach(f => playNote(f, 0.04, 0.72, 'sawtooth', 0.036));
+        [880, 1174.66, 1396.91, 1760, 2093, 2637.02].forEach((f, idx) =>
+          playNote(f, idx * 0.1, 0.26, 'sawtooth', 0.05)
         );
       } else if (kind === 'evo-fanfare') {
-        // 1) Crystalline Seal-Shatter Noise Burst
-        const bufLen = Math.floor(ctx.sampleRate * 0.38);
+        // 1) Crystalline Dimensional Reality-Shatter Burst + Lightning Thunderclap
+        const bufLen = Math.floor(ctx.sampleRate * 0.48);
         const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
         const ch = noiseBuf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.11));
+        for (let i = 0; i < bufLen; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.14));
         const noise = ctx.createBufferSource();
         noise.buffer = noiseBuf;
         const nFilter = ctx.createBiquadFilter();
         nFilter.type = 'bandpass';
-        nFilter.frequency.setValueAtTime(2400, now);
-        nFilter.Q.value = 1.4;
+        nFilter.frequency.setValueAtTime(2600, now);
+        nFilter.Q.value = 1.2;
         const nGain = ctx.createGain();
-        nGain.gain.setValueAtTime(0.16 * volMult, now);
-        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+        nGain.gain.setValueAtTime(0.2 * volMult, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
         noise.connect(nFilter);
         nFilter.connect(nGain);
         nGain.connect(ctx.destination);
         noise.start(now);
 
-        // 2) Monarch 808 Sub-Bass Impact Drop
+        // 2) Tectonic Sovereign 808 Sub-Bass Drop
         const sub = ctx.createOscillator();
         const subG = ctx.createGain();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(120, now);
-        sub.frequency.exponentialRampToValueAtTime(42, now + 0.45);
-        subG.gain.setValueAtTime(0.18 * volMult, now);
-        subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+        sub.frequency.setValueAtTime(146, now);
+        sub.frequency.exponentialRampToValueAtTime(38, now + 0.55);
+        subG.gain.setValueAtTime(0.22 * volMult, now);
+        subG.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
         sub.connect(subG);
         subG.connect(ctx.destination);
         sub.start(now);
-        sub.stop(now + 1.0);
+        sub.stop(now + 1.3);
 
-        // 3) Heroic Orchestral Synth Brass / Choir Fanfare Chords + Celestial Bell Run
-        const chord1 = [146.83, 220, 293.66, 369.99, 587.33]; // D Major Sovereign Chord
-        chord1.forEach(f => playNote(f, 0.04, 1.35, 'sawtooth', 0.042));
-        chord1.forEach(f => playNote(f * 1.004, 0.05, 1.4, 'triangle', 0.046));
-        const arpeggio = [587.33, 739.99, 880, 1174.66, 1479.98, 1760];
-        arpeggio.forEach((f, idx) => playNote(f, 0.08 + idx * 0.075, 0.75, 'sine', 0.052));
+        // 3) 3-Chord Heroic Sovereign Orchestral Fanfare Progression (BbMaj -> C -> D Major Triumph!)
+        const prog = [
+          { at: 0.03, dur: 0.52, notes: [116.54, 233.08, 293.66, 349.23, 466.16] }, // Bb Major
+          { at: 0.52, dur: 0.52, notes: [130.81, 261.63, 329.63, 392.0, 523.25] },  // C Major
+          { at: 1.02, dur: 1.65, notes: [146.83, 220.0, 293.66, 369.99, 587.33, 739.99] }, // D Major Sovereign Apex
+        ];
+        for (const step of prog) {
+          step.notes.forEach(f => {
+            playNote(f, step.at, step.dur, 'sawtooth', 0.04);
+            playNote(f * 1.004, step.at + 0.012, step.dur, 'triangle', 0.046);
+          });
+        }
+
+        // 4) Celestial Sovereign Bell & Harp Cascade
+        const cascade = [587.33, 739.99, 880, 1174.66, 1479.98, 1760, 2349.32];
+        cascade.forEach((f, idx) => playNote(f, 0.1 + idx * 0.09, 0.9, 'sine', 0.055));
+        cascade.slice(2).forEach((f, idx) => playNote(f, 1.05 + idx * 0.08, 1.05, 'sine', 0.05));
+      } else if (kind === 'evo-claim') {
+        // Metallic Sovereign Blade Lock + Ascending Power Claim Chord
+        [293.66, 440, 587.33, 880, 1174.66, 1760].forEach((f, idx) =>
+          playNote(f, idx * 0.045, 0.65, idx < 2 ? 'sawtooth' : 'triangle', 0.054)
+        );
       } else if (kind === 'arise') {
         [146.8, 220, 440, 659.25].forEach((f, idx) => playNote(f, idx * 0.06, 0.72, idx === 0 ? 'sawtooth' : 'sine', 0.06));
       } else {
@@ -873,11 +917,12 @@ export function showAwakeningIntro({ audio, initialName = '', onSetName, onAccep
   return true;
 }
 
-/** #10 Cinematic Full-Screen 5-Stage Evolution Awakening Sequence with Spinning Seal Shatter, Fanfare & Voice Acting. */
+/** #10 Cinematic Full-Screen 5-Stage Evolution Awakening Sequence with Before->After Portrait Transformation, Lightning Pillar, 3-Chord Symphony & Climax Claim Button. */
 export function playAwakeningCutscene({
   stage = 'lv20',
   stageNum = 0,
   baseClass = 'ASSASSIN',
+  previousClass = '',
   targetClass = 'SHADOW MONARCH',
   stat = 'MANA',
   surgeLabel = '',
@@ -900,14 +945,23 @@ export function playAwakeningCutscene({
   const isMythic = (stage === 'lv50' || stageNum >= 5) && Boolean(mythicForm || targetClass);
   const resolvedStage = stageNum || (isMythic ? 5 : 2);
   const activeName = isMythic && mythicForm?.name ? mythicForm.name : targetClass;
+  const fromClass = String(previousClass || baseClass || 'ASSASSIN').toUpperCase();
+  const prevStage = Math.max(1, resolvedStage - 1);
   const cutColor = (isMythic && mythicForm?.color) || CLASS_PROFILES[targetClass]?.color || CLASS_PROFILES[baseClass]?.color || '#a855f7';
 
   const stageHeaders = {
     2: '⚡ STAGE 2 · 2ND CLASS AWAKENING · 二次覚醒',
-    3: '✦ STAGE 3 · STAT-COMBO MASTERY · 三次極致',
+    3: '✦ STAGE 3 · STAT-COMBO GRANDMASTER · 三次極致',
     4: '👑 STAGE 4 · SOVEREIGN MONARCH ASCENSION · 君主覚醒',
-    5: '🌌 STAGE 5 · TRANSCENDENT MYTHIC · 神話超越',
+    5: '🌌 STAGE 5 · TRANSCENDENT MYTHIC DIVINITY · 神話超越',
   };
+  const stagePowerGain = { 2: 420, 3: 860, 4: 1650, 5: 3200 }[resolvedStage] || 420;
+  const nextStatCap = { 2: 50, 3: 75, 4: 100, 5: 100 }[resolvedStage] || 50;
+
+  // Check if this Evolution Stage unlocks a brand-new Class Active Skill (Stage 2 & Stage 4)
+  const unlockedSkill = getVisibleSkillsForClass(baseClass).find(
+    sk => sk.kind === 'class' && Number(sk.minStage) === resolvedStage
+  );
 
   overlay.dataset.stage = isMythic ? 'mythic' : `stg${resolvedStage}`;
   overlay.style.setProperty('--cut-color', cutColor);
@@ -915,8 +969,34 @@ export function playAwakeningCutscene({
   overlay.hidden = false;
 
   if (tagEl) tagEl.textContent = stageHeaders[resolvedStage] || stageHeaders[2];
+  if (skipBtn) {
+    skipBtn.className = 'sl-close-btn sl-cut-skip';
+    skipBtn.textContent = 'Skip Cutscene ›';
+  }
 
-  // Mount live Spinning Magic Seal + Flash + Shockring + Hype Unlock Pills stage around #sl-cut-crest
+  // Mount Before -> After Lineage Ribbon above the Magic Seal Arena
+  let morphRibbon = overlay.querySelector('.sl-cut-morph-ribbon');
+  if (!morphRibbon && narEl) {
+    morphRibbon = document.createElement('div');
+    morphRibbon.className = 'sl-cut-morph-ribbon';
+    narEl.after(morphRibbon);
+  }
+  if (morphRibbon) {
+    morphRibbon.classList.remove('is-evolved');
+    morphRibbon.innerHTML = `
+      <span class="sl-cut-morph-from">
+        ${renderClassArtHtml(fromClass, { size: 'sm', preferHero: true, baseClass, stage: prevStage })}
+        <span><small>STAGE ${prevStage} SEAL</small><b>${fromClass.replace(/</g, '&lt;')}</b></span>
+      </span>
+      <span class="sl-cut-morph-arrow" aria-hidden="true">⚡ ➔</span>
+      <span class="sl-cut-morph-to">
+        ${renderClassArtHtml(activeName, { size: 'sm', preferHero: true, baseClass, stage: resolvedStage, primaryColor: cutColor })}
+        <span><small>STAGE ${resolvedStage} AWAKENED</small><b class="sl-cut-morph-target-name">???</b></span>
+      </span>
+    `;
+  }
+
+  // Mount live Spinning Triple-Ring Magic Seal + Lightning Pillar + Glass Shatter + Embers around #sl-cut-crest
   let sealArena = overlay.querySelector('.sl-cut-arena');
   if (!sealArena && crestEl && inner) {
     sealArena = document.createElement('div');
@@ -932,25 +1012,36 @@ export function playAwakeningCutscene({
   }
   if (sealSvgWrap) {
     sealSvgWrap.className = 'sl-cut-seal-wrap is-charging';
-    const shards = Array.from({ length: 12 }, (_, i) => {
-      const ang = i * 30;
-      return `<span class="sl-cut-shard" style="--ang:${ang}deg;--dist:${95 + (i % 3) * 28}px"></span>`;
+    const shards = Array.from({ length: 20 }, (_, i) => {
+      const ang = i * 18;
+      return `<span class="sl-cut-shard" style="--ang:${ang}deg;--dist:${110 + (i % 4) * 32}px"></span>`;
     }).join('');
-    const embers = Array.from({ length: 14 }, (_, i) =>
-      `<span class="sl-cut-ember" style="--ex:${-84 + i * 13}px;--ed:${0.9 + (i % 4) * 0.35}s;--edelay:${(i % 5) * 0.14}s"></span>`
+    const embers = Array.from({ length: 24 }, (_, i) =>
+      `<span class="sl-cut-ember" style="--ex:${-115 + i * 10}px;--ed:${0.75 + (i % 5) * 0.28}s;--edelay:${(i % 6) * 0.11}s"></span>`
     ).join('');
     sealSvgWrap.innerHTML = `
+      <div class="sl-cut-pillar" aria-hidden="true"></div>
       <div class="sl-cut-shockring" aria-hidden="true"></div>
+      <div class="sl-cut-shockring is-second" aria-hidden="true"></div>
       <div class="sl-cut-embers" aria-hidden="true">${embers}</div>
       <div class="sl-cut-shards" aria-hidden="true">${shards}</div>
+      <svg class="sl-cut-lightning-svg" viewBox="0 0 260 260" fill="none" aria-hidden="true">
+        <path d="M130 4 L118 52 L138 64 L122 118" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M252 68 L204 94 L212 108 L148 126" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M8 74 L58 98 L48 112 L112 128" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M238 206 L188 172 L196 158 L144 138" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M22 202 L72 168 L62 154 L116 138" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M132 256 L142 204 L124 192 L130 144" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
       <svg class="sl-cut-magic-circle" viewBox="0 0 220 220" fill="none" aria-hidden="true">
-        <circle cx="110" cy="110" r="98" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.8" stroke-dasharray="10 6"/>
-        <circle cx="110" cy="110" r="82" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.5"/>
-        <polygon class="sl-cut-hex-a" points="110,24 184,153 36,153" stroke="currentColor" stroke-width="1.8" fill="currentColor" fill-opacity="0.07"/>
-        <polygon class="sl-cut-hex-b" points="110,196 184,67 36,67" stroke="#ffffff" stroke-opacity="0.75" stroke-width="1.6" fill="none"/>
-        <polygon points="110,56 164,110 110,164 56,110" stroke="currentColor" stroke-width="2" fill="currentColor" fill-opacity="0.14"/>
-        <circle cx="110" cy="110" r="22" fill="currentColor" fill-opacity="0.32" stroke="#ffffff" stroke-width="2"/>
-        <path class="sl-cut-cracks" d="M110 12L102 68L52 84M102 68L156 54M110 110L142 162L186 176M110 110L68 168L38 192M110 110L116 204" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="110" cy="110" r="103" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="8 5"/>
+        <circle cx="110" cy="110" r="90" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 6"/>
+        <circle cx="110" cy="110" r="78" stroke="currentColor" stroke-opacity="0.88" stroke-width="1.7"/>
+        <polygon class="sl-cut-hex-a" points="110,20 188,155 32,155" stroke="currentColor" stroke-width="1.9" fill="currentColor" fill-opacity="0.08"/>
+        <polygon class="sl-cut-hex-b" points="110,200 188,65 32,65" stroke="#ffffff" stroke-opacity="0.82" stroke-width="1.7" fill="none"/>
+        <polygon points="110,50 170,110 110,170 50,110" stroke="currentColor" stroke-width="2.1" fill="currentColor" fill-opacity="0.16"/>
+        <circle cx="110" cy="110" r="24" fill="currentColor" fill-opacity="0.36" stroke="#ffffff" stroke-width="2.2"/>
+        <path class="sl-cut-cracks" d="M110 8L102 64L44 82M102 64L164 48M110 110L148 164L196 180M110 110L64 170L32 196M110 110L116 210M110 110L24 126M110 110L198 118" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
       </svg>
     `;
   }
@@ -970,24 +1061,30 @@ export function playAwakeningCutscene({
     subEl.after(perksRow);
   }
   if (perksRow) {
-    const activeSurge = surgeLabel || mythicForm?.surgeLabel || 'NEW CLASS SURGE';
+    const activeSurge = surgeLabel || mythicForm?.surgeLabel || 'SOVEREIGN RESONANCE';
     perksRow.classList.remove('is-revealed');
     perksRow.innerHTML = `
-      <span class="sl-cut-perk-chip" style="--pi:0">⚡ 12-TIER LADDER EVOLVED</span>
-      <span class="sl-cut-perk-chip" style="--pi:1">✦ SURGE: ${String(activeSurge).replace(/</g, '&lt;')}</span>
-      <span class="sl-cut-perk-chip" style="--pi:2">👑 STAGE ${resolvedStage}/5 SEAL BROKEN</span>
+      <span class="sl-cut-perk-chip is-power-counter" style="--pi:0">⚡ +<b id="sl-cut-pwr-num">0</b> AWAKENED POWER</span>
+      <span class="sl-cut-perk-chip" style="--pi:1">✦ STAT CAP UNLOCKED ➔ ${nextStatCap}</span>
+      <span class="sl-cut-perk-chip" style="--pi:2">👑 SURGE: ${String(activeSurge).replace(/</g, '&lt;')}</span>
+      ${
+        unlockedSkill
+          ? `<span class="sl-cut-perk-chip is-new-skill" style="--pi:3">🔥 NEW SKILL AWAKENED: ${unlockedSkill.name.replace(/</g, '&lt;')}</span>`
+          : `<span class="sl-cut-perk-chip" style="--pi:3">🌌 STAGE ${resolvedStage}/5 SEAL SHATTERED</span>`
+      }
     `;
   }
 
+  // Start crest showing Old Class Portrait dimly sealed before the shatter transforms it into the New Evolved Class Portrait!
   if (crestEl) {
-    crestEl.innerHTML = renderClassArtHtml(activeName, {
+    crestEl.innerHTML = renderClassArtHtml(fromClass, {
       size: 'xl',
       preferHero: true,
       baseClass,
-      stage: resolvedStage,
-      primaryColor: cutColor,
+      stage: prevStage,
     });
     crestEl.classList.remove('is-revealed');
+    crestEl.classList.add('is-sealed-preview');
   }
   if (nameEl) {
     nameEl.textContent = activeName;
@@ -995,51 +1092,54 @@ export function playAwakeningCutscene({
   }
   if (subEl) {
     subEl.textContent = isMythic && mythicForm?.name && mythicForm.name !== targetClass
-      ? `${baseClass} ▸ ${targetClass} ▸ ${activeName} · MYTHIC TRANSCENDENCE!`
-      : `${baseClass} ▸ ${activeName} (${stat || 'MANA'} RESONANCE) · NEW POWER AWAKENED!`;
+      ? `${fromClass} ▸ ${targetClass} ▸ ${activeName} · MYTHIC TRANSCENDENCE!`
+      : `${fromClass} ▸ ${activeName} (${stat || 'MANA'} RESONANCE) · NEW SOVEREIGN POWER AWAKENED!`;
     subEl.classList.remove('is-revealed');
   }
 
   let finished = false;
+  let climaxReady = false;
   const ctrl = new AbortController();
   const finish = () => {
     if (finished) return;
     finished = true;
     ctrl.abort();
+    if (climaxReady) audio?.play('evo-claim');
     skipBtn?.removeEventListener('click', finish);
+    crestEl?.classList.remove('is-sealed-preview');
     overlay.classList.remove('is-quaking', 'is-shattered');
     overlay.hidden = true;
     onComplete?.();
   };
   skipBtn?.addEventListener('click', finish);
 
-  // Phase 1: Deep Mana Charge & Voice Buildup
+  // Act I: Deep Mana Charge, Heartbeat Acceleration & Voice Buildup
   audio?.play('evo-charge');
   announceSystemVoice(`Evolution Seal Resonance confirmed. Preparing Stage ${resolvedStage} Class Awakening.`);
 
   (async () => {
     const beat1 = resolvedStage >= 5
-      ? `THE ARCHITECT RECOGNIZES YOUR TRANSCENDENT SOVEREIGNTY, ${baseClass}...`
-      : `DOMINANT [ ${stat || 'MANA'} ] RESONANCE CONFIRMED — CHARGING STAGE ${resolvedStage} SEAL...`;
-    await typewriteText(narEl, beat1, { speed: 18, onTick: () => audio?.play('tick'), signal: ctrl.signal });
+      ? `THE ARCHITECT RECOGNIZES YOUR TRANSCENDENT SOVEREIGNTY, ${fromClass}...`
+      : `DOMINANT [ ${stat || 'MANA'} ] RESONANCE DETECTED — COMPRESSING STAGE ${resolvedStage} MANA CORE...`;
+    await typewriteText(narEl, beat1, { speed: 17, onTick: () => audio?.play('tick'), signal: ctrl.signal });
     if (finished) return;
-    await new Promise(r => setTimeout(r, 340));
+    await new Promise(r => setTimeout(r, 420));
     if (finished) return;
 
-    // Phase 2: Rune Seal Cracking & Quake!
+    // Act II: Lightning Convergence, Dimensional Glass Fracture & Screen Quake!
     sealSvgWrap?.classList.add('is-cracking');
     overlay.classList.add('is-quaking');
     audio?.play('evo-crack');
 
     const beat2 = resolvedStage >= 5
-      ? 'SHATTERING THE FINAL MYTHIC SEAL — BEHOLD YOUR ULTIMATE FORM!'
-      : `SHATTERING THE STAGE ${resolvedStage} EVOLUTION SEAL — A R I S E !`;
-    await typewriteText(narEl, beat2, { speed: 17, onTick: () => audio?.play('tick'), signal: ctrl.signal });
+      ? 'DIMENSIONAL LIMITERS SHATTERING — BEHOLD YOUR TRANSCENDENT MYTHIC DIVINITY!'
+      : `STAGE ${resolvedStage} SEAL FRACTURING — TRANSCEND YOUR LIMITS AND A R I S E !`;
+    await typewriteText(narEl, beat2, { speed: 16, onTick: () => audio?.play('tick'), signal: ctrl.signal });
     if (finished) return;
-    await new Promise(r => setTimeout(r, 240));
+    await new Promise(r => setTimeout(r, 320));
     if (finished) return;
 
-    // Phase 3: Prismatic Whiteout Shatter + Heroic Monarch Fanfare + Giant Crest Slam!
+    // Act III: Prismatic Supernova Shatter + 3-Chord Sovereign Symphony + Portrait Transformation!
     overlay.classList.remove('is-quaking');
     overlay.classList.add('is-shattered');
     sealSvgWrap?.classList.remove('is-charging', 'is-cracking');
@@ -1048,11 +1148,47 @@ export function playAwakeningCutscene({
     audio?.play('evo-fanfare');
     announceSystemVoice(`Stage ${resolvedStage} Class Evolved! Awakened into ${activeName}!`);
 
-    crestEl?.classList.add('is-revealed');
+    if (crestEl) {
+      crestEl.classList.remove('is-sealed-preview');
+      crestEl.innerHTML = renderClassArtHtml(activeName, {
+        size: 'xl',
+        preferHero: true,
+        baseClass,
+        stage: resolvedStage,
+        primaryColor: cutColor,
+      });
+      crestEl.classList.add('is-revealed');
+    }
+    if (morphRibbon) {
+      morphRibbon.classList.add('is-evolved');
+      const targetNameB = morphRibbon.querySelector('.sl-cut-morph-target-name');
+      if (targetNameB) targetNameB.textContent = activeName;
+    }
     nameEl?.classList.add('is-revealed');
     subEl?.classList.add('is-revealed');
     perksRow?.classList.add('is-revealed');
-    await new Promise(r => setTimeout(r, 2900));
+
+    // Act IV: Rolling Awakened Power Counter & Interactive [ ⚡ ARISE & CLAIM POWER ] Climax Button!
+    climaxReady = true;
+    if (skipBtn) {
+      skipBtn.className = 'primary sl-cut-skip is-claim-ready';
+      skipBtn.textContent = `⚡ ARISE AS ${activeName} ›`;
+    }
+    const pwrNumEl = overlay.querySelector('#sl-cut-pwr-num');
+    if (pwrNumEl) {
+      const dur = 1100;
+      const t0 = performance.now();
+      const roll = nowTs => {
+        if (finished) return;
+        const p = Math.min(1, (nowTs - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        pwrNumEl.textContent = Math.round(stagePowerGain * eased).toLocaleString();
+        if (p < 1) requestAnimationFrame(roll);
+      };
+      requestAnimationFrame(roll);
+    }
+
+    await new Promise(r => setTimeout(r, 4600));
     finish();
   })();
 }
